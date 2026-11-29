@@ -34,6 +34,24 @@ let roomsCacheTime = 0;
 const ROOMS_CACHE_TTL_MS = 5000;
 let separatorsCache = {};
 
+let redisReadBackoffUntil = 0;
+let lastRedisWarnAt = 0;
+const REDIS_BACKOFF_MS = 60_000;
+const REDIS_WARN_THROTTLE_MS = 60_000;
+
+function isRedisReadBackedOff() {
+  return Date.now() < redisReadBackoffUntil;
+}
+
+function handleRedisError(action, err) {
+  const now = Date.now();
+  redisReadBackoffUntil = now + REDIS_BACKOFF_MS;
+  if (now - lastRedisWarnAt >= REDIS_WARN_THROTTLE_MS) {
+    lastRedisWarnAt = now;
+    console.warn(`[redisClient] ${action} fallback to RAM cache (silencing further warnings for 60s):`, err.message);
+  }
+}
+
 async function saveRoom(channelId, zoneId, ownerId, settings = {}) {
   let roomObj;
   if (typeof zoneId === "object" && zoneId !== null) {
@@ -60,13 +78,16 @@ async function saveRoom(channelId, zoneId, ownerId, settings = {}) {
       [channelId]: JSON.stringify(roomObj),
     });
   } catch (err) {
-    console.warn("[redisClient] saveRoom fallback to RAM cache:", err.message);
+    handleRedisError("saveRoom", err);
   }
 }
 
 async function getRoom(channelId) {
   if (roomsCache[channelId] && (Date.now() - roomsCacheTime < ROOMS_CACHE_TTL_MS)) {
     return roomsCache[channelId];
+  }
+  if (isRedisReadBackedOff()) {
+    return roomsCache[channelId] || null;
   }
   try {
     const r = getRedis();
@@ -79,7 +100,7 @@ async function getRoom(channelId) {
     roomsCache[channelId] = parsed;
     return parsed;
   } catch (err) {
-    console.warn("[redisClient] getRoom fallback to RAM cache:", err.message);
+    handleRedisError("getRoom", err);
     return roomsCache[channelId] || null;
   }
 }
@@ -102,7 +123,7 @@ async function updateRoom(channelId, patch) {
     const r = getRedis();
     await r.hset("rooms:active", { [channelId]: JSON.stringify(nextRoom) });
   } catch (err) {
-    console.warn("[redisClient] updateRoom fallback to RAM cache:", err.message);
+    handleRedisError("updateRoom", err);
   }
   return nextRoom;
 }
@@ -120,7 +141,7 @@ async function setRoomEmpty(channelId, emptyAt) {
     const r = getRedis();
     await r.hset("rooms:active", { [channelId]: JSON.stringify(room) });
   } catch (err) {
-    console.warn("[redisClient] setRoomEmpty fallback to RAM cache:", err.message);
+    handleRedisError("setRoomEmpty", err);
   }
 }
 
@@ -130,12 +151,15 @@ async function deleteRoom(channelId) {
     const r = getRedis();
     await r.hdel("rooms:active", channelId);
   } catch (err) {
-    console.warn("[redisClient] deleteRoom fallback to RAM cache:", err.message);
+    handleRedisError("deleteRoom", err);
   }
 }
 
 async function getAllRooms() {
-  if (Object.keys(roomsCache).length > 0 && (Date.now() - roomsCacheTime < ROOMS_CACHE_TTL_MS)) {
+  if (roomsCacheTime > 0 && (Date.now() - roomsCacheTime < ROOMS_CACHE_TTL_MS)) {
+    return roomsCache;
+  }
+  if (isRedisReadBackedOff()) {
     return roomsCache;
   }
   try {
@@ -155,7 +179,7 @@ async function getAllRooms() {
     roomsCacheTime = Date.now();
     return roomsCache;
   } catch (err) {
-    console.warn("[redisClient] getAllRooms fallback to RAM cache:", err.message);
+    handleRedisError("getAllRooms", err);
     return roomsCache;
   }
 }
@@ -174,31 +198,33 @@ async function saveSeparator(zoneId, channelId) {
       await r.hset("separators", { [zoneId]: channelId });
     }
   } catch (err) {
-    console.warn("[redisClient] saveSeparator fallback:", err.message);
+    handleRedisError("saveSeparator", err);
   }
 }
 
 async function getSeparator(zoneId) {
   if (separatorsCache[zoneId]) return separatorsCache[zoneId];
+  if (isRedisReadBackedOff()) return null;
   try {
     const r = getRedis();
     const res = await r.hget("separators", zoneId);
     if (res) separatorsCache[zoneId] = res;
     return res;
   } catch (err) {
-    console.warn("[redisClient] getSeparator fallback:", err.message);
+    handleRedisError("getSeparator", err);
     return separatorsCache[zoneId] || null;
   }
 }
 
 async function getAllSeparators() {
+  if (isRedisReadBackedOff()) return separatorsCache;
   try {
     const r = getRedis();
     const raw = await r.hgetall("separators");
     if (raw) separatorsCache = { ...raw, ...separatorsCache };
     return separatorsCache;
   } catch (err) {
-    console.warn("[redisClient] getAllSeparators fallback:", err.message);
+    handleRedisError("getAllSeparators", err);
     return separatorsCache;
   }
 }

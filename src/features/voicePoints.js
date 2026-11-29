@@ -295,14 +295,39 @@ function setupVoicePoints(client) {
     });
   }
 
+  // Fallback RAM buffer เมื่อตาราง user_notify_buffer ยังไม่มีใน Supabase (ป้องกัน 404 flood ใน Log)
+  const notifyBufferFallback = new Map();
+  let notifyBufferTableMissing = false;
+
+  function isMissingTableError(err) {
+    if (!err) return false;
+    return (
+      err.code === "PGRST205" ||
+      err.code === "42P01" ||
+      err.status === 404 ||
+      /user_notify_buffer|Could not find the table/i.test(err.message || "")
+    );
+  }
+
   async function handleVoiceNotification(userId, earned, channelName, isRealtimeCycle = false) {
     try {
       if (!supabase) return;
-      const { data: buf } = await supabase
-        .from("user_notify_buffer")
-        .select("pending_points, last_sent_at")
-        .eq("user_id", userId)
-        .maybeSingle();
+      let buf = notifyBufferFallback.get(userId) || null;
+
+      if (!notifyBufferTableMissing) {
+        const { data, error: bufErr } = await supabase
+          .from("user_notify_buffer")
+          .select("pending_points, last_sent_at")
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        if (isMissingTableError(bufErr)) {
+          notifyBufferTableMissing = true;
+          console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+        } else if (!bufErr) {
+          buf = data;
+        }
+      }
 
       const now = new Date();
       const pending = (buf?.pending_points ?? 0) + (earned || 0);
@@ -310,19 +335,37 @@ function setupVoicePoints(client) {
       // 1. ระหว่างที่ยังอยู่ในห้องเสียง (รอบคำนวณเรียลไทม์): สะสมแต้มไว้ใน Buffer เท่านั้น ไม่ส่งแจ้งเตือน
       if (isRealtimeCycle) {
         if (earned > 0) {
-          await supabase.from("user_notify_buffer").upsert(
-            { user_id: userId, pending_points: pending, last_sent_at: buf?.last_sent_at || now.toISOString() },
-            { onConflict: "user_id" }
-          );
+          const nextEntry = {
+            user_id: userId,
+            pending_points: pending,
+            last_sent_at: buf?.last_sent_at || now.toISOString(),
+          };
+          notifyBufferFallback.set(userId, nextEntry);
+          if (!notifyBufferTableMissing) {
+            const { error: upsertErr } = await supabase
+              .from("user_notify_buffer")
+              .upsert(nextEntry, { onConflict: "user_id" });
+            if (isMissingTableError(upsertErr)) {
+              notifyBufferTableMissing = true;
+              console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+            }
+          }
         }
         return;
       }
 
       // 2. เมื่อออกจากห้องเสียง หรือย้ายห้อง: เคลียร์ยอดสะสมใน Buffer คืนค่า 0
-      await supabase.from("user_notify_buffer").upsert(
-        { user_id: userId, pending_points: 0, last_sent_at: now.toISOString() },
-        { onConflict: "user_id" }
-      );
+      const resetEntry = { user_id: userId, pending_points: 0, last_sent_at: now.toISOString() };
+      notifyBufferFallback.set(userId, resetEntry);
+      if (!notifyBufferTableMissing) {
+        const { error: resetErr } = await supabase
+          .from("user_notify_buffer")
+          .upsert(resetEntry, { onConflict: "user_id" });
+        if (isMissingTableError(resetErr)) {
+          notifyBufferTableMissing = true;
+          console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+        }
+      }
 
       // 3. เงื่อนไข: ต้องได้รับแต้มสะสมใน Session นั้นอย่างน้อย 1 แต้มขึ้นไป ถึงจะส่งการ์ดสรุปยอด
       if (pending < 1) {

@@ -229,6 +229,23 @@ async function getOrInitDailyQuestSet(supabase, targetDate = getBangkokTodayDate
       .single();
 
     if (insertErr) {
+      // Handle concurrent insert race condition (23505 = unique_violation)
+      if (insertErr.code === "23505" || /duplicate key/i.test(insertErr.message || "")) {
+        const { data: racedSet } = await supabase
+          .from("daily_quest_sets")
+          .select("id, quest_date, quest_ids, announcement_message_id, published_at, created_at")
+          .eq("quest_date", targetDate)
+          .maybeSingle();
+        if (racedSet) {
+          cachedQuestData = {
+            date: targetDate,
+            set: racedSet,
+            quests: selectedQuests,
+            fetchedAt: Date.now()
+          };
+          return { set: racedSet, quests: selectedQuests };
+        }
+      }
       console.error("[dailyQuest] Error creating daily quest set:", insertErr.message);
       return { set: null, quests: selectedQuests };
     }
@@ -692,6 +709,8 @@ async function flushQuestCompletionQueue(client) {
  * @param {object} eventContext { keywords, channelId, count, ... }
  */
 async function processTriggerEvent(client, supabase, user, triggerType, eventContext = {}) {
+  if (process.env.ENABLE_DAILY_QUEST !== "true") return;
+
   // ⚡ MASTER GUARD: ตรวจสอบสถานะการเปิด/ปิดระบบเควสจากแดชบอร์ด (0 DB calls, 0 calculations)
   const { getQuestSystemStatus } = require("./questScheduler");
   const questStatus = getQuestSystemStatus();

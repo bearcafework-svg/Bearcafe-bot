@@ -125,7 +125,9 @@ setupFeature("tagWarn", "./src/features/tagWarn", "setupTagWarn", supabaseEnvKey
 setupFeature("copyCategoryPerms", "./src/commands/copyCategoryPerms", "setupCopyCategoryPerms");
 setupFeature("beeGacha", "./src/features/beeGacha", "setupBeeGacha", supabaseEnvKeys);
 setupFeature("voiceBoard", "./src/features/voiceBoard", "setupVoiceBoard"); // Live Voice & Friend Finder Board
-setupFeature("dailyQuest", "./src/features/dailyQuest", "setupDailyQuest", supabaseEnvKeys);
+if (process.env.ENABLE_DAILY_QUEST === "true") {
+  setupFeature("dailyQuest", "./src/features/dailyQuest", "setupDailyQuest", supabaseEnvKeys);
+}
 setupFeature("moveMembers", "./src/commands/moveMembers", "setupMoveMembers");
 setupFeature("gachapon", "./src/features/gachapon", "setupGachapon", supabaseEnvKeys);
 setupFeature("coinGacha", "./src/features/coinGacha", "setupCoinGacha", supabaseEnvKeys);

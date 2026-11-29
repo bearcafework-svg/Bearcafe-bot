@@ -10,7 +10,7 @@ const {
 const { buildDailyQuestAnnouncementPayload, formatThaiDate } = require("./questPayloads");
 
 // In-memory status cache for zero-overhead event checking
-let isDailyQuestActive = true;
+let isDailyQuestActive = process.env.ENABLE_DAILY_QUEST === "true";
 let dailyQuestPausedMessage = "ระบบเควสประจำวันปิดปรับปรุงชั่วคราว ขออภัยในความไม่สะดวกค่ะ";
 
 function getQuestSystemStatus() {

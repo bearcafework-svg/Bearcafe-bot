@@ -248,6 +248,7 @@ function setupTagWarn(client) {
       }
 
       // 2. ดึงข้อมูลประวัติเตือนล่าสุดจาก Supabase
+      await interaction.deferReply({ flags: 64 }).catch(() => {});
       const userId = interaction.user.id;
       const { data: latestWarn, error } = await supabase
         .from("tag_warn_logs")

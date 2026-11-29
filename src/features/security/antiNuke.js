@@ -95,10 +95,12 @@ async function handleChannelDelete(channel) {
   try {
     const auditLogs = await guild.fetchAuditLogs({
       type: AuditLogEvent.ChannelDelete,
-      limit: 1,
+      limit: 5,
     });
-    const entry = auditLogs.entries.first();
-    if (!entry || Date.now() - entry.createdTimestamp > 5000) return;
+    const entry = auditLogs.entries.find(
+      (e) => e.target?.id === channel.id && Date.now() - e.createdTimestamp <= 5000
+    );
+    if (!entry) return;
 
     const executor = entry.executor;
     if (!executor || executor.id === guild.client.user.id || executor.id === guild.ownerId) return;
@@ -128,10 +130,12 @@ async function handleRoleDelete(role) {
   try {
     const auditLogs = await guild.fetchAuditLogs({
       type: AuditLogEvent.RoleDelete,
-      limit: 1,
+      limit: 5,
     });
-    const entry = auditLogs.entries.first();
-    if (!entry || Date.now() - entry.createdTimestamp > 5000) return;
+    const entry = auditLogs.entries.find(
+      (e) => e.target?.id === role.id && Date.now() - e.createdTimestamp <= 5000
+    );
+    if (!entry) return;
 
     const executor = entry.executor;
     if (!executor || executor.id === guild.client.user.id || executor.id === guild.ownerId) return;

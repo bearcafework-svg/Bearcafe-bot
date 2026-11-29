@@ -249,7 +249,7 @@ function setupResetForm(client) {
     const isOwner = (message.author.id === OWNER_ID || message.author.id === message.guild.ownerId);
 
     if (!isOwner) {
-      return message.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะ Owner เท่านั้นค่ะ", flags: FLAG_EPHEMERAL });
+      return message.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะ Owner เท่านั้นค่ะ" }).catch(() => {});
     }
 
     try {

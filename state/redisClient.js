@@ -65,13 +65,16 @@ async function saveRoom(channelId, zoneId, ownerId, settings = {}) {
 }
 
 async function getRoom(channelId) {
-  if (roomsCache[channelId]) {
+  if (roomsCache[channelId] && (Date.now() - roomsCacheTime < ROOMS_CACHE_TTL_MS)) {
     return roomsCache[channelId];
   }
   try {
     const r = getRedis();
     const raw = await r.hget("rooms:active", channelId);
-    if (!raw) return null;
+    if (!raw) {
+      delete roomsCache[channelId];
+      return null;
+    }
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
     roomsCache[channelId] = parsed;
     return parsed;
@@ -139,6 +142,7 @@ async function getAllRooms() {
     const r = getRedis();
     const raw = await r.hgetall("rooms:active");
     if (!raw) {
+      roomsCache = {};
       roomsCacheTime = Date.now();
       return roomsCache;
     }
@@ -147,7 +151,7 @@ async function getAllRooms() {
     for (const [channelId, value] of Object.entries(raw)) {
       result[channelId] = typeof value === "string" ? JSON.parse(value) : value;
     }
-    roomsCache = { ...result, ...roomsCache };
+    roomsCache = result;
     roomsCacheTime = Date.now();
     return roomsCache;
   } catch (err) {
@@ -199,6 +203,8 @@ async function getAllSeparators() {
   }
 }
 
+const inMemoryLocks = new Map();
+
 async function acquireLock(key, ttlMs = 30000) {
   const token = crypto.randomUUID();
   try {
@@ -208,13 +214,25 @@ async function acquireLock(key, ttlMs = 30000) {
     return { key, token };
   } catch (err) {
     console.warn("[redisClient] acquireLock fallback (Redis limit):", err.message);
+    const now = Date.now();
+    const existing = inMemoryLocks.get(key);
+    if (existing && existing.expiresAt > now) {
+      return null;
+    }
+    inMemoryLocks.set(key, { token, expiresAt: now + ttlMs });
     return { key, token, fallback: true };
   }
 }
 
 async function releaseLock(lock) {
   if (!lock?.key || !lock?.token) return false;
-  if (lock.fallback) return true;
+  if (lock.fallback) {
+    const existing = inMemoryLocks.get(lock.key);
+    if (existing && existing.token === lock.token) {
+      inMemoryLocks.delete(lock.key);
+    }
+    return true;
+  }
   try {
     const r = getRedis();
     const released = await r.eval(

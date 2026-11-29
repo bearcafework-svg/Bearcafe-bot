@@ -80,16 +80,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_rolls' AND policyname = 'Allow service_role manage gacha coin rolls') THEN
     CREATE POLICY "Allow service_role manage gacha coin rolls" ON public.gacha_coin_rolls FOR ALL TO service_role USING (true) WITH CHECK (true);
   END IF;
-  -- gacha_coin_tier_rates
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_tier_rates' AND policyname = 'Allow read gacha coin tier rates') THEN
-    CREATE POLICY "Allow read gacha coin tier rates" ON public.gacha_coin_tier_rates FOR SELECT USING (true);
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_tier_rates' AND policyname = 'Allow manage gacha coin tier rates to authenticated') THEN
-    CREATE POLICY "Allow manage gacha coin tier rates to authenticated" ON public.gacha_coin_tier_rates FOR ALL TO authenticated USING (true) WITH CHECK (true);
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_tier_rates' AND policyname = 'Allow service_role manage gacha coin tier rates') THEN
-    CREATE POLICY "Allow service_role manage gacha coin tier rates" ON public.gacha_coin_tier_rates FOR ALL TO service_role USING (true) WITH CHECK (true);
-  END IF;
 END $$;
 
 -- 6. ตารางตั้งค่าอัตราสุ่มของแต่ละระดับ (gacha_coin_tier_rates)
@@ -98,6 +88,18 @@ CREATE TABLE IF NOT EXISTS public.gacha_coin_tier_rates (
     rate_percent NUMERIC(7, 4) NOT NULL DEFAULT 0.0000,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.gacha_coin_tier_rates ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_tier_rates' AND policyname = 'Allow read gacha coin tier rates') THEN
+    CREATE POLICY "Allow read gacha coin tier rates" ON public.gacha_coin_tier_rates FOR SELECT USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'gacha_coin_tier_rates' AND policyname = 'Allow service_role manage gacha coin tier rates') THEN
+    CREATE POLICY "Allow service_role manage gacha coin tier rates" ON public.gacha_coin_tier_rates FOR ALL TO service_role USING (true) WITH CHECK (true);
+  END IF;
+END $$;
 
 INSERT INTO public.gacha_coin_tier_rates (tier, rate_percent) VALUES
     ('god', 0.0700),

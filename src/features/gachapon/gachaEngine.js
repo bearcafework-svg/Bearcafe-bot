@@ -53,6 +53,8 @@ async function getActiveGachaItems(supabase) {
   }
 }
 
+const { withUserPointLock } = require("../../utils/pointManager");
+
 /**
  * ดึงแต้มสะสมปัจจุบันของผู้ใช้
  */
@@ -62,7 +64,7 @@ async function getUserPoints(supabase, userId) {
     const { data, error } = await supabase
       .from("user_points")
       .select("points")
-      .eq("user_id", userId)
+      .eq("discord_id", userId)
       .maybeSingle();
 
     if (error || !data) return 0;
@@ -73,27 +75,33 @@ async function getUserPoints(supabase, userId) {
 }
 
 /**
- * ปรับปรุงแต้มสะสมของผู้ใช้
+ * ปรับปรุงแต้มสะสมของผู้ใช้ (ใช้ Lock ป้องกัน Race Condition)
  */
 async function updateUserPoints(supabase, userId, delta) {
   if (!supabase || !userId || delta === 0) return 0;
-  try {
-    const current = await getUserPoints(supabase, userId);
-    const updated = Math.max(0, current + delta);
+  return withUserPointLock(userId, async () => {
+    try {
+      const current = await getUserPoints(supabase, userId);
+      const updated = Math.max(0, current + delta);
 
-    await supabase.from("user_points").upsert(
-      {
-        user_id: userId,
-        points: updated,
-        updated_at: new Date().toISOString()
-      },
-      { onConflict: "user_id" }
-    );
-    return updated;
-  } catch (err) {
-    console.error("[gachapon] updateUserPoints error:", err.message);
-    return 0;
-  }
+      const { error } = await supabase.from("user_points").upsert(
+        {
+          discord_id: userId,
+          points: updated,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: "discord_id" }
+      );
+      if (error) {
+        console.error("[gachapon] updateUserPoints upsert error:", error.message);
+        return current;
+      }
+      return updated;
+    } catch (err) {
+      console.error("[gachapon] updateUserPoints error:", err.message);
+      return 0;
+    }
+  });
 }
 
 /**

@@ -106,6 +106,8 @@ async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
     });
   }
 
+  await interaction.deferReply({ flags: FLAG_V2 }).catch(() => {});
+
   try {
     // ดึงข้อความที่ได้รับการอนุมัติ (approved)
     const { data, error } = await kumaSupabase
@@ -118,7 +120,8 @@ async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
           discord_id
         )
       `)
-      .eq("status", "approved");
+      .eq("status", "approved")
+      .limit(200);
 
     if (error) throw error;
 
@@ -205,13 +208,33 @@ async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
       ],
     };
 
+    if (interaction.deferred || interaction.replied) {
+      return await interaction.editReply(payload);
+    }
     return await interaction.reply(payload);
   } catch (err) {
     console.error("[kumaHealing] Command Error:", err.message);
-    return await interaction.reply({
-      content: "❌ เกิดข้อผิดพลาดในการดึงข้อความให้กำลังใจ โปรดลองใหม่อีกครั้งค่ะ",
-      flags: MessageFlags.Ephemeral,
-    });
+    const errPayload = {
+      flags: FLAG_V2 | MessageFlags.Ephemeral,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content: "❌ เกิดข้อผิดพลาดในการดึงข้อความให้กำลังใจ โปรดลองใหม่อีกครั้งค่ะ",
+            },
+          ],
+        },
+      ],
+    };
+    if (interaction.deferred || interaction.replied) {
+      return await interaction.editReply({
+        flags: FLAG_V2,
+        components: errPayload.components,
+      }).catch(() => {});
+    }
+    return await interaction.reply(errPayload).catch(() => {});
   }
 }
 
@@ -364,12 +387,14 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
     console.warn("[kumaHealing] Could not load banned words:", err.message);
   }
 
-  // 5. ตรวจสอบความถูกต้องของแต่ละ Slot ก่อนบันทึก
-  const slotValues = [];
+  // 5. ตรวจสอบความถูกต้องของแต่ละ Slot ก่อนบันทึก (จับคู่ตาม record ID ใน customId)
+  const slotFields = [];
   for (let i = 0; i < 3; i++) {
     // หา field ที่มี customId ขึ้นต้นด้วย kuma_slot_{i+1}_
     const field = interaction.fields.fields.find((f) => f.customId.startsWith(`kuma_slot_${i + 1}_`));
     const val = (field ? field.value : "").trim();
+    const customIdParts = field?.customId?.split("_") || [];
+    const encodedId = customIdParts.slice(3).join("_"); // "new" หรือ UUID/ID ของแถว
 
     if (val.length > 0) {
       if (val.length < 10) {
@@ -394,22 +419,32 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
       }
     }
 
-    slotValues.push(val);
+    slotFields.push({ val, encodedId });
   }
 
-  // 6. ดำเนินการ Create / Update / Delete
+  // 6. ดำเนินการ Create / Update / Delete พร้อมตรวจสอบ error จาก Supabase
   const summaryLines = [];
   let hasChanged = false;
+  let dbFailed = false;
 
   for (let i = 0; i < 3; i++) {
-    const existing = existingMessages && existingMessages[i] ? existingMessages[i] : null;
-    const newVal = slotValues[i];
+    const { val: newVal, encodedId } = slotFields[i];
+    const existing =
+      (encodedId && encodedId !== "new"
+        ? (existingMessages || []).find((m) => String(m.id) === String(encodedId))
+        : null) ||
+      (encodedId === "new" ? null : existingMessages?.[i] || null);
 
     if (!newVal) {
       // ผู้ใช้เว้นว่าง
       if (existing) {
         // ลบข้อความเดิมทิ้ง
-        await kumaSupabase.from("healing_messages").delete().eq("id", existing.id);
+        const { error: delErr } = await kumaSupabase.from("healing_messages").delete().eq("id", existing.id);
+        if (delErr) {
+          console.error(`[kumaHealing] Delete slot ${i + 1} error:`, delErr.message);
+          dbFailed = true;
+          break;
+        }
         summaryLines.push(`• **ช่องที่ ${i + 1}:** 🗑️ ลบข้อความเดิมออกเรียบร้อย (คืนโควตาเป็น ⚪ รอการกรอก)`);
         hasChanged = true;
       } else {
@@ -424,24 +459,40 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
           summaryLines.push(`• **ช่องที่ ${i + 1}:** คงเดิม (${st})`);
         } else {
           // มีการแก้ไขข้อความเดิม -> บังคับปรับสถานะเป็น pending เสมอ
-          await kumaSupabase
+          const { error: updErr } = await kumaSupabase
             .from("healing_messages")
             .update({ message: newVal, status: "pending" })
             .eq("id", existing.id);
+          if (updErr) {
+            console.error(`[kumaHealing] Update slot ${i + 1} error:`, updErr.message);
+            dbFailed = true;
+            break;
+          }
           summaryLines.push(`• **ช่องที่ ${i + 1}:** ✏️ แก้ไขข้อความเรียบร้อย ➜ **⏳ กำลังรอการตรวจสอบ**`);
           hasChanged = true;
         }
       } else {
         // เพิ่มข้อความใหม่ใน Slot ว่าง -> บังคับเป็น pending
-        await kumaSupabase.from("healing_messages").insert({
+        const { error: insErr } = await kumaSupabase.from("healing_messages").insert({
           author_id: profile.id,
           message: newVal,
           status: "pending",
         });
+        if (insErr) {
+          console.error(`[kumaHealing] Insert slot ${i + 1} error:`, insErr.message);
+          dbFailed = true;
+          break;
+        }
         summaryLines.push(`• **ช่องที่ ${i + 1}:** ✨ เพิ่มข้อความใหม่เรียบร้อย ➜ **⏳ กำลังรอการตรวจสอบ**`);
         hasChanged = true;
       }
     }
+  }
+
+  if (dbFailed) {
+    return await interaction.editReply({
+      content: "❌ ไม่สามารถบันทึกข้อมูลลงฐานข้อมูลได้ในขณะนี้ โปรดลองใหม่อีกครั้งค่ะ",
+    });
   }
 
   // 7. ตั้งค่าคูลดาวน์ 60 วินาที เมื่อมีการเปลี่ยนแปลงจริง

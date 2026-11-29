@@ -332,12 +332,15 @@ async function checkItemRedemptionEligibility(supabase, guild, member, item) {
   }
 
   // 5. ตรวจสอบ Role Hierarchy ของบอท
-  const me = guild.members.me;
-  const targetRole = guild.roles.cache.get(item.role_id);
+  const me = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+  const targetRole = guild.roles.cache.get(item.role_id) || (await guild.roles.fetch(item.role_id).catch(() => null));
   if (!targetRole) {
     return { eligible: false, reason: "ไม่พบบทบาทในเซิร์ฟเวอร์ (อาจถูกลบไปแล้ว กรุณาแจ้งผู้ดูแลระบบ)" };
   }
-  if (!me.permissions.has("ManageRoles") || (me.roles.highest.position <= targetRole.position)) {
+  if (targetRole.id === guild.id || targetRole.managed) {
+    return { eligible: false, reason: "ไม่สามารถมอบบทบาทนี้ได้ (เป็นบทบาท @everyone หรือบทบาทระบบ/บอทอัตโนมัติ)" };
+  }
+  if (!me || !me.permissions?.has("ManageRoles") || me.roles.highest.position <= targetRole.position) {
     return {
       eligible: false,
       reason: "บอทไม่มีสิทธิ์มอบยศนี้ได้ (กรุณาให้แอดมินลากตำแหน่งยศของบอทให้อยู่สูงกว่ายศของรางวัล)",
@@ -403,10 +406,10 @@ async function executeRoleRedemption(client, supabase, guild, member, item) {
   const initialPoints = eligibility.currentPoints;
   const newPoints = initialPoints - cost;
 
-  // 1. ตัดแต้มลง Supabase
+  // 1. ตัดแต้มลง Supabase (Atomic Guard: เช็กจากแถวที่อัปเดตจริงด้วย .select() กันตัดซ้ำ/แลกฟรี)
   if (supabase) {
     try {
-      const { error: deductErr } = await supabase
+      const { data: deductedRow, error: deductErr } = await supabase
         .from("tenant_minigame_scores")
         .update({
           points: newPoints,
@@ -414,32 +417,89 @@ async function executeRoleRedemption(client, supabase, guild, member, item) {
         })
         .eq("guild_id", guildId)
         .eq("user_id", userId)
-        .gte("points", cost);
+        .gte("points", cost)
+        .select("points")
+        .maybeSingle();
 
       if (deductErr) throw deductErr;
+      if (!deductedRow) {
+        return { success: false, error: "แต้มสะสมของคุณไม่เพียงพอ หรือมีการทำรายการซ้อนกัน กรุณาลองใหม่อีกครั้งครับ" };
+      }
     } catch (err) {
       console.error(`[itemStoreEngine] Point deduction error for ${userId}:`, err.message);
       return { success: false, error: "เกิดข้อผิดพลาดในการตัดแต้ม กรุณาลองใหม่อีกครั้งครับ" };
     }
   }
 
-  // 2. มอบยศ Discord พร้อมระบบ Rollback
-  const targetRole = guild.roles.cache.get(item.role_id);
+  // 1.5 ตัดสต็อกสินค้าล่วงหน้าแบบ Atomic (ป้องกัน Oversell เมื่อมีผู้กดแลกชิ้นสุดท้ายพร้อมกัน)
+  let stockDecremented = false;
+  if (typeof item.stock === "number" && item.stock > 0 && supabase) {
+    try {
+      const { data: stockRow, error: stockErr } = await supabase
+        .from("tenant_store_items_v2")
+        .update({ stock: item.stock - 1, updated_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .gt("stock", 0)
+        .select("stock")
+        .maybeSingle();
+
+      if (stockErr) throw stockErr;
+      if (!stockRow) {
+        // สต็อกเพิ่งถูกคนอื่นแย่งแลกหมด -> คืนแต้มกลับให้ผู้ใช้
+        await supabase
+          .from("tenant_minigame_scores")
+          .update({ points: initialPoints, updated_at: new Date().toISOString() })
+          .eq("guild_id", guildId)
+          .eq("user_id", userId);
+        invalidateItemsCache(guildId);
+        return { success: false, error: "ขออภัยครับ สินค้าชิ้นนี้เพิ่งถูกแลกจนหมดสต็อกเมื่อสักครู่นี้เองครับ" };
+      }
+      stockDecremented = true;
+      item.stock = stockRow.stock;
+      invalidateItemsCache(guildId);
+    } catch (stockEx) {
+      console.error(`[itemStoreEngine] Atomic stock deduction error:`, stockEx.message);
+      await supabase
+        .from("tenant_minigame_scores")
+        .update({ points: initialPoints, updated_at: new Date().toISOString() })
+        .eq("guild_id", guildId)
+        .eq("user_id", userId);
+      return { success: false, error: "เกิดข้อผิดพลาดในการตรวจสอบสต็อกสินค้า กรุณาลองใหม่อีกครั้งครับ" };
+    }
+  }
+
+  // 2. มอบยศ Discord พร้อมระบบ Rollback (ทั้งแต้มและสต็อก)
+  const targetRole = guild.roles.cache.get(item.role_id) || (await guild.roles.fetch(item.role_id).catch(() => null));
   try {
+    if (!targetRole) throw new Error("Role not found");
     await member.roles.add(targetRole, `แลกยศด้วยแต้มมินิเกมบอท Kuma: ${item.name}`);
   } catch (roleErr) {
     console.error(`[itemStoreEngine] Role assignment failed for ${userId}:`, roleErr.message);
-    // Auto-Rollback คืนแต้ม
+    // Auto-Rollback คืนแต้ม (ไม่ใช้ .catch() บน Supabase query builder!)
     if (supabase) {
-      await supabase
-        .from("tenant_minigame_scores")
-        .update({
-          points: initialPoints,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("guild_id", guildId)
-        .eq("user_id", userId)
-        .catch(() => {});
+      try {
+        await supabase
+          .from("tenant_minigame_scores")
+          .update({
+            points: initialPoints,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("guild_id", guildId)
+          .eq("user_id", userId);
+      } catch (rbErr) {
+        console.error(`[itemStoreEngine] Rollback points error:`, rbErr.message);
+      }
+      if (stockDecremented) {
+        try {
+          await supabase
+            .from("tenant_store_items_v2")
+            .update({ stock: item.stock + 1, updated_at: new Date().toISOString() })
+            .eq("id", item.id);
+          invalidateItemsCache(guildId);
+        } catch (rbStockErr) {
+          console.error(`[itemStoreEngine] Rollback stock error:`, rbStockErr.message);
+        }
+      }
     }
     return {
       success: false,
@@ -447,30 +507,29 @@ async function executeRoleRedemption(client, supabase, guild, member, item) {
     };
   }
 
-  // 3. ลดสต็อกสินค้า (หากมีจำกัด)
-  if (typeof item.stock === "number" && item.stock > 0 && supabase) {
-    await supabase
-      .from("tenant_store_items_v2")
-      .update({ stock: Math.max(0, item.stock - 1) })
-      .eq("id", item.id)
-      .catch(() => {});
-    invalidateItemsCache(guildId);
-  }
-
-  // 4. บันทึกประวัติ Redemptions
+  // 3. บันทึกประวัติ Redemptions (ใส่ slot: 0, reward_type: "role" รองรับ NOT NULL ของตาราง)
   if (supabase) {
-    await supabase.from("tenant_store_redemptions").insert({
-      guild_id: guildId,
-      user_id: userId,
-      item_id: item.id,
-      item_name: item.name,
-      role_id: item.role_id,
-      points_spent: cost,
-      created_at: new Date().toISOString(),
-    }).catch((err) => console.warn(`[itemStoreEngine] Redemption log error:`, err.message));
+    try {
+      const { error: logInsertErr } = await supabase.from("tenant_store_redemptions").insert({
+        guild_id: guildId,
+        user_id: userId,
+        slot: 0,
+        reward_type: "role",
+        item_id: item.id,
+        item_name: item.name,
+        role_id: item.role_id,
+        points_spent: cost,
+        created_at: new Date().toISOString(),
+      });
+      if (logInsertErr) {
+        console.warn(`[itemStoreEngine] Redemption log error:`, logInsertErr.message);
+      }
+    } catch (logEx) {
+      console.warn(`[itemStoreEngine] Redemption log exception:`, logEx.message);
+    }
   }
 
-  // 5. ส่งใบเสร็จ Log Channel (ถ้าเซิร์ฟเวอร์ตั้งค่าไว้)
+  // 4. ส่งใบเสร็จ Log Channel (ถ้าเซิร์ฟเวอร์ตั้งค่าไว้)
   try {
     const storeConfig = await getTenantStoreConfig(supabase, guildId);
     if (storeConfig && storeConfig.log_channel_id) {
@@ -479,7 +538,7 @@ async function executeRoleRedemption(client, supabase, guild, member, item) {
 
       if (logChannel && typeof logChannel.send === "function") {
         const { buildStoreReceiptPayload } = require("./itemStorePayloads");
-        const receiptPayload = buildStoreReceiptPayload(member, item, newPoints, storeConfig.currency_emoji);
+        const receiptPayload = buildStoreReceiptPayload(member, item, newPoints, storeConfig.currency_emoji, cost);
         await logChannel.send(receiptPayload).catch(() => {});
       }
     }

@@ -25,8 +25,9 @@ const PREMIUM_CONTACT_URL = "https://discord.gg/2XqGPgYDN8";
  * Slash Command definition for /setting-voice
  */
 const SETTING_VOICE_SLASH_COMMAND = {
-  name: "setting-voice",
-  description: "ตั้งค่าหมวดหมู่ห้องเสียงที่อนุญาตให้แสดงบนเว็บไซต์ Bear Cafe (เฉพาะผู้ดูแลระบบ)",
+  name: "ตั้งค่าห้องเสียง",
+  description: "เลือกหมวดหมู่ห้องเสียงที่จะดึงขึ้นแสดงบนเว็บ (สูงสุด 5 หมวด)",
+  dm_permission: false,
   default_member_permissions: PermissionFlagsBits.ManageGuild.toString(),
 };
 
@@ -55,10 +56,16 @@ function buildNoPermissionPayload(customText = "คุณต้องมีส�
  */
 async function handleSettingVoiceCommand(interaction, supabase) {
   const { member, guild } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({
+      content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 
   if (
-    !member.permissions.has(PermissionFlagsBits.ManageGuild) &&
-    !member.permissions.has(PermissionFlagsBits.Administrator)
+    !member.permissions?.has(PermissionFlagsBits.ManageGuild) &&
+    !member.permissions?.has(PermissionFlagsBits.Administrator)
   ) {
     return interaction.reply(buildNoPermissionPayload());
   }
@@ -191,10 +198,16 @@ async function handleSettingVoiceCommand(interaction, supabase) {
  */
 async function handleVoiceCategorySelect(interaction, supabase) {
   const { member, guild, values } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({
+      content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 
   if (
-    !member.permissions.has(PermissionFlagsBits.ManageGuild) &&
-    !member.permissions.has(PermissionFlagsBits.Administrator)
+    !member.permissions?.has(PermissionFlagsBits.ManageGuild) &&
+    !member.permissions?.has(PermissionFlagsBits.Administrator)
   ) {
     return interaction.reply(buildNoPermissionPayload());
   }
@@ -226,9 +239,10 @@ async function handleVoiceCategorySelect(interaction, supabase) {
 
   const selectedCategories = (values || []).slice(0, 5);
 
+  let saveFailed = false;
   if (supabase) {
     try {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from("tenant_configs")
         .upsert(
           {
@@ -240,9 +254,31 @@ async function handleVoiceCategorySelect(interaction, supabase) {
           },
           { onConflict: "guild_id" }
         );
+      if (upsertErr) {
+        saveFailed = true;
+        console.error("❌ [VoiceCommand] Failed to save categories to supabase:", upsertErr.message);
+      }
     } catch (err) {
+      saveFailed = true;
       console.error("❌ [VoiceCommand] Failed to save categories to supabase:", err.message);
     }
+  }
+
+  if (saveFailed) {
+    return interaction.editReply({
+      flags: FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content: "## ❌︲__` 𝖤𝗋𝗋𝗈𝗋 ₊ บันทึกหมวดหมู่ห้องเสียงไม่สำเร็จ 𓂃 `__\n> กรุณาลองใหม่อีกครั้งในภายหลังครับ",
+            },
+          ],
+        },
+      ],
+    });
   }
 
   // บันทึกเวลาคูลดาวน์ 3 นาที
@@ -260,7 +296,7 @@ async function handleVoiceCategorySelect(interaction, supabase) {
       : "_ไม่ได้เลือกหมวดหมู่ใดๆ (ห้องเสียงจะไม่ถูกนำขึ้นเว็บ)_";
 
   const payload = {
-    flags: MessageFlags.Ephemeral | FLAG_V2,
+    flags: FLAG_V2,
     components: [
       {
         type: 17,
@@ -288,19 +324,26 @@ async function handleVoiceCategorySelect(interaction, supabase) {
  */
 async function handleVoiceCategoryClear(interaction, supabase) {
   const { member, guild } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({
+      content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 
   if (
-    !member.permissions.has(PermissionFlagsBits.ManageGuild) &&
-    !member.permissions.has(PermissionFlagsBits.Administrator)
+    !member.permissions?.has(PermissionFlagsBits.ManageGuild) &&
+    !member.permissions?.has(PermissionFlagsBits.Administrator)
   ) {
     return interaction.reply(buildNoPermissionPayload());
   }
 
   await interaction.deferUpdate();
 
+  let clearFailed = false;
   if (supabase) {
     try {
-      await supabase
+      const { error: cfgErr } = await supabase
         .from("tenant_configs")
         .update({
           voice_display_categories: [],
@@ -308,32 +351,55 @@ async function handleVoiceCategoryClear(interaction, supabase) {
         })
         .eq("guild_id", guild.id);
 
-      // เคลียร์ active_voice_rooms ออกจาก discord_servers ด้วย
-      const { data: srv } = await supabase
-        .from("discord_servers")
-        .select("server_profile")
-        .eq("discord_id", guild.id)
-        .maybeSingle();
-
-      if (srv && srv.server_profile) {
-        const updated = { ...srv.server_profile };
-        delete updated.active_voice_rooms;
-        delete updated.active_voice_rooms_count;
-        await supabase
+      if (cfgErr) {
+        clearFailed = true;
+        console.error("❌ [VoiceCommand] Failed to clear voice categories:", cfgErr.message);
+      } else {
+        // เคลียร์ active_voice_rooms ออกจาก discord_servers ด้วย
+        const { data: srv } = await supabase
           .from("discord_servers")
-          .update({ server_profile: updated })
-          .eq("discord_id", guild.id);
+          .select("server_profile")
+          .eq("discord_id", guild.id)
+          .maybeSingle();
+
+        if (srv && srv.server_profile) {
+          const updated = { ...srv.server_profile };
+          delete updated.active_voice_rooms;
+          delete updated.active_voice_rooms_count;
+          await supabase
+            .from("discord_servers")
+            .update({ server_profile: updated })
+            .eq("discord_id", guild.id);
+        }
       }
     } catch (err) {
+      clearFailed = true;
       console.error("❌ [VoiceCommand] Failed to clear voice categories:", err.message);
     }
+  }
+
+  if (clearFailed) {
+    return interaction.editReply({
+      flags: FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content: "## ❌︲__` 𝖤𝗋𝗋𝗈𝗋 ₊ รีเซ็ตหมวดหมู่ห้องเสียงไม่สำเร็จ 𓂃 `__\n> กรุณาลองใหม่อีกครั้งในภายหลังครับ",
+            },
+          ],
+        },
+      ],
+    });
   }
 
   // เซ็ตคูลดาวน์ 3 นาที
   voiceCooldowns.set(guild.id, Date.now());
 
   return interaction.editReply({
-    flags: MessageFlags.Ephemeral | FLAG_V2,
+    flags: FLAG_V2,
     components: [
       {
         type: 17,

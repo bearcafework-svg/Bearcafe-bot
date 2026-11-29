@@ -535,6 +535,16 @@ function setupVerification(client) {
     try {
       // ─── Button: แก้ไขข้อความของคุณ (p_328884649147240449) ─────────────
       if (interaction.isButton() && interaction.customId === "p_328884649147240449") {
+        const isAllowedStaff =
+          interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) ||
+          interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+          interaction.member?.roles?.cache?.some((r) => ["1144697989986791576", "1144698080239829092", "1144676811838599188", "1168088416437665903", "1205512963058962482"].includes(r.id));
+        if (!isAllowedStaff) {
+          return interaction.reply({
+            content: "❌ ขออภัยค่ะ เฉพาะทีมงานหรือผู้ดูแลระบบเท่านั้นที่สามารถตั้งค่าข้อความต้อนรับได้",
+            flags: 64
+          });
+        }
         const DEFAULT_WELCOME_NOTES = "ยินดีต้อนรับนะ ขอให้เธอได้เจอเพื่อนดี ๆ มีความสุข สนุกกับทุกช่วงเวลา และสมหวังในทุกสิ่งที่ตั้งใจ";
         let currentNotes = DEFAULT_WELCOME_NOTES;
 
@@ -584,6 +594,16 @@ function setupVerification(client) {
 
       // ─── Modal Submit: แก้ไขข้อความต้อนรับของ staff ─────────────
       if (interaction.isModalSubmit() && interaction.customId === "modal_staff_welcome_notes") {
+        const isAllowedStaff =
+          interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) ||
+          interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+          interaction.member?.roles?.cache?.some((r) => ["1144697989986791576", "1144698080239829092", "1144676811838599188", "1168088416437665903", "1205512963058962482"].includes(r.id));
+        if (!isAllowedStaff) {
+          return interaction.reply({
+            content: "❌ ขออภัยค่ะ เฉพาะทีมงานหรือผู้ดูแลระบบเท่านั้นที่สามารถบันทึกข้อความต้อนรับได้",
+            flags: 64
+          });
+        }
         const newNotes = interaction.fields.getTextInputValue("staff_notes_input").trim();
 
         if (newNotes.length < 10 || newNotes.length > 100) {

@@ -268,30 +268,34 @@ function setupGuildTagNotification(client) {
 
   // 3. ดักฟัง Raw Gateway Event เพื่อความแม่นยำสูงสุด
   client.on("raw", async (packet) => {
-    if (!packet || !packet.t) return;
+    try {
+      if (!packet || !packet.t) return;
 
-    if (packet.t === "GUILD_MEMBER_UPDATE") {
-      const data = packet.d;
-      if (!data || data.guild_id !== targetGuildId) return;
+      if (packet.t === "GUILD_MEMBER_UPDATE") {
+        const data = packet.d;
+        if (!data || data.guild_id !== targetGuildId) return;
 
-      const guild = client.guilds.cache.get(targetGuildId);
-      if (!guild) return;
+        const guild = client.guilds.cache.get(targetGuildId);
+        if (!guild) return;
 
-      const member = guild.members.cache.get(data.user?.id) || await guild.members.fetch(data.user?.id).catch(() => null);
-      if (!member) return;
+        const member = guild.members.cache.get(data.user?.id) || await guild.members.fetch(data.user?.id).catch(() => null);
+        if (!member) return;
 
-      await handleMemberTagChange(client, member, data.user);
-    } else if (packet.t === "USER_UPDATE") {
-      const data = packet.d;
-      if (!data || !data.id) return;
+        await handleMemberTagChange(client, member, data.user);
+      } else if (packet.t === "USER_UPDATE") {
+        const data = packet.d;
+        if (!data || !data.id) return;
 
-      const guild = client.guilds.cache.get(targetGuildId);
-      if (!guild) return;
+        const guild = client.guilds.cache.get(targetGuildId);
+        if (!guild) return;
 
-      const member = guild.members.cache.get(data.id) || await guild.members.fetch(data.id).catch(() => null);
-      if (!member) return;
+        const member = guild.members.cache.get(data.id) || await guild.members.fetch(data.id).catch(() => null);
+        if (!member) return;
 
-      await handleMemberTagChange(client, member, data);
+        await handleMemberTagChange(client, member, data);
+      }
+    } catch (err) {
+      console.error("[guildTagNotification] Error in raw listener:", err.message);
     }
   });
 }

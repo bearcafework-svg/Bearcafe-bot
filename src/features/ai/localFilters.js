@@ -156,13 +156,15 @@ function handleDebounce(message, isBypass, onFlush) {
   state.timer = setTimeout(() => {
     debounceTimers.delete(userId);
     const combinedText = state.messages.join("\n");
-    onFlush({
+    Promise.resolve(onFlush({
       userId,
       channel: state.channel,
       author: state.author,
       messageObj: state.messageObj,
       combinedText,
       isBypass: state.isBypass,
+    })).catch((err) => {
+      console.error(`[AI] Debounce onFlush error for ${userId}:`, err?.message || err);
     });
   }, AI_CONFIG.LIMITS.DEBOUNCE_WAIT_MS);
 }

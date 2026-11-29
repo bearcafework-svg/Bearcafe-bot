@@ -81,7 +81,11 @@ function setupManagePoints(client) {
     }
 
     // 2. ตอบรับการโต้ตอบล่วงหน้าแบบ Ephemeral (ป้องกัน Interaction Timeout)
-    await interaction.deferReply({ ephemeral: true }).catch(() => {});
+    try {
+      await interaction.deferReply({ ephemeral: true });
+    } catch {
+      return;
+    }
 
     const targetUser = interaction.options.getUser("user");
     const action = interaction.options.getString("action"); // "add" | "remove"
@@ -269,7 +273,7 @@ function setupManagePoints(client) {
       console.error("[managePoints] Unexpected error:", err);
       return interaction.editReply({
         content: `❌ เกิดข้อผิดพลาดไม่คาดคิด: ${err.message}`,
-      });
+      }).catch(() => {});
     }
   });
 

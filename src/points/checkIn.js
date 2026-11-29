@@ -44,10 +44,12 @@ async function addPoints(supabase, userId, pointsDelta) {
 
 // ─── Random Reward ────────────────────────────────────────────────────────────
 function rollReward() {
-  const roll = Math.random() * 100;
+  const totalWeight = cfg.tiers.reduce((sum, t) => sum + Math.max(0, Number(t.rate || 0)), 0);
+  if (totalWeight <= 0) return cfg.tiers[0];
+  const roll = Math.random() * totalWeight;
   let cumulative = 0;
   for (const tier of cfg.tiers) {
-    cumulative += tier.rate;
+    cumulative += Math.max(0, Number(tier.rate || 0));
     if (roll <= cumulative) {
       return tier;
     }

@@ -42,13 +42,21 @@ BEGIN
 END $$;
 
 -- 3. สร้าง VIEW akari_minigame_questions สำหรับ Backward Compatibility
--- (เผื่อระบบหรือสคริปต์เก่าที่ยังเรียก akari_minigame_questions จะยังสามารถ Select/Insert/Update ได้ปกติ)
-CREATE OR REPLACE VIEW public.akari_minigame_questions AS
+-- (ใช้ security_invoker = true เพื่อไม่ให้ข้าม RLS)
+CREATE OR REPLACE VIEW public.akari_minigame_questions
+WITH (security_invoker = true) AS
 SELECT * FROM public.kuma_minigame_questions;
 
--- 4. มอบสิทธิ์การเข้าถึงให้ anon, authenticated, service_role
-GRANT ALL ON public.kuma_minigame_questions TO anon, authenticated, service_role;
-GRANT ALL ON public.akari_minigame_questions TO anon, authenticated, service_role;
+-- 4. จำกัดสิทธิ์แก้ไขเฉพาะ service_role (เปิด RLS บนตารางคำถาม)
+ALTER TABLE public.kuma_minigame_questions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Service role full kuma_minigame_questions" ON public.kuma_minigame_questions;
+CREATE POLICY "Service role full kuma_minigame_questions"
+  ON public.kuma_minigame_questions FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON public.kuma_minigame_questions FROM anon, authenticated, public;
+REVOKE ALL ON public.akari_minigame_questions FROM anon, authenticated, public;
+GRANT ALL ON public.kuma_minigame_questions TO service_role;
+GRANT ALL ON public.akari_minigame_questions TO service_role;
 
 -- 5. เพิ่มคอลัมน์ has_kuma_bot ลงในตาราง discord_servers
 ALTER TABLE IF EXISTS public.discord_servers

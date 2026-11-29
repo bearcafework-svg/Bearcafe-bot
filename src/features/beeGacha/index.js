@@ -14,6 +14,7 @@ function setupBeeGacha(client) {
     try {
       // 1. Slash Command /gacha-bee
       if (interaction.isChatInputCommand() && interaction.commandName === COMMAND_NAME) {
+        if (!(await safeDeferReply(interaction, { flags: 64 }))) return;
         const userId = interaction.user.id;
         const userData = await getUserGachaData(userId);
         const payload = buildGachaMainPayload(userData);
@@ -26,6 +27,7 @@ function setupBeeGacha(client) {
         const userId = interaction.user.id;
 
         if (interaction.customId === 'bee_gacha_roll_1') {
+          if (!(await safeDeferReply(interaction, { flags: 64 }))) return;
           const res = await rollGacha(userId, 1);
           if (!res.success) {
             return await safeRespond(interaction, { content: `⚠️ ${res.message}`, flags: 64 });
@@ -40,6 +42,7 @@ function setupBeeGacha(client) {
         }
 
         if (interaction.customId === 'bee_gacha_roll_10') {
+          if (!(await safeDeferReply(interaction, { flags: 64 }))) return;
           const res = await rollGacha(userId, 10);
           if (!res.success) {
             return await safeRespond(interaction, { content: `⚠️ ${res.message}`, flags: 64 });
@@ -56,7 +59,7 @@ function setupBeeGacha(client) {
         }
 
         if (interaction.customId === 'bee_gacha_render_view') {
-          await safeDeferReply(interaction, true);
+          if (!(await safeDeferReply(interaction, true))) return;
           const userData = await getUserGachaData(userId);
           const buffer = await renderEquippedBee(userData.equipped, interaction.user.displayName || interaction.user.username);
           const attachment = new AttachmentBuilder(buffer, { name: 'equipped_bee.png' });
@@ -71,6 +74,7 @@ function setupBeeGacha(client) {
 
       // 3. StringSelectMenu Interaction (Equip / Unequip)
       if (interaction.isStringSelectMenu() && interaction.customId === 'bee_gacha_equip_select') {
+        if (!(await safeDeferReply(interaction, { flags: 64 }))) return;
         const userId = interaction.user.id;
         const selectedId = interaction.values[0];
         if (selectedId === 'none_item') {

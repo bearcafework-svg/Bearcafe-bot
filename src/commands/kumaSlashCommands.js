@@ -4,7 +4,10 @@
 const { PermissionFlagsBits, ChannelType } = require("discord.js");
 const { POINTS_SLASH_COMMANDS } = require("../akari/commands/pointsCommands");
 const { HELP_SLASH_COMMANDS } = require("../akari/commands/helpCommands");
+const { PREVIEW_SLASH_COMMANDS } = require("../akari/commands/previewCommands");
+const { SETTING_VOICE_SLASH_COMMAND } = require("../akari/commands/voiceCommands");
 const { SET_SLASH_COMMAND, WELCOME_ALLOWED_GUILD_ID } = require("../akari/services/memberWelcomeService");
+const { NOTIFY_SLASH_COMMAND } = require("../akari/services/discoveryNotifyService");
 
 const KUMA_GAME_NAMES = {
   1: "🎮︲เติมคำศัพท์-ไทย",
@@ -32,29 +35,32 @@ const TEMPORARY_DISABLED_GAME_IDS = [1, 2];
 // 🐻 KUMA BOT GLOBAL SLASH COMMANDS
 // ==============================================================================
 const KUMA_SLASH_COMMANDS = [
-  // 1. /setup-games
+  // 1. /ติดตั้งเกม (setup-games)
   {
-    name: "setup-games",
-    description: "ติดตั้งระบบมินิเกมอัตโนมัติ สร้างช่องและเริ่มสปอว์นโจทย์ข้อแรกทันที",
+    name: "ติดตั้งเกม",
+    description: "สร้างหมวดหมู่และห้องเล่นมินิเกมให้อัตโนมัติ พร้อมเล่นทันที 🎮",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
   },
 
-  // 2. /setting-games
+  // 2. /ตั้งค่าเกม (setting-games)
   {
-    name: "setting-games",
-    description: "เปิด/ปิด การใช้งานมินิเกมแต่ละเกมย่อยในเซิร์ฟเวอร์",
+    name: "ตั้งค่าเกม",
+    description: "แผงควบคุมเปิด/ปิดเกม รีเซ็ตโจทย์ ปรับแต้ม สกุลเงิน และคูลดาวน์",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
   },
 
-  // 3. /set-game
+  // 3. /ผูกห้องเกม (set-game)
   {
-    name: "set-game",
-    description: "ผูกมินิเกมที่ต้องการลงในห้องที่ระบุ และเริ่มเล่นทันที",
+    name: "ผูกห้องเกม",
+    description: "เลือกมินิเกมที่อยากเล่นไปผูกไว้ในห้องแชทที่ต้องการ",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
     options: [
       {
-        name: "game",
-        description: "เลือกมินิเกมที่ต้องการผูกลงห้องนี้",
+        name: "เกม",
+        description: "เลือกมินิเกมที่ต้องการผูกกับห้องนี้",
         type: 4, // INTEGER
         required: true,
         choices: Object.entries(AKARI_GAME_NAMES)
@@ -65,8 +71,8 @@ const KUMA_SLASH_COMMANDS = [
           })),
       },
       {
-        name: "channel",
-        description: "เลือกห้องข้อความที่ต้องการให้เล่นมินิเกมนี้",
+        name: "ห้อง",
+        description: "เลือกห้องข้อความที่จะใช้เล่นมินิเกมนี้",
         type: 7, // CHANNEL
         channel_types: [ChannelType.GuildText],
         required: true,
@@ -74,15 +80,16 @@ const KUMA_SLASH_COMMANDS = [
     ],
   },
 
-  // 4. /remove-game
+  // 4. /ถอดห้องเกม (remove-game)
   {
-    name: "remove-game",
-    description: "ยกเลิกการผูกมินิเกมออกจากห้อง",
+    name: "ถอดห้องเกม",
+    description: "ยกเลิกการผูกมินิเกมออกจากห้อง (ไม่ลบประวัติคะแนน)",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
     options: [
       {
-        name: "game",
-        description: "เลือกมินิเกมที่ต้องการยกเลิกการผูกห้อง",
+        name: "เกม",
+        description: "เลือกมินิเกมที่ต้องการถอดออกจากห้อง",
         type: 4, // INTEGER
         required: true,
         autocomplete: true,
@@ -90,47 +97,55 @@ const KUMA_SLASH_COMMANDS = [
     ],
   },
 
-  // 5. /points (Points System)
-  ...POINTS_SLASH_COMMANDS,
+  // 5. ระบบคะแนน (/แต้มของฉัน, /อันดับ, /จัดการแต้ม)
+  ...POINTS_SLASH_COMMANDS.map((c) => ({ dm_permission: false, ...c })),
 
-  // 6. /help (Help System)
+  // 6. /คู่มือ & /ดูตัวอย่างเกม
   ...HELP_SLASH_COMMANDS,
+  ...PREVIEW_SLASH_COMMANDS,
+
+  // 6.5 /ตั้งค่าห้องเสียง (Voice Rooms Display Config)
+  SETTING_VOICE_SLASH_COMMAND,
 
   // 7. /ขอกำลังใจ (Healing Message)
   {
     name: "ขอกำลังใจ",
-    description: "สุ่มรับข้อความและพลังบวกจากสมาชิกในคอมมูนิตี้ 🧸💛",
+    description: "สุ่มรับข้อความฮีลใจและพลังบวกจากเพื่อนๆ ในคอมมูนิตี้ 🧸💛",
   },
 
-  // 8. /set (Welcome & Goodbye System: /set welc, /set goodbye)
-  SET_SLASH_COMMAND,
+  // 8. /ตั้งค่า (ต้อนรับ / อำลา)
+  { dm_permission: false, ...SET_SLASH_COMMAND },
 
-  // 9. /item (Role Store System: create, edit, info, delete, show)
+  // 9. /แจ้งเตือน (กดเข้าเซิร์ฟ / รีวิว จากเว็บ Bear Café)
+  { dm_permission: false, ...NOTIFY_SLASH_COMMAND },
+
+  // 10. /ไอเทม (เพิ่ม, แก้ไข, ข้อมูล, ลบ, ส่วนลด)
   {
-    name: "item",
-    description: "จัดการระบบร้านค้าและของรางวัลแลกยศบอท Kuma",
+    name: "ไอเทม",
+    description: "จัดการไอเทมแลกยศในร้านค้าของเซิร์ฟเวอร์",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageGuild.toString(),
     options: [
       {
-        name: "create",
-        description: "สร้างไอเทมแลกยศใหม่ลงในร้านค้า",
+        name: "เพิ่ม",
+        description: "สร้างไอเทมแลกยศใหม่เข้าร้านค้าของเซิร์ฟเวอร์",
         type: 1, // SUB_COMMAND
         options: [
           {
-            name: "name",
-            description: "ชื่อไอเทมที่ต้องการสร้าง",
+            name: "ชื่อไอเทม",
+            description: "ตั้งชื่อไอเทมที่ต้องการสร้าง",
             type: 3, // STRING
             required: true,
           },
         ],
       },
       {
-        name: "edit",
-        description: "แก้ไขรายละเอียดของไอเทมเดิมในร้านค้า",
+        name: "แก้ไข",
+        description: "แก้ไขชื่อ ราคา ยศ หรือจำนวนจำกัดของไอเทมที่มีอยู่",
         type: 1, // SUB_COMMAND
         options: [
           {
-            name: "item",
+            name: "ไอเทม",
             description: "เลือกไอเทมที่ต้องการแก้ไข",
             type: 3, // STRING
             required: true,
@@ -139,13 +154,13 @@ const KUMA_SLASH_COMMANDS = [
         ],
       },
       {
-        name: "info",
-        description: "ดูรายละเอียดและสถิติการแลกของไอเทม",
+        name: "ข้อมูล",
+        description: "ดูรายละเอียด สถิติคนแลก และเปิด/ปิดการขายไอเทม",
         type: 1, // SUB_COMMAND
         options: [
           {
-            name: "item",
-            description: "เลือกไอเทมที่ต้องการตรวจสอบ",
+            name: "ไอเทม",
+            description: "เลือกไอเทมที่ต้องการดูข้อมูล",
             type: 3, // STRING
             required: true,
             autocomplete: true,
@@ -153,12 +168,12 @@ const KUMA_SLASH_COMMANDS = [
         ],
       },
       {
-        name: "delete",
-        description: "ลบไอเทมออกจากร้านค้า",
+        name: "ลบ",
+        description: "ลบไอเทมออกจากร้านค้าของเซิร์ฟเวอร์",
         type: 1, // SUB_COMMAND
         options: [
           {
-            name: "item",
+            name: "ไอเทม",
             description: "เลือกไอเทมที่ต้องการลบ",
             type: 3, // STRING
             required: true,
@@ -167,34 +182,35 @@ const KUMA_SLASH_COMMANDS = [
         ],
       },
       {
-        name: "discount",
-        description: "จัดการส่วนลดราคาร้านค้าตามยศ (เฉพาะ Premium)",
+        name: "ส่วนลด",
+        description: "ตั้งค่าส่วนลดราคาร้านค้าตามยศให้สมาชิก (เฉพาะ Premium)",
         type: 1, // SUB_COMMAND
       },
     ],
   },
 
-  // 10. /open (Open Systems: /open market)
+  // 11. /เปิด ร้านค้า
   {
-    name: "open",
-    description: "เปิดระบบและส่งการ์ดหน้าร้านค้าในเซิร์ฟเวอร์",
+    name: "เปิด",
+    description: "เปิดใช้งานและส่งการ์ดหน้าร้านค้าในเซิร์ฟเวอร์",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageGuild.toString(),
     options: [
       {
-        name: "market",
-        description: "เปิดหน้าร้านค้าไอเทมและส่งการ์ดลงในห้องที่กำหนด",
+        name: "ร้านค้า",
+        description: "ส่งหน้าร้านค้าไอเทมแลกยศลงในห้องที่เลือก",
         type: 1, // SUB_COMMAND
         options: [
           {
-            name: "channel",
-            description: "เลือกห้องข้อความที่ต้องการส่งหน้าร้านค้า (ไม่ระบุ = ห้องปัจจุบัน)",
+            name: "ห้อง",
+            description: "เลือกห้องข้อความที่จะส่งหน้าร้านค้า (ไม่เลือก = ห้องนี้)",
             type: 7, // CHANNEL
             channel_types: [ChannelType.GuildText],
             required: false,
           },
           {
-            name: "banner",
-            description: "แนบไฟล์รูปภาพแบนเนอร์หน้าร้านค้า (เฉพาะเซิร์ฟเวอร์ Premium)",
+            name: "แบนเนอร์",
+            description: "แนบรูปภาพหัวร้านค้า (เฉพาะเซิร์ฟเวอร์ Premium)",
             type: 11, // ATTACHMENT
             required: false,
           },
@@ -203,15 +219,16 @@ const KUMA_SLASH_COMMANDS = [
     ],
   },
 
-  // 11. /reload (Reload & Sync Systems: /reload market)
+  // 12. /รีเฟรช ร้านค้า
   {
-    name: "reload",
-    description: "รีโหลดและอัปเดตข้อมูลระบบของ Kuma Bot",
+    name: "รีเฟรช",
+    description: "อัปเดตข้อมูลระบบร้านค้าของบอทคุมะให้เป็นล่าสุด",
+    dm_permission: false,
     default_member_permissions: PermissionFlagsBits.ManageGuild.toString(),
     options: [
       {
-        name: "market",
-        description: "อัปเดตข้อมูลและสต็อกไอเทมหน้าร้านค้าทั้งหมดให้เป็นข้อมูลล่าสุด",
+        name: "ร้านค้า",
+        description: "อัปเดตข้อมูลและสต็อกไอเทมหน้าร้านค้าให้เป็นล่าสุด",
         type: 1, // SUB_COMMAND
       },
     ],
@@ -223,13 +240,14 @@ const KUMA_SLASH_COMMANDS = [
 // ==============================================================================
 const KUMA_CLEAR_ALLOWED_GUILD_ID = "1038378858958815272";
 const KUMA_CLEAR_SLASH_COMMAND = {
-  name: "clear",
-  description: "ลบช่องทุกประเภทภายในหมวดหมู่ที่กำหนด (เฉพาะนักพัฒนาบอท Kuma)",
+  name: "ล้างหมวดหมู่",
+  description: "ลบทุกห้องในหมวดหมู่ที่เลือก (เฉพาะนักพัฒนาบอทคุมะ)",
+  dm_permission: false,
   default_member_permissions: "0",
   options: [
     {
-      name: "category",
-      description: "เลือกหมวดหมู่ (Category) ที่ต้องการลบช่องข้างใน",
+      name: "หมวดหมู่",
+      description: "เลือกหมวดหมู่ (Category) ที่ต้องการลบห้องข้างใน",
       type: 7, // CHANNEL
       channel_types: [ChannelType.GuildCategory],
       required: true,
@@ -239,8 +257,9 @@ const KUMA_CLEAR_SLASH_COMMAND = {
 
 const KUMA_REVEAL_ALLOWED_GUILD_ID = "1493110432347459627";
 const KUMA_REVEAL_SLASH_COMMAND = {
-  name: "reveal-answer",
-  description: "🔍 ดูเฉลยของมินิเกมที่กำลังเปิดเล่นอยู่ในห้องนี้",
+  name: "ดูเฉลย",
+  description: "แอบดูเฉลยของมินิเกมที่เปิดเล่นอยู่ในห้องนี้ 🔍",
+  dm_permission: false,
   default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
 };
 

@@ -51,13 +51,20 @@ async function refreshStatsFromDb(supabase) {
     const SCORES_PAGE_SIZE = 1000;
     let hasMoreScores = true;
 
+    let scoresFailed = false;
     while (hasMoreScores) {
       const { data, error } = await supabase
         .from("tenant_minigame_scores")
         .select("wins")
+        .order("id", { ascending: true })
         .range(fromScores, fromScores + SCORES_PAGE_SIZE - 1);
 
-      if (error || !data || data.length === 0) break;
+      if (error) {
+        scoresFailed = true;
+        console.warn("⚠️ [KumaBot:Presence] ดึง scores ไม่สำเร็จ:", error.message);
+        break;
+      }
+      if (!data || data.length === 0) break;
       allScores.push(...data);
       if (data.length < SCORES_PAGE_SIZE) {
         hasMoreScores = false;
@@ -66,7 +73,7 @@ async function refreshStatsFromDb(supabase) {
       }
     }
 
-    if (allScores.length > 0) {
+    if (!scoresFailed && allScores.length > 0) {
       cachedStats.playerCount = allScores.length;
       cachedStats.totalWins = allScores.reduce((sum, s) => sum + (s.wins || 0), 0);
     }
@@ -76,14 +83,21 @@ async function refreshStatsFromDb(supabase) {
     let fromChannels = 0;
     const CHANNELS_PAGE_SIZE = 1000;
     let hasMoreChannels = true;
+    let channelsFailed = false;
 
     while (hasMoreChannels) {
       const { data, error } = await supabase
         .from("tenant_minigame_channels")
         .select("game_id")
+        .order("id", { ascending: true })
         .range(fromChannels, fromChannels + CHANNELS_PAGE_SIZE - 1);
 
-      if (error || !data || data.length === 0) break;
+      if (error) {
+        channelsFailed = true;
+        console.warn("⚠️ [KumaBot:Presence] ดึง channels ไม่สำเร็จ:", error.message);
+        break;
+      }
+      if (!data || data.length === 0) break;
       allChannels.push(...data);
       if (data.length < CHANNELS_PAGE_SIZE) {
         hasMoreChannels = false;
@@ -92,7 +106,7 @@ async function refreshStatsFromDb(supabase) {
       }
     }
 
-    if (allChannels.length > 0) {
+    if (!channelsFailed && allChannels.length > 0) {
       const counts = {};
       allChannels.forEach((c) => {
         const gid = Number(c.game_id);

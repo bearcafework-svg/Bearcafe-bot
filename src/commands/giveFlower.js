@@ -453,6 +453,8 @@ function setupGiveFlower(client) {
       });
     }
 
+    await interaction.deferUpdate().catch(() => {});
+
     // Clear memory, timer and remove from DB
     inMemorySessions.delete(sessionId);
     if (activeTimers.has(sessionId)) {

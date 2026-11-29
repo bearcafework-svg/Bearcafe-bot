@@ -202,7 +202,7 @@ async function getRentHousePresets(channelId, currentSettings = null) {
 /**
  * บันทึกรายการ Presets ของห้องบ้านเช่าลง Supabase (Update-then-Insert เพื่อความทนทานต่อ Schema Constraints)
  */
-async function saveRentHousePresets(channelId, presets) {
+async function saveRentHousePresets(channelId, presets, ownerId = null) {
   const client = getSupabaseClient();
   if (!client) return false;
 
@@ -226,13 +226,17 @@ async function saveRentHousePresets(channelId, presets) {
 
   // 2. หากยังไม่มีแถวเดิมในตาราง ให้ทำการ insert แถวใหม่
   if (!updateError && (!updateData || updateData.length === 0)) {
+    const insertPayload = {
+      channel_id: channelId,
+      permission_presets: normalized,
+      updated_at: updatedAt,
+    };
+    if (ownerId) {
+      insertPayload.owner_id = ownerId;
+    }
     const { error: insertError } = await client
       .from("rent_house_settings")
-      .insert({
-        channel_id: channelId,
-        permission_presets: normalized,
-        updated_at: updatedAt,
-      });
+      .insert(insertPayload);
 
     if (!insertError) return true;
 

@@ -178,18 +178,28 @@ async function handleVoiceBoardInteraction(interaction) {
   // ── 3. ส่งฟอร์ม Modal เพื่อเริ่มหาตี้ (Ghost Ping & Spotlight) ──────
   if (interaction.isModalSubmit() && interaction.customId.startsWith(lfgModalPrefix)) {
     const roleId = interaction.customId.replace(lfgModalPrefix, "");
-    const roleObj = LFG_ROLES.find((r) => r.id === roleId) || {
-      id: roleId,
-      name: "หาเพื่อน",
-      emoji: "🎙️",
-    };
+    const roleObj = LFG_ROLES.find((r) => r.id === roleId);
+    if (!roleObj) {
+      return interaction.reply({
+        content: "❌ ไม่พบประเภท Role ที่กำหนดไว้ค่ะ",
+        flags: 64,
+      });
+    }
 
     const msg = (interaction.fields.getTextInputValue("vb_lfg_msg") || "").trim();
     const voiceChannel = interaction.member?.voice?.channel;
 
-    if (!voiceChannel) {
+    if (!voiceChannel || !ALLOWED_CATEGORY_IDS.has(voiceChannel.parentId)) {
       return interaction.reply({
-        content: "❌ คุณไม่ได้อยู่ในห้องเสียงแล้วค่ะ",
+        content: "❌ คุณไม่ได้อยู่ในห้องเสียงที่รองรับการหาเพื่อนแล้วค่ะ",
+        flags: 64,
+      });
+    }
+
+    const cd = checkLfgCooldown(interaction.user.id, voiceChannel.id);
+    if (!cd.allowed) {
+      return interaction.reply({
+        content: `⏳ กรุณารออีก **${cd.remainingSeconds} วินาที** ก่อนส่งประกาศหาเพื่อนอีกครั้งนะคะ`,
         flags: 64,
       });
     }

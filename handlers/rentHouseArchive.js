@@ -29,12 +29,17 @@ async function archiveRentHouseChannel(channel) {
     const ownerId = currentSetting.owner_id;
     console.log(`📦 [RentHouseArchive] ตรวจพบการลบห้องบ้านเช่า ${channel.id} (${channel.name}) — กำลังสำรองข้อมูลของเจ้าของ <@${ownerId}> (30 วัน)...`);
 
-    await client.from("archived_rent_house_settings").insert({
+    const { error: insertError } = await client.from("archived_rent_house_settings").insert({
       channel_id: channel.id,
       owner_id: ownerId,
       settings: currentSetting,
       archived_at: new Date().toISOString(),
     });
+
+    if (insertError) {
+      console.error(`❌ [RentHouseArchive] สำรองข้อมูลบ้านเช่า ${channel.id} ล้มเหลว (ยกเลิกการลบข้อมูลเดิมเพื่อความปลอดภัย):`, insertError.message);
+      return;
+    }
 
     // ลบออกจากตารางบ้านเช่าปัจจุบัน
     await client.from("rent_house_settings").delete().eq("channel_id", channel.id);

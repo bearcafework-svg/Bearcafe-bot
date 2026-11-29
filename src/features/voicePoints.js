@@ -168,7 +168,7 @@ function setupVoicePoints(client) {
         }
 
         const current = row?.points ?? 0;
-        const maxCap = row?.max_cap ?? 500;
+        const maxCap = row?.max_cap ?? 750;
         const dailyCap = getDailyCap(maxCap);
         const overflowCap = getDailyCap(maxCap);
         const today = getTodayBangkok();
@@ -250,7 +250,7 @@ function setupVoicePoints(client) {
           await supabase.from("user_points").insert({
             discord_id: userId,
             points: newPoints,
-            max_cap: 500,
+            max_cap: 750,
             daily_points: newDailyPoints,
             last_reset_date: today,
             overflow_points: newOverflowPoints,

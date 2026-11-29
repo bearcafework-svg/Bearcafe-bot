@@ -384,8 +384,10 @@ function setupStickyPanels(client) {
       activeStickySessions.set(channelId, session);
     }
 
-    // A. สั่งลบข้อความบอทเดิมทันที
-    await deleteOldStickyMessage(message.channel, session);
+    // A. สั่งลบข้อความบอทเดิมทันที (ข้ามถ้ากำลังส่งข้อความใหม่อยู่เพื่อป้องกัน Race Condition)
+    if (!session.isBusy) {
+      await deleteOldStickyMessage(message.channel, session);
+    }
 
     // B. ยกเลิกตัวจับเวลาการส่งเดิม
     if (session.timeoutId) {

@@ -37,6 +37,8 @@ function getNextMidnightTimestamp() {
   return Math.floor((now.getTime() + diffMs) / 1000);
 }
 
+const { withUserPointLock } = require("../../utils/pointManager");
+
 /**
  * อัปเดตแต้มของผู้ใช้ (เพิ่ม/ลด) ผ่าน RPC หรือ table user_points
  * @param {object} supabase
@@ -46,32 +48,34 @@ function getNextMidnightTimestamp() {
  */
 async function updateUserPoints(supabase, userId, delta) {
   if (!supabase || !userId) return 0;
-  try {
-    const { data, error } = await supabase.rpc("add_tarot_points", {
-      p_discord_id: userId,
-      p_points_delta: delta,
-      p_tarot_delta: 0
-    });
-    if (error) {
-      // Fallback: ดึงและ upsert ลง table user_points
-      const { data: userData } = await supabase
-        .from("user_points")
-        .select("points")
-        .eq("discord_id", userId)
-        .maybeSingle();
+  return withUserPointLock(userId, async () => {
+    try {
+      const { data, error } = await supabase.rpc("add_tarot_points", {
+        p_discord_id: userId,
+        p_points_delta: delta,
+        p_tarot_delta: 0
+      });
+      if (error) {
+        // Fallback: ดึงและ upsert ลง table user_points
+        const { data: userData } = await supabase
+          .from("user_points")
+          .select("points")
+          .eq("discord_id", userId)
+          .maybeSingle();
 
-      const newPoints = (userData?.points || 0) + delta;
-      await supabase.from("user_points").upsert(
-        { discord_id: userId, points: newPoints },
-        { onConflict: "discord_id" }
-      );
-      return newPoints;
+        const newPoints = (userData?.points || 0) + delta;
+        await supabase.from("user_points").upsert(
+          { discord_id: userId, points: newPoints },
+          { onConflict: "discord_id" }
+        );
+        return newPoints;
+      }
+      return data?.[0]?.new_points ?? 0;
+    } catch (err) {
+      console.error("[dailyQuest] updateUserPoints error:", err.message);
+      return 0;
     }
-    return data?.[0]?.new_points ?? 0;
-  } catch (err) {
-    console.error("[dailyQuest] updateUserPoints error:", err.message);
-    return 0;
-  }
+  });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -416,28 +420,69 @@ async function completeQuest(client, supabase, user, quest, targetDate, dailyQue
   }
 
   try {
-    // 1. อัปเดตสถานะใน daily_quest_progress
-    const { error: updateErr } = await supabase
+    // 1. ตรวจสอบและอัปเดตสถานะใน daily_quest_progress แบบป้องกันการรับรางวัลซ้ำ
+    const { data: existingProg } = await supabase
       .from("daily_quest_progress")
-      .upsert(
-        {
+      .select("id, is_completed")
+      .eq("quest_date", targetDate)
+      .eq("user_id", user.id)
+      .eq("quest_id", quest.id)
+      .maybeSingle();
+
+    if (existingProg?.is_completed) {
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    let claimed = false;
+
+    if (existingProg) {
+      const { data: updatedRow, error: updateErr } = await supabase
+        .from("daily_quest_progress")
+        .update({
+          current_progress: quest.target_count || 1,
+          target_count: quest.target_count || 1,
+          is_completed: true,
+          completed_at: nowIso,
+          reward_claimed: true,
+          updated_at: nowIso
+        })
+        .eq("id", existingProg.id)
+        .eq("is_completed", false)
+        .select("id")
+        .maybeSingle();
+
+      if (updateErr) {
+        console.error("[dailyQuest] Failed to complete quest:", updateErr.message);
+        return;
+      }
+      claimed = Boolean(updatedRow);
+    } else {
+      const { error: insertErr } = await supabase
+        .from("daily_quest_progress")
+        .insert({
           quest_date: targetDate,
           user_id: user.id,
           quest_id: quest.id,
           current_progress: quest.target_count || 1,
           target_count: quest.target_count || 1,
           is_completed: true,
-          completed_at: new Date().toISOString(),
+          completed_at: nowIso,
           reward_claimed: true,
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: "quest_date,user_id,quest_id" }
-      );
+          updated_at: nowIso
+        });
 
-    if (updateErr) {
-      console.error("[dailyQuest] Failed to complete quest:", updateErr.message);
-      return;
+      if (insertErr) {
+        // กรณี race condition จาก insert พร้อมกัน จะติด unique violation -> ไม่แจกซ้ำ
+        if (insertErr.code !== "23505") {
+          console.error("[dailyQuest] Failed to insert completed quest:", insertErr.message);
+        }
+        return;
+      }
+      claimed = true;
     }
+
+    if (!claimed) return;
 
     // ล้างแคชเพื่อให้รีเฟรชสถานะเควสใหม่
     invalidateUserProgressCache(user.id, targetDate);

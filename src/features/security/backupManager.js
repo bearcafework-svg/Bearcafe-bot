@@ -235,6 +235,7 @@ async function restoreGuildStructure(guild, backupId) {
   const { data: backup, error } = await sb
     .from("guild_structure_backups")
     .select("id, backup_data, created_at")
+    .eq("guild_id", guild.id)
     .eq("id", backupId)
     .single();
 

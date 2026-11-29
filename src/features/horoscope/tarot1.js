@@ -359,7 +359,32 @@ function setupTarot1(client) {
           return;
         }
 
-        // 3. เพิ่ม Role
+        if (userRow.mission_claimed === true) {
+          await interaction.followUp({
+            flags: FLAG_EPHEMERAL,
+            content: '✅ คุณรับรางวัลภารกิจนี้ไปแล้วนะคะ!'
+          });
+          return;
+        }
+
+        // 3. ล็อกและอัปเดตสถานะ mission_claimed แบบ Atomic ป้องกันกดรับซ้ำ
+        const { data: claimedRow, error: claimErr } = await supabase
+          .from('user_points')
+          .update({ mission_claimed: true })
+          .eq('discord_id', user.id)
+          .or('mission_claimed.is.null,mission_claimed.eq.false')
+          .select('discord_id')
+          .maybeSingle();
+
+        if (claimErr || !claimedRow) {
+          await interaction.followUp({
+            flags: FLAG_EPHEMERAL,
+            content: '✅ คุณรับรางวัลภารกิจนี้ไปแล้วนะคะ!'
+          });
+          return;
+        }
+
+        // 4. เพิ่ม Role
         try {
           if (!member.roles.cache.has(cfg.mission_reward_role)) {
             await member.roles.add(cfg.mission_reward_role);
@@ -368,11 +393,8 @@ function setupTarot1(client) {
           console.error('[tarot1] addRole error:', err.message);
         }
 
-        // 4. เพิ่มแต้มรางวัล (atomic) + mark mission_claimed = true
-        await Promise.all([
-          addPoints(supabase, user.id, cfg.mission_reward_points, 0),
-          supabase.from('user_points').update({ mission_claimed: true }).eq('discord_id', user.id)
-        ]);
+        // 5. เพิ่มแต้มรางวัล (atomic)
+        await addPoints(supabase, user.id, cfg.mission_reward_points, 0);
 
         // 5. ฟังก์ชันสำหรับค้นหาและแก้ไขปุ่ม (Recursive)
         const updateButtonDeep = (components) => {

@@ -267,17 +267,21 @@ function buildPublicStoreCard(guild, storeConfig, items) {
   items.forEach((item) => {
     if (item.is_active) {
       const isOutOfStock = typeof item.stock === "number" && item.stock === 0;
+      const emojiStr = String(item.emoji || "🎁").trim();
+      const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
+      const parsedEmoji = customMatch
+        ? { id: customMatch[3], name: customMatch[2], animated: Boolean(customMatch[1]) }
+        : { name: emojiStr || "🎁" };
+
       buttonComponents.push({
         type: 2,
         style: isOutOfStock ? 2 : 1, // Secondary if out of stock, Primary if available
-        label: isOutOfStock
+        label: (isOutOfStock
           ? `สินค้าหมด (${item.name})`
-          : `แลก ${item.name} (${item.points_cost.toLocaleString()} แต้ม)`,
+          : `แลก ${item.name} (${item.points_cost.toLocaleString()} แต้ม)`).slice(0, 80),
         custom_id: `kuma_store_redeem_btn_${item.slot}`,
         disabled: isOutOfStock,
-        emoji: {
-          name: item.emoji || "🎁",
-        },
+        emoji: parsedEmoji,
       });
     }
   });

@@ -159,10 +159,13 @@ async function checkAndNotifyContracts(client) {
         };
         const updatedEditLog = [...editLog, newLogEntry];
 
-        await supabase
+        const { error: updateErr } = await supabase
           .from("contracts")
           .update({ edit_log: updatedEditLog, updated_at: new Date().toISOString() })
           .eq("id", contract.id);
+        if (updateErr) {
+          console.error(`[contractNotifier] Failed to update edit_log for contract ${contract.id}:`, updateErr.message);
+        }
       }
     }
   } catch (err) {
@@ -236,7 +239,7 @@ async function cleanupExpiredAdChannels(client) {
           },
         ];
 
-        await supabase
+        const { error: cleanupUpdateErr } = await supabase
           .from("contracts")
           .update({
             channel_deleted_at: new Date().toISOString(),
@@ -244,6 +247,9 @@ async function cleanupExpiredAdChannels(client) {
             edit_log: updatedLog,
           })
           .eq("id", contract.id);
+        if (cleanupUpdateErr) {
+          console.error(`[adCleanup] Failed to update contract ${contract.id}:`, cleanupUpdateErr.message);
+        }
       }
     }
   } catch (err) {

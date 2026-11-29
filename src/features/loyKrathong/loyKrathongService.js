@@ -72,56 +72,67 @@ async function processKrathongSubmission({ client, senderId, receiverId, message
     throw new Error(`ระบบ Discord ปฏิเสธการส่งข้อความ: ${sendErr.message || "Unknown error"}`);
   }
 
+const { withUserPointLock } = require("../../utils/pointManager");
+const krathongRewardLocks = new Set();
+
   // 3. ตรวจสอบและบันทึกลง Supabase
   const supabase = getSupabase();
   let isFirstTime = false;
 
   if (supabase) {
     try {
-      // ตรวจสอบว่าผู้ใช้เคยได้รับรางวัลเหรียญ 10 เหรียญหรือยัง
-      const { data: existingReward, error: checkErr } = await supabase
-        .from("loy_krathong_messages")
-        .select("id")
-        .eq("sender_id", senderId)
-        .eq("reward_given", true)
-        .limit(1);
+      await withUserPointLock(senderId, async () => {
+        if (krathongRewardLocks.has(senderId)) return;
+        krathongRewardLocks.add(senderId);
+        try {
+          // ตรวจสอบว่าผู้ใช้เคยได้รับรางวัลเหรียญ 10 เหรียญหรือยัง
+          const { data: existingReward, error: checkErr } = await supabase
+            .from("loy_krathong_messages")
+            .select("id")
+            .eq("sender_id", senderId)
+            .eq("reward_given", true)
+            .limit(1);
 
-      if (checkErr) {
-        console.warn("[loyKrathong] Check existing reward warning:", checkErr.message);
-      }
+          if (checkErr) {
+            console.warn("[loyKrathong] Check existing reward warning:", checkErr.message);
+          }
 
-      isFirstTime = !existingReward || existingReward.length === 0;
+          isFirstTime = !checkErr && (!existingReward || existingReward.length === 0);
 
-      if (isFirstTime) {
-        // อัปเดตเพิ่มเหรียญ gacha_coins +10 ใน user_points
-        const { data: userPointRow } = await supabase
-          .from("user_points")
-          .select("gacha_coins")
-          .eq("discord_id", senderId)
-          .maybeSingle();
+          // บันทึกประวัติการส่งกระทงลงตาราง loy_krathong_messages ก่อนเพิ่มเหรียญเพื่อกัน race
+          const { error: insertErr } = await supabase.from("loy_krathong_messages").insert({
+            sender_id: senderId,
+            receiver_id: receiverId,
+            message: cleanMessage,
+            reward_given: isFirstTime,
+            channel_id: TARGET_CHANNEL_ID,
+          });
 
-        const currentCoins = Number(userPointRow?.gacha_coins || 0);
-        await supabase
-          .from("user_points")
-          .upsert(
-            {
-              discord_id: senderId,
-              gacha_coins: currentCoins + 10,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "discord_id" }
-          );
+          if (!insertErr && isFirstTime) {
+            // อัปเดตเพิ่มเหรียญ gacha_coins +10 ใน user_points
+            const { data: userPointRow } = await supabase
+              .from("user_points")
+              .select("gacha_coins")
+              .eq("discord_id", senderId)
+              .maybeSingle();
 
-        console.log(`[loyKrathong] 🎁 มอบเหรียญกาชา +10 ให้กับผู้ใช้ ${senderId} สำเร็จ (ยอดรวม: ${currentCoins + 10})`);
-      }
+            const currentCoins = Number(userPointRow?.gacha_coins || 0);
+            await supabase
+              .from("user_points")
+              .upsert(
+                {
+                  discord_id: senderId,
+                  gacha_coins: currentCoins + 10,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: "discord_id" }
+              );
 
-      // บันทึกประวัติการส่งกระทงลงตาราง loy_krathong_messages
-      await supabase.from("loy_krathong_messages").insert({
-        sender_id: senderId,
-        receiver_id: receiverId,
-        message: cleanMessage,
-        reward_given: isFirstTime,
-        channel_id: TARGET_CHANNEL_ID,
+            console.log(`[loyKrathong] 🎁 มอบเหรียญกาชา +10 ให้กับผู้ใช้ ${senderId} สำเร็จ (ยอดรวม: ${currentCoins + 10})`);
+          }
+        } finally {
+          krathongRewardLocks.delete(senderId);
+        }
       });
     } catch (dbErr) {
       console.error("[loyKrathong] Database error during krathong processing:", dbErr);

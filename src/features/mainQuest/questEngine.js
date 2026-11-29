@@ -264,12 +264,13 @@ async function recordBatchVoiceMinutes(client, supabase, voiceMembers) {
           total_minutes: newMins,
           last_active_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
-        });
+        }, { onConflict: "quest_id,user_id" });
 
+        quest.current_minutes = Number(quest.current_minutes || 0) + minutesToAdd;
         await supabase
           .from("main_community_quests")
           .update({
-            current_minutes: Number(quest.current_minutes || 0) + minutesToAdd,
+            current_minutes: quest.current_minutes,
             updated_at: new Date().toISOString()
           })
           .eq("id", quest.id);

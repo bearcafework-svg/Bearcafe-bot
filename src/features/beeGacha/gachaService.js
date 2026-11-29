@@ -2,6 +2,7 @@
 // Service จัดการ Logic สุ่มกาชา แต้ม คลัง และการสวมใส่ชุดผึ้ง (Primary Supabase DB + Zero Egress Fallback)
 
 const { createClient } = require('@supabase/supabase-js');
+const { withUserPointLock } = require('../../utils/pointManager');
 const cfg = require('./settingGacha.json');
 const { getUserGachaData: getLocalGachaData, updateUserGachaData: updateLocalGachaData } = require('./mockStorage');
 const logger = require('../../../utils/logger');
@@ -74,7 +75,7 @@ async function getUserGachaData(userId) {
       return getLocalGachaData(userId);
     }
 
-    const currentPoints = pointRow?.points ?? 2000;
+    const currentPoints = Number(pointRow?.points ?? 0);
 
     // ดึงข้อมูลกู้คืนจาก user_bee_gacha
     const { data: gachaRow, error: gachaErr } = await supabase
@@ -125,85 +126,89 @@ async function getUserGachaData(userId) {
  * ทำการสุ่มกาชา 1x หรือ 10x
  */
 async function rollGacha(userId, count = 1) {
-  const userData = await getUserGachaData(userId);
-  const cost = count === 10 ? cfg.ten_roll_price : cfg.single_roll_price;
+  return withUserPointLock(userId, async () => {
+    const userData = await getUserGachaData(userId);
+    const cost = count === 10 ? cfg.ten_roll_price : cfg.single_roll_price;
 
-  if (userData.points < cost) {
-    return {
-      success: false,
-      message: `แต้มของคุณไม่เพียงพอ! ต้องการ **${cost} แต้ม** (คุณมี **${userData.points} แต้ม**)`
-    };
-  }
-
-  const rolledResults = [];
-  let addedDust = 0;
-
-  const newPoints = userData.points - cost;
-  const newInventory = [...userData.inventory];
-  let newDust = userData.honey_dust;
-
-  for (let i = 0; i < count; i++) {
-    const guaranteed = (count === 10 && i === 9) ? 'RARE' : null;
-    const item = getRandomCosmetic(guaranteed);
-    const isDuplicate = newInventory.includes(item.id);
-
-    if (isDuplicate) {
-      newDust += item.dust_value;
-      addedDust += item.dust_value;
-      rolledResults.push({ ...item, isDuplicate: true, dustEarned: item.dust_value });
-    } else {
-      newInventory.push(item.id);
-      rolledResults.push({ ...item, isDuplicate: false, dustEarned: 0 });
+    if (userData.points < cost) {
+      return {
+        success: false,
+        message: `แต้มของคุณไม่เพียงพอ! ต้องการ **${cost} แต้ม** (คุณมี **${userData.points} แต้ม**)`
+      };
     }
-  }
 
-  const supabase = getSupabase();
-  if (supabase) {
-    try {
-      // 1. อัปเดตแต้มคงเหลือใน user_points
-      await supabase
-        .from('user_points')
-        .upsert({ discord_id: userId, points: newPoints });
+    const rolledResults = [];
+    let addedDust = 0;
 
-      // 2. อัปเดตผงน้ำผึ้งและคลังใน user_bee_gacha
-      await supabase
-        .from('user_bee_gacha')
-        .upsert({
-          discord_id: userId,
-          honey_dust: newDust,
-          inventory: newInventory,
-          equipped: userData.equipped,
-          updated_at: new Date().toISOString()
-        });
+    const newPoints = userData.points - cost;
+    const newInventory = [...userData.inventory];
+    let newDust = userData.honey_dust;
 
-    } catch (err) {
-      if (!handleQuotaError(err)) {
-        console.error('[gachaService] Error updating Supabase gacha:', err.message);
+    for (let i = 0; i < count; i++) {
+      const guaranteed = (count === 10 && i === 9) ? 'RARE' : null;
+      const item = getRandomCosmetic(guaranteed);
+      const isDuplicate = newInventory.includes(item.id);
+
+      if (isDuplicate) {
+        newDust += item.dust_value;
+        addedDust += item.dust_value;
+        rolledResults.push({ ...item, isDuplicate: true, dustEarned: item.dust_value });
+      } else {
+        newInventory.push(item.id);
+        rolledResults.push({ ...item, isDuplicate: false, dustEarned: 0 });
       }
-      // Fallback update to local
+    }
+
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        // 1. อัปเดตแต้มคงเหลือใน user_points
+        const { error: ptErr } = await supabase
+          .from('user_points')
+          .upsert({ discord_id: userId, points: newPoints, updated_at: new Date().toISOString() }, { onConflict: 'discord_id' });
+        if (ptErr) throw ptErr;
+
+        // 2. อัปเดตผงน้ำผึ้งและคลังใน user_bee_gacha
+        const { error: gErr } = await supabase
+          .from('user_bee_gacha')
+          .upsert({
+            discord_id: userId,
+            honey_dust: newDust,
+            inventory: newInventory,
+            equipped: userData.equipped,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'discord_id' });
+        if (gErr) throw gErr;
+
+      } catch (err) {
+        if (!handleQuotaError(err)) {
+          console.error('[gachaService] Error updating Supabase gacha:', err.message);
+        }
+        // Fallback update to local
+        updateLocalGachaData(userId, () => ({
+          points: newPoints,
+          honey_dust: newDust,
+          inventory: newInventory
+        }));
+      }
+    } else {
       updateLocalGachaData(userId, () => ({
         points: newPoints,
         honey_dust: newDust,
         inventory: newInventory
       }));
     }
-  } else {
-    updateLocalGachaData(userId, () => ({
-      points: newPoints,
-      honey_dust: newDust,
-      inventory: newInventory
-    }));
-  }
 
-  const updatedUserData = await getUserGachaData(userId);
+    const updatedUserData = await getUserGachaData(userId);
 
-  return {
-    success: true,
-    cost,
-    results: rolledResults,
-    addedDust,
-    userData: updatedUserData
-  };
+    return {
+      success: true,
+      cost,
+      results: rolledResults,
+      addedDust,
+      userData: updatedUserData
+    };
+  });
 }
 
 /**

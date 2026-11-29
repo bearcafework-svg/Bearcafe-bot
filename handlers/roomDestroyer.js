@@ -196,6 +196,8 @@ async function checkVipRoomsExpiry(client) {
 
       if (!channel) {
         await deleteRoom(channelId);
+        const { removeVipRoomFromDatabase } = require("../src/services/vipRoomService");
+        removeVipRoomFromDatabase(channelId).catch(() => {});
         continue;
       }
 

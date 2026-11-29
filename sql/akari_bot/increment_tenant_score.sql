@@ -1,7 +1,7 @@
 -- ====================================================================
 -- sql/akari_bot/increment_tenant_score.sql
--- Atomic Score Increment RPC for Akari Minigames (Multi-Tenant)
--- ลด Supabase Egress ลง 50% และป้องกัน Concurrency Race Conditions
+-- Atomic Score Increment RPC for Kuma / Akari Minigames (Multi-Tenant)
+-- ป้องกันแต้มติดลบ (Floor = 0) และจำกัดสิทธิ์เรียกเฉพาะ service_role เท่านั้น
 -- ====================================================================
 
 CREATE OR REPLACE FUNCTION public.increment_tenant_score(
@@ -12,16 +12,22 @@ CREATE OR REPLACE FUNCTION public.increment_tenant_score(
 ) RETURNS VOID AS $$
 BEGIN
   INSERT INTO public.tenant_minigame_scores (guild_id, user_id, points, wins, updated_at)
-  VALUES (p_guild_id, p_user_id, p_points, p_wins, NOW())
+  VALUES (
+    p_guild_id,
+    p_user_id,
+    GREATEST(0, COALESCE(p_points, 0)),
+    GREATEST(0, COALESCE(p_wins, 0)),
+    NOW()
+  )
   ON CONFLICT (guild_id, user_id)
   DO UPDATE SET
-    points = public.tenant_minigame_scores.points + EXCLUDED.points,
-    wins = public.tenant_minigame_scores.wins + EXCLUDED.wins,
+    points = GREATEST(0, COALESCE(public.tenant_minigame_scores.points, 0) + COALESCE(p_points, 0)),
+    wins = GREATEST(0, COALESCE(public.tenant_minigame_scores.wins, 0) + COALESCE(p_wins, 0)),
     updated_at = NOW();
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
--- มอบสิทธิ์ให้ทั้ง anon และ service_role สามารถเรียกใช้ RPC นี้ได้
-GRANT EXECUTE ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) TO anon;
-GRANT EXECUTE ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) TO authenticated;
+REVOKE ALL ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) FROM anon;
+REVOKE ALL ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.increment_tenant_score(TEXT, TEXT, INT, INT) TO service_role;

@@ -25,15 +25,19 @@ CREATE TABLE IF NOT EXISTS public.tenant_store_items_v2 (
 -- ดัชนีค้นหาตาม Guild ID และสถานะเปิดใช้งาน
 CREATE INDEX IF NOT EXISTS idx_tenant_items_v2_guild ON public.tenant_store_items_v2 (guild_id, is_active);
 
--- เปิดใช้งาน RLS และนโยบายความปลอดภัย
+-- เปิดใช้งาน RLS และนโยบายความปลอดภัย (เฉพาะ service_role เท่านั้น)
 ALTER TABLE public.tenant_store_items_v2 ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public select tenant_store_items_v2" ON public.tenant_store_items_v2;
-CREATE POLICY "Public select tenant_store_items_v2" ON public.tenant_store_items_v2 FOR SELECT TO public USING (true);
-
 DROP POLICY IF EXISTS "Service role full tenant_store_items_v2" ON public.tenant_store_items_v2;
-CREATE POLICY "Service role full tenant_store_items_v2" ON public.tenant_store_items_v2 FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Service role full tenant_store_items_v2" ON public.tenant_store_items_v2
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
 
--- เพิ่มคอลัมน์ item_id ใน tenant_store_redemptions เพื่อรองรับไอเทม V2
+REVOKE ALL ON TABLE public.tenant_store_items_v2 FROM anon, authenticated, public;
+GRANT ALL ON TABLE public.tenant_store_items_v2 TO service_role;
+
+-- เพิ่มคอลัมน์และ Default ใน tenant_store_redemptions เพื่อรองรับไอเทม V2
 ALTER TABLE public.tenant_store_redemptions ADD COLUMN IF NOT EXISTS item_id BIGINT;
 ALTER TABLE public.tenant_store_redemptions ADD COLUMN IF NOT EXISTS role_id VARCHAR(32);
+ALTER TABLE public.tenant_store_redemptions ALTER COLUMN slot SET DEFAULT 0;
+ALTER TABLE public.tenant_store_redemptions ALTER COLUMN reward_type SET DEFAULT 'role';

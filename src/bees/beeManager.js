@@ -443,34 +443,37 @@ async function updateUserPoints(userId, delta) {
   }
 }
 
-// ─── DB Helper: กำหนดแต้มโดยตรงของผู้ใช้ (ใช้สำหรับริบแต้มหมดตัว หรือ Cap แต้ม) ───
+const { withUserPointLock, addPointsWithCap: sharedAddPointsWithCap } = require('../utils/pointManager');
+const spyBeeQuestLocks = new Set();
+
+// ─── DB Helper: กำหนดแต้มโดยตรงของผู้ใช้ (ใช้สำหรับริบแต้มหมดตัว) ───
 async function setUserPoints(userId, targetPoints) {
   const supabase = getSupabase();
   if (!supabase) return targetPoints;
-  try {
-    await supabase.from('user_points').upsert(
-      { discord_id: userId, points: targetPoints },
-      { onConflict: 'discord_id' }
-    );
-    return targetPoints;
-  } catch (e) {
-    console.error('[bees] setUserPoints error:', e.message);
-    return targetPoints;
-  }
+  return withUserPointLock(userId, async () => {
+    try {
+      await supabase.from('user_points').upsert(
+        { discord_id: userId, points: targetPoints },
+        { onConflict: 'discord_id' }
+      );
+      return targetPoints;
+    } catch (e) {
+      console.error('[bees] setUserPoints error:', e.message);
+      return targetPoints;
+    }
+  });
 }
 
-// ─── DB Helper: เพิ่มแต้มพร้อมตรวจสอบเพดานแต้ม (Point Cap) ────────────────────
+// ─── DB Helper: เพิ่มแต้มพร้อมตรวจสอบเพดานแต้ม (Point Cap & Overflow) ────────────────────
 async function addPointsWithCap(userId, delta, member = null) {
+  const supabase = getSupabase();
   const maxPoints = getMaxPoints(member);
-  const currentPoints = await getUserPoints(userId);
-  let newPoints = currentPoints + delta;
-  let capped = false;
-  if (newPoints > maxPoints) {
-    newPoints = maxPoints;
-    capped = true;
-  }
-  await setUserPoints(userId, newPoints);
-  return { newPoints, capped, maxPoints };
+  if (!supabase) return { newPoints: 0, capped: false, maxPoints };
+  const res = await sharedAddPointsWithCap(supabase, member, userId, delta, {
+    ignoreDailyCap: true,
+    allowOverflowExceedCap: false
+  });
+  return { newPoints: res.points, capped: res.toWallet < delta, maxPoints };
 }
 
 // ─── Helper: เลือกว่าจะส่งผึ้งตัวไหน ──────────────────────────────────────────
@@ -1459,7 +1462,10 @@ async function handleSpyBeeChatMessage(message) {
 
   const hasTicketRole = member.roles.cache ? member.roles.cache.has(questTicketRoleId) : false;
   if (!hasTicketRole) return;
+  if (spyBeeQuestLocks.has(message.author.id)) return;
+  spyBeeQuestLocks.add(message.author.id);
 
+  try {
   // ตรวจสอบ role_blacklist (ถ้วยกาแฟ)
   const isBlacklisted = sharedSettings.role_blacklist.some((id) =>
     member.roles.cache ? member.roles.cache.has(id) : false
@@ -1511,6 +1517,9 @@ async function handleSpyBeeChatMessage(message) {
         replyMsg.delete().catch(() => {});
       }, 15000);
     }
+  }
+  } finally {
+    spyBeeQuestLocks.delete(message.author.id);
   }
 }
 

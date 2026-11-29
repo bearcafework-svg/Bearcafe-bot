@@ -259,6 +259,10 @@ async function getAudioBuffer(word, lang = 'th') {
       timeout: 10000,
     });
     const buffer = Buffer.from(base64Audio, 'base64');
+    if (audioBufferCache.size >= 200) {
+      const oldestKey = audioBufferCache.keys().next().value;
+      if (oldestKey !== undefined) audioBufferCache.delete(oldestKey);
+    }
     audioBufferCache.set(cacheKey, buffer);
     return buffer;
   } catch (err) {
@@ -272,6 +276,10 @@ async function getAudioBuffer(word, lang = 'th') {
         timeout: 10000,
       });
       const buffer = Buffer.from(base64AudioRetry, 'base64');
+      if (audioBufferCache.size >= 200) {
+        const oldestKey = audioBufferCache.keys().next().value;
+        if (oldestKey !== undefined) audioBufferCache.delete(oldestKey);
+      }
       audioBufferCache.set(cacheKey, buffer);
       return buffer;
     } catch (retryErr) {
@@ -1471,7 +1479,7 @@ function setupMinigames(client) {
                   discord_id: userId,
                   game_id: targetGameId,
                   points_earned: pointsEarned,
-                  points_awarded: pointsEarned
+                  points_awarded: awarded
                 });
               })
               .catch(err => {
@@ -1684,7 +1692,7 @@ function setupMinigames(client) {
               discord_id: message.author.id,
               game_id: matchedGameId,
               points_earned: rewardPoints,
-              points_awarded: rewardPoints
+              points_awarded: awarded
             });
           })
           .catch(err => {

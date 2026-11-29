@@ -4,11 +4,30 @@
 // และอนุญาตให้แอดมินเลือกหมวดหมู่ผ่าน /setting-voice
 // ===================================================
 
+const { isExcludedGuild } = require("../filters/guildIgnoreFilter");
+
 const SYNC_INTERVAL_MS = 5 * 60 * 1000; // ทุก 5 นาที (บาลานซ์ระหว่างความสดใหม่และการประหยัด Supabase Egress)
 const BEARCAFE_GUILD_ID = process.env.GUILD_ID || "1144251788493602848";
 
 // Cache ลายเซ็นของแต่ละกิลด์เพื่อทำ Smart Dirty Check ป้องกันการยิง Supabase ซ้ำซ้อน
 const guildVoiceSignatures = new Map();
+
+async function fetchAllRowsPaginated(supabase, table, columns, filtersFn = null, orderCol = "id") {
+  const results = [];
+  const PAGE_SIZE = 1000;
+  let from = 0;
+  while (true) {
+    let query = supabase.from(table).select(columns).order(orderCol, { ascending: true }).range(from, from + PAGE_SIZE - 1);
+    if (filtersFn) query = filtersFn(query);
+    const { data, error } = await query;
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+    results.push(...data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+  return { data: results, error: null };
+}
 
 /**
  * ติดตั้งระบบ Periodic Sync สำหรับตรวจสอบสถานะเซิร์ฟเวอร์ในสารบบของ Bear Cafe
@@ -28,11 +47,14 @@ function setupServerActivitySync(client, mainSupabase) {
     isSyncing = true;
 
     try {
-      // 1. ดึงข้อมูลเซิร์ฟเวอร์ที่ผ่านการอนุมัติ (approved)
-      const { data: servers, error: serverErr } = await mainSupabase
-        .from("discord_servers")
-        .select("id, discord_id, has_akari_bot, live_voice_count, weekly_joins_count, server_profile")
-        .eq("status", "approved");
+      // 1. ดึงข้อมูลเซิร์ฟเวอร์ที่ผ่านการอนุมัติ (approved) แบบ Paginated
+      const { data: servers, error: serverErr } = await fetchAllRowsPaginated(
+        mainSupabase,
+        "discord_servers",
+        "id, discord_id, has_akari_bot, live_voice_count, weekly_joins_count, server_profile",
+        (q) => q.eq("status", "approved"),
+        "id"
+      );
 
       if (serverErr) {
         console.error("❌ [KumaBot:ActivitySync] ดึงข้อมูลเซิร์ฟเวอร์ไม่สำเร็จ:", serverErr.message);
@@ -42,10 +64,13 @@ function setupServerActivitySync(client, mainSupabase) {
       if (!servers || servers.length === 0) return;
 
       // 2. ดึงข้อมูล tenant_configs เพื่อตรวจสอบสิทธิ์ Premium และหมวดหมู่ที่ได้รับอนุญาต
-      const { data: premiumTenants, error: tenantErr } = await mainSupabase
-        .from("tenant_configs")
-        .select("guild_id, plan, expires_at, voice_display_categories")
-        .eq("plan", "premium");
+      const { data: premiumTenants, error: tenantErr } = await fetchAllRowsPaginated(
+        mainSupabase,
+        "tenant_configs",
+        "guild_id, plan, expires_at, voice_display_categories",
+        (q) => q.eq("plan", "premium"),
+        "guild_id"
+      );
 
       if (tenantErr) {
         console.warn("⚠️ [KumaBot:ActivitySync] ดึงข้อมูล tenant_configs ไม่สำเร็จ:", tenantErr.message);
@@ -68,6 +93,11 @@ function setupServerActivitySync(client, mainSupabase) {
 
       for (const server of servers) {
         try {
+          // ข้ามเซิร์ฟเวอร์หลัก Bear Cafe และกิลด์ที่อยู่ใน Excluded List เด็ดขาด (ป้องกันลบ Live Voice ของบอทหลัก)
+          if (server.discord_id === BEARCAFE_GUILD_ID || isExcludedGuild(server.discord_id)) {
+            continue;
+          }
+
           const guild = client.guilds.cache.get(server.discord_id);
 
           if (!guild) {
@@ -78,7 +108,7 @@ function setupServerActivitySync(client, mainSupabase) {
               delete cleanProfile.active_voice_rooms;
               delete cleanProfile.active_voice_rooms_count;
 
-              await mainSupabase
+              const { error: resetErr } = await mainSupabase
                 .from("discord_servers")
                 .update({
                   has_akari_bot: false,
@@ -87,6 +117,10 @@ function setupServerActivitySync(client, mainSupabase) {
                   activity_synced_at: new Date().toISOString(),
                 })
                 .eq("id", server.id);
+
+              if (resetErr) {
+                console.warn(`⚠️ [KumaBot:ActivitySync] รีเซ็ตสถานะกิลด์ ${server.discord_id} ไม่สำเร็จ:`, resetErr.message);
+              }
             }
             continue;
           }
@@ -168,8 +202,8 @@ function setupServerActivitySync(client, mainSupabase) {
                 };
                 shouldUpdateProfile = true;
               }
-            } else {
-              // ไม่มีสิทธิ์ Premium หรือยังไม่ได้เลือกหมวดหมู่ -> เคลียร์ active_voice_rooms หากเคยมีอยู่เดิม
+            } else if (!tenantErr) {
+              // ไม่มีสิทธิ์ Premium หรือยังไม่ได้เลือกหมวดหมู่ -> เคลียร์ active_voice_rooms หากเคยมีอยู่เดิม (เฉพาะเมื่อดึง tenant_configs สำเร็จ)
               if (
                 Array.isArray(currentProfile.active_voice_rooms) &&
                 currentProfile.active_voice_rooms.length > 0
@@ -201,12 +235,16 @@ function setupServerActivitySync(client, mainSupabase) {
               updatePayload.server_profile = updatedProfile;
             }
 
-            await mainSupabase
+            const { error: updErr } = await mainSupabase
               .from("discord_servers")
               .update(updatePayload)
               .eq("id", server.id);
 
-            updatedCount++;
+            if (updErr) {
+              console.warn(`⚠️ [KumaBot:ActivitySync] บันทึกกิลด์ ${server.discord_id} ล้มเหลว:`, updErr.message);
+            } else {
+              updatedCount++;
+            }
           }
         } catch (serverErr) {
           console.warn(`⚠️ [KumaBot:ActivitySync] ซิงค์กิลด์ ${server.discord_id} ผิดพลาด:`, serverErr.message);

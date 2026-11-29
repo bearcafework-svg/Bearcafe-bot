@@ -376,6 +376,17 @@ function setupTarot5(client) {
 
     // ── ปุ่ม: เลือกหมี 1-3 ──────────────────────────────────────────────[...]
     if (customId in BEAR_IMAGES) {
+      const originalOwnerId =
+        interaction.message?.interaction?.user?.id ||
+        interaction.message?.interactionMetadata?.user?.id ||
+        interaction.message?.mentions?.users?.first()?.id;
+      if (originalOwnerId && originalOwnerId !== user.id) {
+        return safeRespond(interaction, {
+          flags: FLAG_EPHEMERAL,
+          content: '❌ ปุ่มนี้สำหรับผู้ที่เปิดคำสั่งเลือกหมีเท่านั้นค่ะ!'
+        });
+      }
+
       try {
         await interaction.deferUpdate();
 
@@ -455,6 +466,30 @@ function setupTarot5(client) {
           return;
         }
 
+        if (userRow.mission_claimed === true) {
+          await interaction.followUp({
+            flags:   FLAG_EPHEMERAL,
+            content: '✅ คุณรับรางวัลภารกิจนี้ไปแล้วนะคะ!'
+          });
+          return;
+        }
+
+        const { data: claimedRow, error: claimErr } = await supabase
+          .from('user_points')
+          .update({ mission_claimed: true })
+          .eq('discord_id', user.id)
+          .or('mission_claimed.is.null,mission_claimed.eq.false')
+          .select('discord_id')
+          .maybeSingle();
+
+        if (claimErr || !claimedRow) {
+          await interaction.followUp({
+            flags:   FLAG_EPHEMERAL,
+            content: '✅ คุณรับรางวัลภารกิจนี้ไปแล้วนะคะ!'
+          });
+          return;
+        }
+
         // เพิ่ม Role
         try {
           if (!member.roles.cache.has(cfg.mission_reward_role)) {
@@ -464,11 +499,8 @@ function setupTarot5(client) {
           console.error('[tarot5] addRole error:', err.message);
         }
 
-        // เพิ่มแต้มรางวัล + mark mission_claimed = true
-        await Promise.all([
-          addPoints(supabase, user.id, cfg.mission_reward_points, 0),
-          supabase.from('user_points').update({ mission_claimed: true }).eq('discord_id', user.id)
-        ]);
+        // เพิ่มแต้มรางวัล
+        await addPoints(supabase, user.id, cfg.mission_reward_points, 0);
 
         // อัปเดตปุ่ม (Recursive)
         const updateButtonDeep = (components) => {

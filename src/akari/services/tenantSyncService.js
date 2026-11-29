@@ -14,6 +14,25 @@ const SYNC_INTERVAL_MS = 30 * 60 * 1000; // ทุก 30 นาที
 // In-Memory Dirty Cache สำหรับตรวจจับการเปลี่ยนแปลง
 const lastSyncedCache = new Map();
 
+async function fetchAllTenantRows(supabase, table, columns, orderCol) {
+  const rows = [];
+  const PAGE_SIZE = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .order(orderCol, { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+  return { data: rows, error: null };
+}
+
 /**
  * ลองสร้าง Invite Link ของเซิร์ฟเวอร์แบบถาวร
  * @param {import('discord.js').Guild} guild
@@ -56,20 +75,23 @@ async function syncAllTenants(client, supabase) {
     const activeGuilds = client.guilds.cache.filter((g) => !isExcludedGuild(g.id));
     if (activeGuilds.size === 0) return;
 
-    // 2. ดึงข้อมูลกิลด์ที่มีอยู่ใน DB ปัจจุบัน เพื่อรักษา plan และ expires_at เดิม
-    const { data: existingConfigs, error: fetchErr } = await supabase
-      .from("tenant_configs")
-      .select("guild_id, plan, expires_at, status, invite_url");
+    // 2. ดึงข้อมูลกิลด์ที่มีอยู่ใน DB ปัจจุบัน แบบ Paginated เพื่อรักษา plan และ expires_at เดิม
+    const { data: existingConfigs, error: fetchErr } = await fetchAllTenantRows(
+      supabase,
+      "tenant_configs",
+      "guild_id, plan, expires_at, status, invite_url",
+      "guild_id"
+    );
 
-    if (fetchErr) {
-      console.warn("⚠️ [KumaBot:TenantSync] ดึงข้อมูล tenant_configs ไม่สำเร็จ:", fetchErr.message);
+    if (fetchErr || !existingConfigs) {
+      // ป้องกันการเขียน plan: "standard" ทับลูกค้า Premium หากดึง DB ไม่สำเร็จ
+      console.error("❌ [KumaBot:TenantSync] ดึงข้อมูล tenant_configs ไม่สำเร็จ (ยกเลิกรอบซิงค์เพื่อความปลอดภัยของ Premium):", fetchErr?.message);
+      return;
     }
 
     const existingMap = new Map();
-    if (existingConfigs) {
-      for (const item of existingConfigs) {
-        existingMap.set(item.guild_id, item);
-      }
+    for (const item of existingConfigs) {
+      existingMap.set(item.guild_id, item);
     }
 
     const nowIso = new Date().toISOString();
@@ -136,13 +158,16 @@ async function syncAllTenants(client, supabase) {
       }
     }
 
-    // 5. ซิงค์ชื่อห้องใน tenant_minigame_channels สำหรับห้องที่มีอยู่ในกิลด์
+    // 5. ซิงค์ชื่อห้องใน tenant_minigame_channels สำหรับห้องที่มีอยู่ในกิลด์ (Paginated)
     try {
-      const { data: channels } = await supabase
-        .from("tenant_minigame_channels")
-        .select("id, guild_id, channel_id, channel_name, game_id");
+      const { data: channels, error: chFetchErr } = await fetchAllTenantRows(
+        supabase,
+        "tenant_minigame_channels",
+        "id, guild_id, channel_id, channel_name, game_id",
+        "id"
+      );
 
-      if (channels && channels.length > 0) {
+      if (!chFetchErr && channels && channels.length > 0) {
         const channelUpdates = [];
         for (const ch of channels) {
           const guild = activeGuilds.get(ch.guild_id);
@@ -182,12 +207,16 @@ async function syncAllTenants(client, supabase) {
       }
 
       if (leftGuildIds.length > 0) {
-        await supabase
+        const { error: leftErr } = await supabase
           .from("tenant_configs")
           .update({ status: "left", updated_at: nowIso })
           .in("guild_id", leftGuildIds);
 
-        console.log(`ℹ️ [KumaBot:TenantSync] ปรับสถานะเซิร์ฟเวอร์ที่บอทออกแล้ว (${leftGuildIds.length} กิลด์)`);
+        if (leftErr) {
+          console.warn("⚠️ [KumaBot:TenantSync] อัปเดตสถานะ left ไม่สำเร็จ:", leftErr.message);
+        } else {
+          console.log(`ℹ️ [KumaBot:TenantSync] ปรับสถานะเซิร์ฟเวอร์ที่บอทออกแล้ว (${leftGuildIds.length} กิลด์)`);
+        }
       }
     }
   } catch (err) {
@@ -224,9 +253,21 @@ function setupTenantSync(client, supabase) {
       const ownerMember = ownerId ? guild.members.cache.get(ownerId) : null;
       const ownerName = ownerMember?.user?.tag || ownerMember?.user?.username || null;
 
-      const inviteUrl = await generateGuildInvite(guild);
+      // ตรวจสอบข้อมูลเดิมก่อน เพื่อไม่ให้เขียน plan: "standard" ทับสิทธิ์ Premium เดิมของลูกค้า
+      const { data: existingRow, error: existingErr } = await supabase
+        .from("tenant_configs")
+        .select("plan, expires_at, invite_url")
+        .eq("guild_id", guild.id)
+        .maybeSingle();
 
-      await supabase.from("tenant_configs").upsert(
+      if (existingErr) {
+        console.warn("⚠️ [KumaBot:TenantSync] เช็ก tenant_configs เดิมใน guildCreate ไม่สำเร็จ:", existingErr.message);
+        return;
+      }
+
+      const inviteUrl = existingRow?.invite_url || (await generateGuildInvite(guild));
+
+      const { error: upsertErr } = await supabase.from("tenant_configs").upsert(
         {
           guild_id: guild.id,
           guild_name: name,
@@ -235,12 +276,17 @@ function setupTenantSync(client, supabase) {
           owner_id: ownerId,
           owner_name: ownerName,
           status: "active",
-          plan: "standard",
+          plan: existingRow?.plan || "standard",
+          expires_at: existingRow?.expires_at || null,
           invite_url: inviteUrl,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "guild_id" }
       );
+      if (upsertErr) {
+        console.warn("⚠️ [KumaBot:TenantSync] บันทึกเซิร์ฟเวอร์ใหม่ล้มเหลว:", upsertErr.message);
+        return;
+      }
       console.log(`🎉 [KumaBot:TenantSync] ลงทะเบียนเซิร์ฟเวอร์ใหม่: ${name} (${guild.id})`);
     } catch (e) {
       console.error("⚠️ [KumaBot:TenantSync] บันทึกเซิร์ฟเวอร์ใหม่ล้มเหลว:", e.message);
@@ -251,10 +297,14 @@ function setupTenantSync(client, supabase) {
   client.on("guildDelete", async (guild) => {
     if (isExcludedGuild(guild.id)) return;
     try {
-      await supabase
+      const { error: delErr } = await supabase
         .from("tenant_configs")
         .update({ status: "left", updated_at: new Date().toISOString() })
         .eq("guild_id", guild.id);
+      if (delErr) {
+        console.warn("⚠️ [KumaBot:TenantSync] อัปเดตสถานะเซิร์ฟเวอร์ที่ออกล้มเหลว:", delErr.message);
+        return;
+      }
       lastSyncedCache.delete(guild.id);
       console.log(`👋 [KumaBot:TenantSync] บอทออกจากเซิร์ฟเวอร์: ${guild.name || guild.id}`);
     } catch (e) {

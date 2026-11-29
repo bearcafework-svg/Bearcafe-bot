@@ -182,6 +182,9 @@ async function createRoomWithLock(guild, member, zone) {
           console.log(`👑 ${member.user.tag} ออกมาสร้างห้องใหม่ — โอนสิทธิ์ห้องเดิม "${existingChannel.name}" ให้ ${remainingMember.user.tag}`);
           existingRoom.ownerId = remainingMember.id;
           await saveRoom(existingChannelId, existingRoom.zoneId, remainingMember.id, existingRoom.settings || {});
+          await applyRoomPermissions(existingChannel, existingRoom).catch((err) => {
+            console.warn(`[roomCreator] Failed to sync permissions after ownership transfer:`, err.message);
+          });
           if (existingRoom.zoneId === "vip") {
             syncVipRoomToDatabase(existingChannelId, {
               ownerId: remainingMember.id,
@@ -255,6 +258,12 @@ async function createRoomWithLock(guild, member, zone) {
     const moved = await safeMoveMember(member, newChannel, "Create smart room");
     if (!moved) {
       console.log(`Created room "${roomName}" but ${member.user.tag} is no longer connected to voice`);
+      const nonBotCount = newChannel.members ? newChannel.members.filter((m) => !m.user?.bot).size : 0;
+      if (nonBotCount === 0 && zone.id !== "vip") {
+        const { destroyRoom } = require("./roomDestroyer");
+        await destroyRoom(guild, newChannel.id).catch(() => {});
+        return newChannel;
+      }
     } else {
       console.log(`Created room "${roomName}" and moved ${member.user.tag}`);
     }

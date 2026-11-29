@@ -636,7 +636,13 @@ async function handleRentHousePanelInteraction(interaction) {
     if (customId === RENT_CUSTOM_IDS.modalName) {
       const newName = interaction.fields.getTextInputValue("room_name").trim();
       if (newName) {
-        await safeSetChannelName(channel, newName);
+        const renameRes = await safeSetChannelName(channel, newName);
+        if (!renameRes?.success) {
+          const msg = renameRes?.rateLimited
+            ? `> ⏳ กรุณารออีก **${renameRes.remainingSeconds || 60} วินาที** ก่อนเปลี่ยนชื่อห้องอีกครั้งนะคะ (จำกัด 2 ครั้ง / 10 นาที)`
+            : `> ❌ ไม่สามารถเปลี่ยนชื่อห้องได้ในขณะนี้: ${renameRes?.error || "เกิดข้อผิดพลาด"}`;
+          return await sendInteractionResponse(interaction, createV2CardResponse("เปลี่ยนชื่อห้องไม่สำเร็จ", msg, "⚠️"));
+        }
         await refreshRentHousePanelMessage(channel, interaction.member);
         return await sendInteractionResponse(interaction, createV2CardResponse("เปลี่ยนชื่อห้องสำเร็จ", `> ✏️ เปลี่ยนชื่อบ้านเช่าเป็น **${newName}** เรียบร้อยแล้วค่ะ`, "✏️"));
       }

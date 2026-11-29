@@ -27,6 +27,7 @@ const {
   withTransientRetry,
   formatInteractionContext,
 } = require('../../../utils/discordSafety');
+const { isExcludedGuild } = require('../filters/guildIgnoreFilter');
 
 // ─── ภาวะแวดล้อม / Emojis / Config (ตรงตามบอทหลัก 100%) ──────────────
 
@@ -83,6 +84,10 @@ const TRANSITION_MIN_MS = {
 const userLastMinigameAction = new Map();
 // ล็อกกันการยิงคำตอบซ้อนกันในระดับ millisecond เดียวกัน (In-Flight Concurrency Mutex)
 const userInFlightProcessing = new Set();
+const userWrongPenaltyLock = new Set();
+
+// เก็บสถานะคูลดาวน์เมื่อตอบผิดของผู้เล่น (Global Scope Per User: userId -> expireTimestamp)
+const userWrongCooldowns = new Map();
 
 // ล้างข้อมูลผู้เล่นที่ไม่มีกิจกรรมเกิน 1 นาที เพื่อไม่ให้กินหน่วยความจำ
 setInterval(() => {
@@ -92,13 +97,22 @@ setInterval(() => {
       userLastMinigameAction.delete(uid);
     }
   }
+  for (const [uid, expire] of userWrongCooldowns.entries()) {
+    if (expire <= now) {
+      userWrongCooldowns.delete(uid);
+    }
+  }
   if (userSentenceProgress.size > 200) {
-    userSentenceProgress.clear();
+    // ลบเฉพาะรายการที่เซสชันจบไปแล้ว เพื่อไม่ให้กระทบผู้เล่นที่กำลังต่อประโยคอยู่
+    const activeMsgIds = new Set(Array.from(activeTenantSessions.values()).map((s) => s.messageId).filter(Boolean));
+    for (const key of userSentenceProgress.keys()) {
+      const msgId = key.split(':')[2];
+      if (!activeMsgIds.has(msgId)) {
+        userSentenceProgress.delete(key);
+      }
+    }
   }
 }, 5 * 60 * 1000).unref();
-
-// เก็บสถานะคูลดาวน์เมื่อตอบผิดของผู้เล่น (Global Scope Per User: userId -> expireTimestamp)
-const userWrongCooldowns = new Map();
 
 /**
  * ตรวจสอบว่าผู้เล่นกำลังติดคูลดาวน์จากการตอบผิดหรือไม่ (Global Scope)
@@ -235,7 +249,8 @@ function recordUserAction(userId, channelId, gameId) {
 }
 
 // ─── Freemium Tier Management ─────────────────────────────────────────
-const LIGHTWEIGHT_GAMES = [1, 2, 3, 4, 8, 9, 10, 12, 15, 16];
+const DISABLED_MINIGAME_IDS = [1, 2];
+const LIGHTWEIGHT_GAMES = [3, 4, 8, 9, 10, 12, 15, 16];
 const HEAVYWEIGHT_GAMES = [5, 6, 7, 11, 13];
 const FREE_QUOTA_LIMIT = 5;
 
@@ -440,7 +455,7 @@ async function getTenantSettings(supabase, guildId) {
     return guildSettingsCache.get(guildId);
   }
 
-  const ALL_MINIGAME_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16];
+  const ALL_MINIGAME_IDS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16];
 
   if (!supabase) {
     const defaults = {};
@@ -632,6 +647,8 @@ function bufferTenantPoints(guildId, userId, pointsToAdd = 10, winsToAdd = 1) {
   guildScoreBuffer.set(key, existing);
 }
 
+const scoreFlushLocks = new Map(); // bufferKey -> Promise (per-user mutex)
+
 /**
  * Flush คะแนนที่สะสมใน memory ลง Akari DB
  * (รองรับทุกเซิร์ฟเวอร์ทั้งแผน Standard และ Premium)
@@ -640,82 +657,97 @@ async function flushTenantPoints(supabase, guildId, userId, pointsToAdd = 0, win
   if (!supabase || !guildId || !userId) return;
 
   const bufferKey = `${guildId}:${userId}`;
-  const buffered = guildScoreBuffer.get(bufferKey) || { points_accumulated: 0, wins_accumulated: 0 };
-  const totalPoints = pointsToAdd + buffered.points_accumulated;
-  const totalWins = winsToAdd + buffered.wins_accumulated;
+  const prevLock = scoreFlushLocks.get(bufferKey) || Promise.resolve();
 
-  if (totalPoints === 0 && totalWins === 0) {
-    guildScoreBuffer.delete(bufferKey);
-    return;
-  }
+  const currentTask = prevLock.catch(() => {}).then(async () => {
+    const buffered = guildScoreBuffer.get(bufferKey) || { points_accumulated: 0, wins_accumulated: 0 };
+    const totalPoints = pointsToAdd + buffered.points_accumulated;
+    const totalWins = winsToAdd + buffered.wins_accumulated;
 
-  // Snapshot ปริมาณแต้มและจำนวนชนะใน Buffer ก่อนส่ง RPC เพื่อป้องกัน Race Condition ลบแต้มใหม่ทิ้ง
-  const flushedPoints = buffered.points_accumulated;
-  const flushedWins = buffered.wins_accumulated;
-
-  try {
-    // 1. ลองใช้ Atomic RPC เพื่อประหยัด Supabase Egress และป้องกัน Race Conditions
-    const { error: rpcError } = await supabase.rpc('increment_tenant_score', {
-      p_guild_id: String(guildId),
-      p_user_id: String(userId),
-      p_points: Number(totalPoints),
-      p_wins: Number(totalWins),
-    });
-
-    if (!rpcError) {
-      const current = guildScoreBuffer.get(bufferKey);
-      if (current) {
-        current.points_accumulated -= flushedPoints;
-        current.wins_accumulated -= flushedWins;
-        if (current.points_accumulated <= 0 && current.wins_accumulated <= 0) {
-          guildScoreBuffer.delete(bufferKey);
-        } else {
-          guildScoreBuffer.set(bufferKey, current);
-        }
-      } else {
+    if (totalPoints === 0 && totalWins === 0) {
+      if (buffered.points_accumulated === 0 && buffered.wins_accumulated === 0) {
         guildScoreBuffer.delete(bufferKey);
       }
-      invalidateLeaderboardCache(guildId);
       return;
     }
 
-    // 2. Fallback สู่ 2-step SELECT + UPSERT กรณี RPC เกิดข้อผิดพลาด
-    const { data } = await supabase
-      .from('tenant_minigame_scores')
-      .select('points, wins')
-      .eq('guild_id', guildId)
-      .eq('user_id', userId)
-      .maybeSingle();
+    // Snapshot ปริมาณแต้มและจำนวนชนะใน Buffer ก่อนส่ง RPC เพื่อป้องกัน Race Condition ลบแต้มใหม่ทิ้ง
+    const flushedPoints = buffered.points_accumulated;
+    const flushedWins = buffered.wins_accumulated;
 
-    const currentPoints = data?.points || 0;
-    const currentWins = data?.wins || 0;
-
-    await supabase.from('tenant_minigame_scores').upsert(
-      {
-        guild_id: guildId,
-        user_id: userId,
-        points: Math.max(0, currentPoints + totalPoints),
-        wins: Math.max(0, currentWins + totalWins),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'guild_id,user_id' }
-    );
-
-    const current = guildScoreBuffer.get(bufferKey);
-    if (current) {
+    const subtractFlushedFromBuffer = () => {
+      const current = guildScoreBuffer.get(bufferKey);
+      if (!current) return;
       current.points_accumulated -= flushedPoints;
       current.wins_accumulated -= flushedWins;
-      if (current.points_accumulated <= 0 && current.wins_accumulated <= 0) {
+      if (current.points_accumulated === 0 && current.wins_accumulated === 0) {
         guildScoreBuffer.delete(bufferKey);
       } else {
         guildScoreBuffer.set(bufferKey, current);
       }
-    } else {
-      guildScoreBuffer.delete(bufferKey);
+    };
+
+    try {
+      // 1. ลองใช้ Atomic RPC เพื่อประหยัด Supabase Egress และป้องกัน Race Conditions
+      const { error: rpcError } = await supabase.rpc('increment_tenant_score', {
+        p_guild_id: String(guildId),
+        p_user_id: String(userId),
+        p_points: Number(totalPoints),
+        p_wins: Number(totalWins),
+      });
+
+      if (!rpcError) {
+        subtractFlushedFromBuffer();
+        invalidateLeaderboardCache(guildId);
+        return;
+      }
+
+      // 2. Fallback สู่ 2-step SELECT + UPSERT กรณี RPC เกิดข้อผิดพลาด
+      const { data, error: selectError } = await supabase
+        .from('tenant_minigame_scores')
+        .select('points, wins')
+        .eq('guild_id', guildId)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (selectError) {
+        console.error('[kuma-minigames] Score select error (buffer preserved):', selectError.message);
+        return;
+      }
+
+      const currentPoints = data?.points || 0;
+      const currentWins = data?.wins || 0;
+
+      const { error: upsertError } = await supabase.from('tenant_minigame_scores').upsert(
+        {
+          guild_id: guildId,
+          user_id: userId,
+          points: Math.max(0, currentPoints + totalPoints),
+          wins: Math.max(0, currentWins + totalWins),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'guild_id,user_id' }
+      );
+
+      if (upsertError) {
+        console.error('[kuma-minigames] Score upsert fallback error (buffer preserved):', upsertError.message);
+        return;
+      }
+
+      subtractFlushedFromBuffer();
+      invalidateLeaderboardCache(guildId);
+    } catch (e) {
+      console.error('[kuma-minigames] Score upsert error:', e.message);
     }
-    invalidateLeaderboardCache(guildId);
-  } catch (e) {
-    console.error('[kuma-minigames] Score upsert error:', e.message);
+  });
+
+  scoreFlushLocks.set(bufferKey, currentTask);
+  try {
+    await currentTask;
+  } finally {
+    if (scoreFlushLocks.get(bufferKey) === currentTask) {
+      scoreFlushLocks.delete(bufferKey);
+    }
   }
 }
 
@@ -724,17 +756,28 @@ async function flushTenantPoints(supabase, guildId, userId, pointsToAdd = 0, win
  */
 async function flushAllTenantPoints(supabase, guildId = null) {
   if (!supabase) return;
-  const entries = guildId
-    ? [...guildScoreBuffer.entries()].filter(([key]) => key.startsWith(`${guildId}:`))
-    : [...guildScoreBuffer.entries()];
+  const keys = guildId
+    ? [...guildScoreBuffer.keys()].filter((key) => key.startsWith(`${guildId}:`))
+    : [...guildScoreBuffer.keys()];
 
-  for (const [key, value] of entries) {
+  for (const key of keys) {
     const [gid, uid] = key.split(':');
-    await flushTenantPoints(supabase, gid, uid, value.points_accumulated, value.wins_accumulated);
+    // ส่ง 0, 0 เพราะ flushTenantPoints จะอ่านยอดสะสมจาก guildScoreBuffer ให้อัตโนมัติ (กันบวกเบิ้ล 2x)
+    await flushTenantPoints(supabase, gid, uid, 0, 0);
   }
 }
 
 // ─── TTS Audio Buffer Helper ──────────────────────────────────────────
+
+const MAX_TTS_CACHE_SIZE = 150;
+
+function setBoundedTTSCache(key, buffer) {
+  if (ttsAudioCache.size >= MAX_TTS_CACHE_SIZE && !ttsAudioCache.has(key)) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (oldestKey) ttsAudioCache.delete(oldestKey);
+  }
+  ttsAudioCache.set(key, buffer);
+}
 
 async function getTTSAudioBuffer(word, lang = 'th') {
   const cacheKey = `${lang}:${String(word).trim()}`;
@@ -748,7 +791,7 @@ async function getTTSAudioBuffer(word, lang = 'th') {
       timeout: 10000,
     });
     const buffer = Buffer.from(base64Audio, 'base64');
-    ttsAudioCache.set(cacheKey, buffer);
+    setBoundedTTSCache(cacheKey, buffer);
     return buffer;
   } catch (err) {
     console.warn(`[kuma-minigames] TTS Error for "${cacheKey}", retrying once...`, err.message);
@@ -760,7 +803,7 @@ async function getTTSAudioBuffer(word, lang = 'th') {
         timeout: 10000,
       });
       const buffer = Buffer.from(retry, 'base64');
-      ttsAudioCache.set(cacheKey, buffer);
+      setBoundedTTSCache(cacheKey, buffer);
       return buffer;
     } catch (_) {
       return null;
@@ -1153,8 +1196,11 @@ const buildAkariWinnerPayload = buildKumaWinnerPayload;
 
 // ─── สปอว์นคำถาม (Spawn Question) ───────────────────────────────────
 
-async function spawnQuestion(client, channel, gameId, guildId, supabase) {
+async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRetryCount = 0) {
+  const numGameId = Number(gameId);
   if (!channel || channel.deleted) return null;
+  if (DISABLED_MINIGAME_IDS.includes(numGameId)) return null;
+  if (isExcludedGuild(guildId)) return null;
 
   // ตรวจสอบสิทธิ์ของบอทในช่องปลายทางก่อนดำเนินการใดๆ (Permission Pre-flight Check)
   const botMember = channel.guild?.members?.me || (channel.client?.user ? channel.guild?.members?.cache?.get(channel.client.user.id) : null);
@@ -1194,7 +1240,7 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase) {
                   "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀  ₊ พักการส่งโจทย์ชั่วคราว 𓂃 `__\n" +
                   "# เซิร์ฟเวอร์นี้ใช้งานเกินโควตาฟรี หรือเกมนี้สำหรับ Premium เท่านั้น\n" +
                   `> 📦⠀**แผนปัจจุบัน:** Standard (ฟรี - สูงสุด ${FREE_QUOTA_LIMIT} เกมทั่วไป)\n` +
-                  "> 💡⠀**วิธีดำเนินการ:** แอดมินสามารถใช้ `/setting-games` เพื่อปรับเปลี่ยนเกม หรือติดต่อผู้พัฒนาเพื่ออัปเกรด Premium ครับ\n\n" +
+                  "> 💡⠀**วิธีดำเนินการ:** แอดมินสามารถใช้ `/ตั้งค่าเกม` เพื่อปรับเปลี่ยนเกม หรือติดต่อผู้พัฒนาเพื่ออัปเกรด Premium ครับ\n\n" +
                   "-# <<< ข้อมูลคะแนนและประวัติห้องยังคงปลอดภัยครบถ้วนครับ >>>",
               },
               {
@@ -1257,11 +1303,27 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase) {
   }
 
   // ป้องกันกรณี Google TTS ล้มเหลวสำหรับเกมฟังเสียง (เกม 5 และ 11)
-  // หากไม่มีไฟล์เสียง จะไม่ส่งการ์ดโจทย์ที่ไร้เสียง แต่จะหน่วงเวลา 5 วินาทีแล้วลองสปอว์นข้อใหม่
+  // หากไม่มีไฟล์เสียง จะไม่ส่งการ์ดโจทย์ที่ไร้เสียง แต่จะหน่วงเวลา 5 วินาทีแล้วลองสปอว์นข้อใหม่ (สูงสุด 1 ครั้ง และเช็กว่าห้องยังผูกเกมอยู่)
   if ((gameId === 5 || gameId === 11) && !ttsBuffer) {
+    if (_ttsRetryCount >= 1) {
+      console.warn(`[kuma-minigames] ⚠️ TTS buffer generation failed twice for Game ${gameId} on ${channel.id}. Skipping retry.`);
+      return null;
+    }
     console.warn(`[kuma-minigames] ⚠️ TTS buffer generation failed for Game ${gameId} ("${rawAnswer}"). Rescheduling spawn in 5s...`);
-    setTimeout(() => {
-      spawnQuestion(client, channel, gameId, guildId, supabase).catch(() => {});
+    setTimeout(async () => {
+      try {
+        if (!channel || channel.deleted) return;
+        if (supabase) {
+          const { data: bound } = await supabase
+            .from("tenant_minigame_channels")
+            .select("channel_id")
+            .eq("guild_id", guildId)
+            .eq("channel_id", channel.id)
+            .maybeSingle();
+          if (!bound) return;
+        }
+        await spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRetryCount + 1);
+      } catch (_) {}
     }, 5000);
     return null;
   }
@@ -1320,6 +1382,8 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase) {
       questionData.audioMessageId = sentAudioMsg.id;
     } catch (audioErr) {
       console.error(`[kuma-minigames] TTS audio send error for Game ${gameId}:`, audioErr.message);
+      // ห้ามส่งการ์ดโจทย์เสียงหากส่งไฟล์เสียงไม่สำเร็จ
+      return null;
     }
   }
 
@@ -1473,9 +1537,10 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
       const missingChannelIds = [];
       const affectedGuildIds = new Set();
 
-      const channelsToProcess = isDev
+      const channelsToProcess = (isDev
         ? channels.filter((row) => row.guild_id === devGuildId)
-        : channels;
+        : channels
+      ).filter((row) => !isExcludedGuild(row.guild_id) && !DISABLED_MINIGAME_IDS.includes(Number(row.game_id)));
 
       if (isDev) {
         console.log(`[kuma-minigames] ⚡ Dev Mode: ฟื้นฟูเฉพาะช่องในเซิร์ฟเวอร์ทดสอบ (${channelsToProcess.length} ช่อง) ข้ามการสแกนทุกเซิร์ฟเวอร์`);
@@ -1501,15 +1566,25 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
             if (recentMsgs && recentMsgs.size > 0) {
               const lastBotMsg = recentMsgs.find(m => m.author.id === client.user.id);
               if (lastBotMsg) {
+                const checkComponentIsWinner = (comp) => {
+                  if (!comp) return false;
+                  if (typeof comp.content === 'string' && (comp.content.includes('เฉลย:') || comp.content.includes('ตอบถูก'))) {
+                    return true;
+                  }
+                  if (typeof comp.customId === 'string' && (comp.customId.includes('winner') || comp.customId.includes('done'))) {
+                    return true;
+                  }
+                  if (typeof comp.label === 'string' && comp.label.includes('ตอบถูก')) {
+                    return true;
+                  }
+                  if (Array.isArray(comp.components)) {
+                    return comp.components.some(checkComponentIsWinner);
+                  }
+                  return false;
+                };
                 const isWinnerMsg =
-                  lastBotMsg.content?.includes('เฉลย:') ||
-                  lastBotMsg.components?.some(row =>
-                    row.components?.some(c =>
-                      c.customId?.includes('winner') ||
-                      c.customId?.includes('done') ||
-                      c.label?.includes('ตอบถูก')
-                    )
-                  );
+                  Boolean(lastBotMsg.content?.includes('เฉลย:')) ||
+                  Boolean(lastBotMsg.components?.some(checkComponentIsWinner));
 
                 if (!isWinnerMsg) {
                   console.log(`[kuma-minigames] 🛡️ Smart Guard: พบโจทย์เดิมค้างอยู่ใน <#${channel_id}> (Msg: ${lastBotMsg.id}) ข้ามการส่งโจทย์ซ้ำ`);
@@ -1581,9 +1656,20 @@ function setupKumaMinigames(client, supabase, options = {}) {
       activeTenantSessions.delete(sessionKey);
       console.log(`[kuma-minigames] 🧹 [channelDelete] ลบ RAM Session ของช่องมินิเกม (${channel.id}) เรียบร้อยแล้ว`);
     }
+    for (const k of userSentenceProgress.keys()) {
+      if (k.startsWith(`${channel.id}:`)) {
+        userSentenceProgress.delete(k);
+      }
+    }
 
     if (supabase) {
       try {
+        await supabase
+          .from('tenant_minigame_active_sessions')
+          .delete()
+          .eq('guild_id', guildId)
+          .eq('channel_id', channel.id);
+
         const { data } = await supabase
           .from('tenant_minigame_channels')
           .delete()
@@ -1649,6 +1735,12 @@ function setupKumaMinigames(client, supabase, options = {}) {
       return;
     }
 
+    // หากรอบนี้กำลังประมวลผลผู้ชนะอยู่ ไม่ต้องหักแต้ม/ปรับ cooldown ผู้ที่ตอบช้ากว่า
+    if (processingChannels.has(sessionKey)) {
+      if (!isCorrect) message.delete().catch(() => {});
+      return;
+    }
+
     // ── Cross-Channel Feasibility Guard ─────────────────────────────
     const feasibility = checkCrossChannelFeasibility(userId, message.channel.id, session.gameId);
     if (!feasibility.allowed) {
@@ -1661,48 +1753,60 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     recordUserAction(userId, message.channel.id, session.gameId);
 
-    const planInfo = await getTenantPlan(guildId, supabase);
-    const isPremium = planInfo.isPremium;
-
     if (!isCorrect) {
+      // ป้องกันการหักแต้มซ้อนจากการพิมพ์ตอบผิดรัวๆ ในระดับ ms ก่อน await DB เสร็จ
+      if (userWrongPenaltyLock.has(userId) || checkUserWrongCooldown(userId).inCooldown) {
+        message.delete().catch(() => {});
+        return;
+      }
+      userWrongPenaltyLock.add(userId);
       // ❌ ตอบผิด: ลบข้อความผิดทิ้ง, หักแต้ม, ติดคูลดาวน์ และส่งข้อความเตือน Component V2
       message.delete().catch(() => {});
 
-      let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
       try {
-        const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
-        penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
-      } catch (e) {
-        console.warn('[kuma-minigames] Error getting penalty config:', e.message);
+        const planInfo = await getTenantPlan(guildId, supabase);
+        const isPremium = planInfo.isPremium;
+
+        let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
+        try {
+          const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
+          penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
+        } catch (e) {
+          console.warn('[kuma-minigames] Error getting penalty config:', e.message);
+        }
+
+        const cooldownMs = penaltyConfig.cooldownMs || 10000;
+        const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
+        userWrongCooldowns.set(userId, Date.now() + cooldownMs);
+
+        const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
+        bufferTenantPoints(guildId, userId, -penalty, 0);
+
+        let currencyEmoji = '<:strawberryv2:1548976664090779650>';
+        try {
+          const { getTenantStoreConfig } = require('../store/storeEngine');
+          const storeConfig = await getTenantStoreConfig(supabase, guildId);
+          if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
+        } catch {}
+
+        const penaltyPayload = buildKumaPenaltyPayload(
+          userId,
+          penalty,
+          endTs,
+          penaltyConfig.penaltyTemplate,
+          currencyEmoji
+        );
+
+        message.channel.send(penaltyPayload).then((penaltyMsg) => {
+          setTimeout(() => penaltyMsg.delete().catch(() => {}), 5000);
+        }).catch(() => {});
+      } finally {
+        userWrongPenaltyLock.delete(userId);
       }
-
-      const cooldownMs = penaltyConfig.cooldownMs || 10000;
-      const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
-      userWrongCooldowns.set(userId, Date.now() + cooldownMs);
-
-      const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
-      bufferTenantPoints(guildId, userId, -penalty, 0);
-
-      let currencyEmoji = '<:strawberryv2:1548976664090779650>';
-      try {
-        const { getTenantStoreConfig } = require('../store/storeEngine');
-        const storeConfig = await getTenantStoreConfig(supabase, guildId);
-        if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
-      } catch {}
-
-      const penaltyPayload = buildKumaPenaltyPayload(
-        userId,
-        penalty,
-        endTs,
-        penaltyConfig.penaltyTemplate,
-        currencyEmoji
-      );
-
-      message.channel.send(penaltyPayload).then((penaltyMsg) => {
-        setTimeout(() => penaltyMsg.delete().catch(() => {}), 5000);
-      }).catch(() => {});
       return;
     }
+
+    const planInfo = await getTenantPlan(guildId, supabase);
 
     if (isCorrect) {
       if (processingChannels.has(sessionKey)) return;
@@ -1767,7 +1871,8 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     // ── ปุ่ม Leaderboard ──────────────────────────────────────
     if (normalizedId.startsWith('kuma_mg_top')) {
-      await safeDeferReply(interaction, { flags: MessageFlags.Ephemeral | FLAG_V2 });
+      const deferred = await safeDeferReply(interaction, { flags: MessageFlags.Ephemeral | FLAG_V2 });
+      if (!deferred) return;
 
       try {
         const { buildLeaderboardPayload } = require('../commands/pointsCommands');
@@ -1785,8 +1890,18 @@ function setupKumaMinigames(client, supabase, options = {}) {
       } catch (err) {
         console.error('[kuma-minigames] Error showing leaderboard from game button:', err.message);
         return safeRespond(interaction, {
-          content: `⚠️ เกิดข้อผิดพลาดในการดึงกระดานจัดอันดับ: ${err.message}`,
-          flags: MessageFlags.Ephemeral,
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content: `## <:68440x:1358584606911369226>︲เกิดข้อผิดพลาดในการดึงกระดานจัดอันดับ\n> ${err.message}`,
+                },
+              ],
+            },
+          ],
         });
       }
     }
@@ -1820,8 +1935,9 @@ function setupKumaMinigames(client, supabase, options = {}) {
         (interaction.message.flags?.has(MessageFlags.Ephemeral) || (interaction.message.flags?.bitfield & 64))
       );
       const roundMsgId = parts[5] && parts[5].length >= 17 ? parts[5] : null;
+      const isPublicStaleMsg = !isEphemeralInteraction && session.messageId && interaction.message?.id !== session.messageId;
 
-      if (session.gameId !== targetGameId || (roundMsgId && session.messageId && roundMsgId !== session.messageId)) {
+      if (session.gameId !== targetGameId || (roundMsgId && session.messageId && roundMsgId !== session.messageId) || isPublicStaleMsg) {
         return respondKumaEphemeralSafe(
           interaction,
           {
@@ -1920,50 +2036,64 @@ function setupKumaMinigames(client, supabase, options = {}) {
       // Case 1: Wrong word / Wrong order -> Immediate penalty & cooldown
       if (!isCorrectWord) {
         userSentenceProgress.delete(userKey);
-
-        let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
-        try {
-          const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
-          penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
-        } catch {}
-
-        const cooldownMs = penaltyConfig.cooldownMs || 10000;
-        const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
-        userWrongCooldowns.set(user.id, Date.now() + cooldownMs);
-
-        const planInfo = await getTenantPlan(guildId, supabase);
-        const isPremium = planInfo.isPremium;
-        const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
-        bufferTenantPoints(guildId, user.id, -penalty, 0);
-
-        let currencyEmoji = '<:strawberryv2:1548976664090779650>';
-        try {
-          const { getTenantStoreConfig } = require('../store/storeEngine');
-          const storeConfig = await getTenantStoreConfig(supabase, guildId);
-          if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
-        } catch {}
-
-        if (isEphemeralInteraction) {
-          // อัปเดตข้อความ Ephemeral เดิมด้วย Text format เพื่อไม่ให้ขัดแย้งกับ FLAG_V2 ของ Discord API
-          return respondKumaEphemeralSafe(
-            interaction,
-            {
-              content: `<:68440x:1358584606911369226> <@${user.id}> ตอบไม่ถูก โดนหัก ${currencyEmoji} **-${penalty}** ติดคูลดาวน์ <t:${endTs}:R>\n-# เมื่อท่านตอบผิดจะติดคูลดาวน์ทุกเกม เพื่อป้องกันการสลับห้องสแปม`,
-              components: [],
-            },
-            true
-          );
+        if (userWrongPenaltyLock.has(user.id)) {
+          return safeRespond(interaction, {
+            content: '⏳ กำลังประมวลผลการตอบผิด กรุณารอสักครู่ครับ',
+            flags: MessageFlags.Ephemeral,
+          });
         }
+        userWrongPenaltyLock.add(user.id);
+        try {
+          if (!isEphemeralInteraction) {
+            await safeDeferReply(interaction, { flags: FLAG_V2 | MessageFlags.Ephemeral });
+          }
 
-        const penaltyPayload = buildKumaPenaltyPayload(
-          user.id,
-          penalty,
-          endTs,
-          penaltyConfig.penaltyTemplate,
-          currencyEmoji
-        );
+          let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
+          try {
+            const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
+            penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
+          } catch {}
 
-        return respondKumaEphemeralSafe(interaction, penaltyPayload, false);
+          const cooldownMs = penaltyConfig.cooldownMs || 10000;
+          const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
+          userWrongCooldowns.set(user.id, Date.now() + cooldownMs);
+
+          const planInfo = await getTenantPlan(guildId, supabase);
+          const isPremium = planInfo.isPremium;
+          const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
+          bufferTenantPoints(guildId, user.id, -penalty, 0);
+
+          let currencyEmoji = '<:strawberryv2:1548976664090779650>';
+          try {
+            const { getTenantStoreConfig } = require('../store/storeEngine');
+            const storeConfig = await getTenantStoreConfig(supabase, guildId);
+            if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
+          } catch {}
+
+          if (isEphemeralInteraction) {
+            // อัปเดตข้อความ Ephemeral เดิมด้วย Text format เพื่อไม่ให้ขัดแย้งกับ FLAG_V2 ของ Discord API
+            return respondKumaEphemeralSafe(
+              interaction,
+              {
+                content: `<:68440x:1358584606911369226> <@${user.id}> ตอบไม่ถูก โดนหัก ${currencyEmoji} **-${penalty}** ติดคูลดาวน์ <t:${endTs}:R>\n-# เมื่อท่านตอบผิดจะติดคูลดาวน์ทุกเกม เพื่อป้องกันการสลับห้องสแปม`,
+                components: [],
+              },
+              true
+            );
+          }
+
+          const penaltyPayload = buildKumaPenaltyPayload(
+            user.id,
+            penalty,
+            endTs,
+            penaltyConfig.penaltyTemplate,
+            currencyEmoji
+          );
+
+          return respondKumaEphemeralSafe(interaction, penaltyPayload, false);
+        } finally {
+          userWrongPenaltyLock.delete(user.id);
+        }
       }
 
       // Case 2: Correct word!
@@ -2084,7 +2214,19 @@ function setupKumaMinigames(client, supabase, options = {}) {
             await channel.send(winnerPayload).catch((err) => logKumaInteractionError('Game 13 winner send failed', err, interaction));
           }
         } else {
-          await withTransientRetry(() => interaction.update(winnerPayload)).catch((err) => logKumaInteractionError('Game 13 winner interaction.update failed', err, interaction));
+          let updated = false;
+          try {
+            await withTransientRetry(() => interaction.update(winnerPayload));
+            updated = true;
+          } catch (updErr) {
+            logKumaInteractionError('Game 13 winner interaction.update failed', updErr, interaction);
+          }
+          if (!updated && session.messageId && channel) {
+            const fallbackMsg = await channel.messages.fetch(session.messageId).catch(() => null);
+            if (fallbackMsg) {
+              await fallbackMsg.edit(winnerPayload).catch((e) => logKumaInteractionError('Game 13 fallback edit failed', e, interaction));
+            }
+          }
         }
 
         activeTenantSessions.delete(sessionKey);
@@ -2142,6 +2284,13 @@ function setupKumaMinigames(client, supabase, options = {}) {
         });
       }
 
+      if (processingChannels.has(sessionKey)) {
+        return safeRespond(interaction, {
+          content: 'กำลังเปลี่ยนโจทย์ข้อใหม่ครับ กรุณารอสักครู่นะครับ',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
       // ── Cross-Channel Feasibility Guard ─────────────────────────────
       const feasibility = checkCrossChannelFeasibility(userId, channel.id, session.gameId);
       if (!feasibility.allowed) {
@@ -2160,50 +2309,59 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
       recordUserAction(userId, channel.id, session.gameId);
 
+      if (!isCorrect) {
+        if (userWrongPenaltyLock.has(userId)) {
+          return safeRespond(interaction, {
+            content: '⏳ กำลังประมวลผลการตอบผิด กรุณารอสักครู่ครับ',
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+        userWrongPenaltyLock.add(userId);
+        try {
+          await safeDeferReply(interaction, { flags: FLAG_V2 | MessageFlags.Ephemeral });
+
+          const planInfo = await getTenantPlan(guildId, supabase);
+          const isPremium = planInfo.isPremium;
+
+          let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
+          try {
+            const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
+            penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
+          } catch {}
+
+          const cooldownMs = penaltyConfig.cooldownMs || 10000;
+          const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
+          userWrongCooldowns.set(userId, Date.now() + cooldownMs);
+
+          const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
+          bufferTenantPoints(guildId, user.id, -penalty, 0);
+
+          let currencyEmoji = '<:strawberryv2:1548976664090779650>';
+          try {
+            const { getTenantStoreConfig } = require('../store/storeEngine');
+            const storeConfig = await getTenantStoreConfig(supabase, guildId);
+            if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
+          } catch {}
+
+          const penaltyPayload = buildKumaPenaltyPayload(
+            user.id,
+            penalty,
+            endTs,
+            penaltyConfig.penaltyTemplate,
+            currencyEmoji
+          );
+
+          return safeRespond(interaction, {
+            ...penaltyPayload,
+            flags: FLAG_V2 | MessageFlags.Ephemeral,
+          });
+        } finally {
+          userWrongPenaltyLock.delete(userId);
+        }
+      }
+
       const planInfo = await getTenantPlan(guildId, supabase);
       const isPremium = planInfo.isPremium;
-
-      if (!isCorrect) {
-        let penaltyConfig = { cooldownMs: 10000, penaltyTemplate: '' };
-        try {
-          const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
-          penaltyConfig = await getTenantPenaltyConfig(supabase, guildId);
-        } catch {}
-
-        const cooldownMs = penaltyConfig.cooldownMs || 10000;
-        const endTs = Math.ceil((Date.now() + cooldownMs) / 1000);
-        userWrongCooldowns.set(userId, Date.now() + cooldownMs);
-
-        const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
-        bufferTenantPoints(guildId, user.id, -penalty, 0);
-
-        let currencyEmoji = '<:strawberryv2:1548976664090779650>';
-        try {
-          const { getTenantStoreConfig } = require('../store/storeEngine');
-          const storeConfig = await getTenantStoreConfig(supabase, guildId);
-          if (storeConfig?.currency_emoji) currencyEmoji = storeConfig.currency_emoji;
-        } catch {}
-
-        const penaltyPayload = buildKumaPenaltyPayload(
-          user.id,
-          penalty,
-          endTs,
-          penaltyConfig.penaltyTemplate,
-          currencyEmoji
-        );
-
-        return safeRespond(interaction, {
-          ...penaltyPayload,
-          flags: FLAG_V2 | MessageFlags.Ephemeral,
-        });
-      }
-
-      if (processingChannels.has(sessionKey)) {
-        return safeRespond(interaction, {
-          content: 'กำลังเปลี่ยนโจทย์ข้อใหม่ครับ กรุณารอสักครู่นะครับ',
-          flags: MessageFlags.Ephemeral,
-        });
-      }
 
       processingChannels.add(sessionKey);
       userInFlightProcessing.add(userId);
@@ -2264,12 +2422,17 @@ function setupKumaMinigames(client, supabase, options = {}) {
     // ── Select Menu คำใบ้ (เกม 5 และ 11) ──────────────────────
     if (normalizedId.startsWith('kuma_mg_hint_select_')) {
       const selectVal = interaction.values?.[0];
-      let hintText = '';
-      if (selectVal === 'hint_1') {
-        hintText = generateHint(session.displayAnswer, 1);
-      } else {
-        hintText = generateHint(session.displayAnswer, 2);
+      const hintLevel = selectVal === 'hint_1' ? 1 : 2;
+      const hintRes = generateHint(
+        session.gameId,
+        { ...(session.questionData || {}), answer: session.displayAnswer },
+        hintLevel,
+        session.hintData || null
+      );
+      if (hintRes?.updatedHintData) {
+        session.hintData = hintRes.updatedHintData;
       }
+      const hintText = hintRes?.hintText || hintRes?.error || 'ไม่มีคำใบ้สำหรับเกมนี้ค่ะ';
 
       return safeRespond(interaction, {
         content: `💡 **คำใบ้:** ${hintText}`,
@@ -2279,8 +2442,18 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     // ── ปุ่ม Hint ──────────────────────────────────────────────
     if (normalizedId.startsWith('kuma_mg_hint')) {
-      session.hintStep += 1;
-      const hintMsg = generateHint(session.displayAnswer, session.hintStep);
+      const nextStep = (session.hintStep || 0) + 1;
+      const hintRes = generateHint(
+        session.gameId,
+        { ...(session.questionData || {}), answer: session.displayAnswer },
+        nextStep >= 2 ? 2 : 1,
+        session.hintData || null
+      );
+      session.hintStep = nextStep;
+      if (hintRes?.updatedHintData) {
+        session.hintData = hintRes.updatedHintData;
+      }
+      const hintMsg = hintRes?.hintText || hintRes?.error || 'ไม่มีคำใบ้สำหรับเกมนี้ค่ะ';
 
       return safeRespond(interaction, {
         content: `💡 **คำใบ้ที่ ${session.hintStep}:** ${hintMsg}`,
@@ -2290,15 +2463,33 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     // ── ปุ่ม Skip ──────────────────────────────────────────────
     if (normalizedId.startsWith('kuma_mg_skip')) {
-      await safeDeferReply(interaction);
+      if (processingChannels.has(sessionKey)) {
+        return safeRespond(interaction, {
+          content: '⏳ กำลังเปลี่ยนโจทย์ข้อใหม่ครับ กรุณารอสักครู่',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      processingChannels.add(sessionKey);
+      try {
+        await safeDeferReply(interaction, { ephemeral: false });
 
-      await safeRespond(interaction, {
-        content: `⏭️ <@${user.id}> กดข้ามข้อนี้! คำตอบที่ถูกต้องคือ: **${session.displayAnswer}**`,
-      });
+        await safeRespond(interaction, {
+          content: `⏭️ <@${user.id}> กดข้ามข้อนี้! คำตอบที่ถูกต้องคือ: **${session.displayAnswer}**`,
+        });
 
-      activeTenantSessions.delete(sessionKey);
-      await new Promise((r) => setTimeout(r, 700));
-      await spawnQuestion(client, channel, session.gameId, guildId, supabase);
+        activeTenantSessions.delete(sessionKey);
+        if (supabase) {
+          await supabase
+            .from('tenant_minigame_active_sessions')
+            .delete()
+            .eq('guild_id', guildId)
+            .eq('channel_id', channel.id);
+        }
+        await new Promise((r) => setTimeout(r, 700));
+        await spawnQuestion(client, channel, session.gameId, guildId, supabase);
+      } finally {
+        processingChannels.delete(sessionKey);
+      }
     }
   });
 

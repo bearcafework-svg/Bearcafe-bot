@@ -198,20 +198,52 @@ async function handleOpenStore(interaction, supabase, client) {
   return interaction.deleteReply().catch(() => {});
 }
 
+function normalizeStoreCustomId(customId) {
+  if (!customId) return "";
+  if (customId.startsWith("akari_store_")) return customId.replace("akari_store_", "kuma_store_");
+  if (customId.startsWith("store_")) return "kuma_" + customId;
+  return customId;
+}
+
 /**
  * จัดการปุ่มกดต่างๆ ของระบบร้านค้า (Store Buttons)
  */
 async function handleStoreButtonInteraction(interaction, supabase, client) {
   const customId = interaction.customId;
-  const normalizedId = customId.startsWith("akari_store_")
-    ? customId.replace("akari_store_", "kuma_store_")
-    : customId;
+  const normalizedId = normalizeStoreCustomId(customId);
+
+  const isPlayerRedeemBtn =
+    normalizedId.startsWith("kuma_store_redeem_btn_") ||
+    normalizedId.startsWith("kuma_store_confirm_") ||
+    normalizedId === "kuma_store_cancel";
+
+  if (!isPlayerRedeemBtn && !hasAdminPermission(interaction)) {
+    return interaction.reply({
+      content: "❌ เฉพาะแอดมินหรือผู้ที่มีสิทธิ์ `Manage Channels` เท่านั้นที่สามารถจัดการตั้งค่าร้านค้าได้ครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 
   // 1. ปุ่มแก้ไขข้อมูลไอเทม Modal: kuma_store_edit_modal_1/2/3
   if (normalizedId.startsWith("kuma_store_edit_modal_")) {
     const slot = parseInt(normalizedId.replace("kuma_store_edit_modal_", ""), 10);
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
     const msgId = interaction.message?.id || "";
 
     const modal = new ModalBuilder()
@@ -274,6 +306,21 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
     const slot = parseInt(normalizedId.replace("kuma_store_toggle_", ""), 10);
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
     if (!item) return;
 
     await saveTenantStoreItem(supabase, interaction.guildId, slot, {
@@ -479,6 +526,21 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
 
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
+
     if (!item || !item.is_active) {
       return interaction.reply({
         flags: MessageFlags.Ephemeral | FLAG_V2,
@@ -523,13 +585,30 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
 
   // 6. ปุ่มยืนยันการแลก: kuma_store_confirm_1/2/3
   if (normalizedId.startsWith("kuma_store_confirm_")) {
+    if (!(await safeDeferUpdate(interaction))) return;
+
     const slot = parseInt(normalizedId.replace("kuma_store_confirm_", ""), 10);
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
 
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
+
     if (!item) {
-      return interaction.update({
-        flags: MessageFlags.Ephemeral | FLAG_V2,
+      return interaction.editReply({
+        flags: FLAG_V2,
         components: [
           {
             type: 17,
@@ -547,8 +626,8 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
     // ดำเนินการแลก
     const result = await executeRedemption(client, supabase, interaction.guild, interaction.member, slot, item);
     if (!result.success) {
-      return interaction.update({
-        flags: MessageFlags.Ephemeral | FLAG_V2,
+      return interaction.editReply({
+        flags: FLAG_V2,
         components: [
           {
             type: 17,
@@ -564,13 +643,13 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
     }
 
     const successPayload = buildRedeemSuccessCard(item, result.newPoints, result.roleAdded, result.roleError);
-    return interaction.update(successPayload);
+    return interaction.editReply({ ...successPayload, flags: FLAG_V2 });
   }
 
   // 7. ปุ่มยกเลิกการแลก: kuma_store_cancel
   if (normalizedId === "kuma_store_cancel") {
     return interaction.update({
-      flags: MessageFlags.Ephemeral | FLAG_V2,
+      flags: FLAG_V2,
       components: [
         {
           type: 17,
@@ -629,10 +708,14 @@ async function handleStoreButtonInteraction(interaction, supabase, client) {
  * จัดการ Modal Submit สำหรับแก้ไขข้อมูลไอเทมและธีมหน้าร้าน
  */
 async function handleStoreModalSubmit(interaction, supabase) {
+  if (!hasAdminPermission(interaction)) {
+    return interaction.reply({
+      content: "❌ เฉพาะแอดมินหรือผู้ที่มีสิทธิ์ `Manage Channels` เท่านั้นที่สามารถบันทึกการตั้งค่าร้านค้าได้ครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
   const customId = interaction.customId;
-  const normalizedId = customId.startsWith("akari_store_")
-    ? customId.replace("akari_store_", "kuma_store_")
-    : customId;
+  const normalizedId = normalizeStoreCustomId(customId);
 
   // 1. จัดการบันทึกธีมหน้าร้าน (Custom JSON): kuma_store_theme_modal_submit
   if (normalizedId === "kuma_store_theme_modal_submit") {
@@ -1009,16 +1092,35 @@ async function handleStoreModalSubmit(interaction, supabase) {
  * จัดการ Select Menus ของระบบร้านค้า
  */
 async function handleStoreSelectMenus(interaction, supabase) {
+  if (!hasAdminPermission(interaction)) {
+    return interaction.reply({
+      content: "❌ เฉพาะแอดมินหรือผู้ที่มีสิทธิ์ `Manage Channels` เท่านั้นที่สามารถจัดการตั้งค่าร้านค้าได้ครับ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
   const customId = interaction.customId;
-  const normalizedId = customId.startsWith("akari_store_")
-    ? customId.replace("akari_store_", "kuma_store_")
-    : customId;
+  const normalizedId = normalizeStoreCustomId(customId);
 
   // 1. เมนูเลือกช่องเพื่อตั้งค่าไอเทม: kuma_store_edit_select
   if (normalizedId === "kuma_store_edit_select") {
     const slot = parseInt(interaction.values[0], 10);
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
     const msgId = interaction.message?.id || "";
 
     const modal = new ModalBuilder()
@@ -1057,11 +1159,19 @@ async function handleStoreSelectMenus(interaction, supabase) {
       .setValue(String(item?.wins_required ?? 0))
       .setRequired(false);
 
+    const stockInput = new TextInputBuilder()
+      .setCustomId("item_stock")
+      .setLabel("จำนวนสต็อกจำกัด (-1 หากไม่จำกัด)")
+      .setStyle(TextInputStyle.Short)
+      .setValue(String(item?.stock ?? -1))
+      .setRequired(false);
+
     modal.addComponents(
       new ActionRowBuilder().addComponents(nameInput),
       new ActionRowBuilder().addComponents(descInput),
       new ActionRowBuilder().addComponents(pointsInput),
       new ActionRowBuilder().addComponents(winsInput),
+      new ActionRowBuilder().addComponents(stockInput),
     );
 
     return interaction.showModal(modal);
@@ -1072,6 +1182,21 @@ async function handleStoreSelectMenus(interaction, supabase) {
     const slot = parseInt(interaction.values[0], 10);
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
 
     if (!item || !item.is_configured) {
       return interaction.reply({
@@ -1114,7 +1239,7 @@ async function handleStoreSelectMenus(interaction, supabase) {
     // ตรวจสอบว่าช่องที่เลือกได้รับการตั้งค่ารางวัลแล้วหรือไม่
     if (!targetItem || !targetItem.is_configured) {
       return interaction.update({
-        flags: MessageFlags.Ephemeral | FLAG_V2,
+        flags: FLAG_V2,
         components: [
           {
             type: 17,
@@ -1135,7 +1260,7 @@ async function handleStoreSelectMenus(interaction, supabase) {
       .setPlaceholder("📦︲เลือกยศ Discord ที่ต้องการมอบให้...");
 
     return interaction.update({
-      flags: MessageFlags.Ephemeral | FLAG_V2,
+      flags: FLAG_V2,
       components: [
         {
           type: 17,
@@ -1167,6 +1292,21 @@ async function handleStoreSelectMenus(interaction, supabase) {
 
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
 
     if (!item || !item.is_configured) {
       return interaction.reply({
@@ -1258,6 +1398,21 @@ async function handleStoreSelectMenus(interaction, supabase) {
 
     const items = await getTenantStoreItems(supabase, interaction.guildId);
     const item = items.find((i) => i.slot === slot);
+
+    const targetRole = interaction.guild.roles.cache.get(selectedRoleId) || (await interaction.guild.roles.fetch(selectedRoleId).catch(() => null));
+    const botMember = interaction.guild.members.me || (await interaction.guild.members.fetchMe().catch(() => null));
+    if (!targetRole || targetRole.id === interaction.guild.id || targetRole.managed) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "## <:lowwarning:1548772721679278180>︲ไม่สามารถผูกยศ @everyone หรือยศระบบได้ครับ" }] }],
+      });
+    }
+    if (!botMember || !botMember.permissions?.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.position <= targetRole.position) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บอทไม่มีสิทธิ์มอบยศ <@&${selectedRoleId}>\n> กรุณาลากตำแหน่งยศของบอทไว้เหนือยศของรางวัลและเปิดสิทธิ์ Manage Roles ครับ` }] }],
+      });
+    }
 
     // Safety net: ถ้าช่องนี้ยังไม่ได้ตั้งค่า
     if (!item || !item.is_configured) {

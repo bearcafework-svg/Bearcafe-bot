@@ -796,7 +796,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
 
   // Filter candidates per game logic
   let candidates = [];
-  if (gameId === 1) {
+  if (targetId === 1) {
     // Game 1 (Thai Fill-in-the-Blank): runtime safety validation using selectBestThaiMask
     candidates = questionsPool.map(q => {
       let word = null;
@@ -823,7 +823,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       };
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 6) {
+  } else if (targetId === 6) {
     // Game 6 (Fast Typing Thai)
     candidates = questionsPool.map(q => {
       let word = null;
@@ -840,7 +840,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป' };
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 2) {
+  } else if (targetId === 2) {
     // Game 2 (Fill-in-the-Blank English): extract single English words (length 4-10)
     candidates = questionsPool.map(q => {
       let word = null;
@@ -857,7 +857,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General' };
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 7) {
+  } else if (targetId === 7) {
     // Game 7 (Fast Typing English): extract English words/phrases (preserve spaces between words)
     candidates = questionsPool.map(q => {
       let word = null;
@@ -873,21 +873,21 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General' };
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 5) {
+  } else if (targetId === 5) {
     // Game 5 (Standalone English Audio)
     candidates = questionsPool.map(q => {
-      const cleanW = (q.answer || q.word_or_question || '').replace(/\s+/g, '').trim();
+      const cleanW = String(q.answer || q.word_or_question || '').replace(/\s+/g, ' ').trim();
       return cleanW ? { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General' } : null;
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 11) {
+  } else if (targetId === 11) {
     // Game 11 (Standalone Thai Audio)
     candidates = questionsPool.map(q => {
-      const cleanW = (q.answer || q.word_or_question || '').replace(/\s+/g, '').trim();
+      const cleanW = String(q.answer || q.word_or_question || '').replace(/\s+/g, ' ').trim();
       return cleanW ? { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป' } : null;
     }).filter(Boolean);
     if (candidates.length === 0) return null;
-  } else if (gameId === 8 || gameId === 9) {
+  } else if (targetId === 8 || targetId === 9) {
     // Translation pairs (English word <-> Thai translation)
     candidates = questionsPool.filter(q => /[a-zA-Z]/.test(q.word_or_question) && /[\u0E00-\u0E7F]/.test(q.answer));
     if (candidates.length === 0) return null;
@@ -928,7 +928,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
   let initialRevealedIndices = [];
 
   // Games 1 & 2: Fill-in-the-blank / Games 6 & 7: Fast Typing
-  if (gameId === 1) {
+  if (targetId === 1) {
     let clean = (selected.answer && !selected.answer.includes('_')) ? selected.answer : selected.word_or_question;
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, '').trim();
     if (selected.pre_validated_mask) {
@@ -940,25 +940,25 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       answer = clean;
       initialRevealedIndices = masked?.initialRevealedIndices || [];
     }
-  } else if (gameId === 2) {
+  } else if (targetId === 2) {
     let clean = (selected.word_or_question && !selected.word_or_question.includes('_')) ? selected.word_or_question : selected.answer;
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, '').trim();
     const masked = maskWord(clean, false);
     wordOrQuestion = masked.maskedStr;
     answer = clean;
     initialRevealedIndices = masked.initialRevealedIndices || [];
-  } else if (gameId === 6) {
+  } else if (targetId === 6) {
     let clean = (selected.answer && !selected.answer.includes('_')) ? selected.answer : selected.word_or_question;
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, '').trim();
     wordOrQuestion = clean;
     answer = clean;
-  } else if (gameId === 7) {
+  } else if (targetId === 7) {
     let clean = (selected.answer && !selected.answer.includes('_')) ? selected.answer : selected.word_or_question;
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, ' ').trim();
     wordOrQuestion = clean;
     answer = clean;
   }
-  if (gameId === 4) {
+  if (targetId === 4) {
     const diff = selected.difficulty || "medium";
     if (diff === "easy") {
       rewardPoints = Math.floor(Math.random() * 2) + 2; // 2-3 pts
@@ -973,7 +973,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
   }
 
   // Games 8 & 9: Dynamic 3-Choice Generation for Translations, Game 10: Word Chain, Games 5 & 11: Audio, Game 12: True/False
-  if (gameId === 8) {
+  if (targetId === 8) {
     // Game 8: English word -> Thai choices (Guaranteed 3 unique choices)
     wordOrQuestion = selected.word_or_question; // English word
     answer = selected.answer;                   // Thai answer
@@ -994,7 +994,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       if (!choices.includes(fb)) choices.push(fb);
     }
     options = shuffleArray(choices);
-  } else if (gameId === 9) {
+  } else if (targetId === 9) {
     // Game 9: Thai word -> English choices (Guaranteed 3 unique choices)
     wordOrQuestion = selected.answer;           // Thai word
     answer = selected.word_or_question;         // English answer
@@ -1015,12 +1015,12 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       if (!choices.some(c => c.toLowerCase() === fb.toLowerCase())) choices.push(fb);
     }
     options = shuffleArray(choices);
-  } else if (gameId === 5 || gameId === 11) {
+  } else if (targetId === 5 || targetId === 11) {
     // Game 5: ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ), Game 11: ฟังเสียงแล้วพิมพ์ตอบ (ไทย)
     wordOrQuestion = selected.word_or_question || selected.answer;
     answer = selected.answer || selected.word_or_question;
     options = [];
-  } else if (gameId === 10) {
+  } else if (targetId === 10) {
     // Game 10: Word Chain (Dynamic Choice Generator excluding other valid continuations of wordOrQuestion)
     wordOrQuestion = selected.word_or_question;
     answer = selected.answer;
@@ -1061,12 +1061,12 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
 
       options = shuffleArray(choices);
     }
-  } else if (gameId === 12) {
+  } else if (targetId === 12) {
     // Game 12: จริงหรือเท็จ
     wordOrQuestion = selected.word_or_question;
     answer = selected.answer;
     options = ["จริง", "เท็จ"];
-  } else if (gameId === 13) {
+  } else if (targetId === 13) {
     // Game 13: เรียงประโยคภาษาอังกฤษ (Sentence Builder)
     wordOrQuestion = selected.word_or_question;
     const correctWords = String(selected.answer || "")
@@ -1076,9 +1076,15 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     answer = correctWords.join(",");
 
     let allOptions = [];
-    // กรณีที่ 1: ผู้ใช้ระบุตัวเลือกหลอกใน DB ไว้ครบถ้วน (มากกว่าหรือเท่ากับจำนวนคำตอบ + 2) ให้ใช้ตามที่ระบุ
+    // กรณีที่ 1: ผู้ใช้ระบุตัวเลือกหลอกใน DB ไว้ครบถ้วน (มากกว่าหรือเท่ากับจำนวนคำตอบ + 2) ให้ใช้ตามที่ระบุ โดยรักษาคำซ้ำใน correctWords ไว้
     if (Array.isArray(selected.options) && selected.options.length >= correctWords.length + 2) {
-      allOptions = Array.from(new Set([...correctWords, ...selected.options]));
+      const extraDistractors = Array.from(new Set(
+        selected.options
+          .map(o => String(o || '').trim())
+          .filter(o => o && !correctWords.some(cw => cw.toLowerCase() === o.toLowerCase()))
+      ));
+      const maxSlots = Math.max(correctWords.length, 10);
+      allOptions = [...correctWords, ...extraDistractors].slice(0, maxSlots);
     } else {
       // กรณีที่ 2: ระบบสร้างตัวหลอกอัตโนมัติ (Auto-generate Distractors) เพื่อประหยัดเวลา ไม่ต้องกรอก options ใน DB
       // 2.1 ดึงคำศัพท์จากคำตอบของข้ออื่นๆ ใน Pool
@@ -1110,7 +1116,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       allOptions = [...correctWords, ...pickedDistractors];
     }
     options = shuffleArray(allOptions);
-  } else if (gameId === 14) {
+  } else if (targetId === 14) {
     // Game 14: เรียงประโยคภาษาไทย (Thai Sentence Builder)
     wordOrQuestion = selected.word_or_question; // English proverb / sentence prompt
     const correctWords = String(selected.answer || "")
@@ -1121,7 +1127,13 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
 
     let allOptions = [];
     if (Array.isArray(selected.options) && selected.options.length >= correctWords.length + 2) {
-      allOptions = Array.from(new Set([...correctWords, ...selected.options]));
+      const extraDistractors = Array.from(new Set(
+        selected.options
+          .map(o => String(o || '').trim())
+          .filter(o => o && !correctWords.some(cw => cw.trim() === o))
+      ));
+      const maxSlots = Math.max(correctWords.length, 10);
+      allOptions = [...correctWords, ...extraDistractors].slice(0, maxSlots);
     } else {
       // Auto-generate Thai Distractors
       const poolDistractors = (candidates || [])
@@ -1149,44 +1161,53 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
   }
 
   return {
-    gameId,
+    gameId: targetId,
     id: selected.id,
     wordOrQuestion,
     answer,
     pre_validated_mask: selected.pre_validated_mask || null,
-    englishTemplate: (gameId === 13) ? (Array.isArray(selected.hints) ? selected.hints[0] : selected.hints) : undefined,
-    thaiTemplate: (gameId === 14) ? (Array.isArray(selected.hints) ? selected.hints[0] : selected.hints) : undefined,
-    correctWords: ([13, 14].includes(gameId)) ? String(selected.answer || '').split(/[,|]/).map(s => s.trim()).filter(Boolean) : undefined,
+    englishTemplate: (targetId === 13) ? (Array.isArray(selected.hints) ? selected.hints[0] : selected.hints) : undefined,
+    thaiTemplate: (targetId === 14) ? (Array.isArray(selected.hints) ? selected.hints[0] : selected.hints) : undefined,
+    correctWords: ([13, 14].includes(targetId)) ? String(selected.answer || '').split(/[,|]/).map(s => s.trim()).filter(Boolean) : undefined,
     initialRevealedIndices,
     hints: selected.hints || [],
     options,
     difficulty,
-    category: selected.category || ([13, 14].includes(gameId) ? 'สำนวนและประโยค' : 'คำทั่วไป'),
+    category: selected.category || ([13, 14].includes(targetId) ? 'สำนวนและประโยค' : 'คำทั่วไป'),
     rewardPoints
   };
 }
 
 /**
- * Dynamic Hint Generator for Games 1, 2, 5, 6
+ * Dynamic Hint Generator for Games 1, 2, 5, 11
  */
 function generateHint(gameId, questionData, hintLevel, previousHintData = null) {
-  const fullAnswer = String(questionData.answer || '').trim();
-  const isThaiGame1 = gameId === 1;
-  const isThai = isThaiGame1 || gameId === 11;
+  const gId = Number(gameId);
+  const fullAnswer = String(questionData?.answer || '').trim();
+  const isThaiGame1 = gId === 1;
+  const isThai = isThaiGame1 || gId === 11;
   const units = isThaiGame1 
     ? getThaiSafeMaskingUnits(fullAnswer) 
     : (isThai ? getGraphemeClusters(fullAnswer) : Array.from(fullAnswer));
   const totalLength = units.length;
 
-  if (gameId === 1 || gameId === 2 || gameId === 5) {
+  if (gId === 1 || gId === 2 || gId === 5 || gId === 11) {
     // Fill-in-the-blank / Audio hint (เติมคำ / เสียง)
     // Extract current display state from question string
-    const questionStr = (gameId === 5) ? '_'.repeat(totalLength) : String(questionData.wordOrQuestion || '').trim();
-    let currentUnits = questionStr.includes(' ') ? questionStr.split(/\s+/) : (isThai ? getGraphemeClusters(questionStr) : Array.from(questionStr));
+    const questionStr = (gId === 5 || gId === 11) ? '_'.repeat(totalLength) : String(questionData?.wordOrQuestion || '').trim();
+    let currentUnits = [];
+    if (isThaiGame1) {
+      currentUnits = questionStr.includes(' ') ? questionStr.split(/\s+/) : getThaiSafeMaskingUnits(questionStr);
+    } else if (gId === 2) {
+      currentUnits = Array.from(questionStr.replace(/\s+/g, ''));
+    } else {
+      currentUnits = isThai ? getGraphemeClusters(questionStr) : Array.from(questionStr);
+    }
     
     // Ensure unit array length matches full answer units length
     if (currentUnits.length !== totalLength) {
-      currentUnits = units.map((c, i) => (previousHintData?.revealedIndices?.includes(i) ? c : '_'));
+      const initRevealed = Array.isArray(questionData?.initialRevealedIndices) ? questionData.initialRevealedIndices : [];
+      currentUnits = units.map((c, i) => ((previousHintData?.revealedIndices?.includes(i) || initRevealed.includes(i)) ? c : '_'));
     }
 
     let revealedIndices = new Set(previousHintData?.revealedIndices || []);

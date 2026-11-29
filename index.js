@@ -320,9 +320,11 @@ async function startupCleanup() {
       const channel = client.channels.cache.get(channelId);
 
       if (!channel) {
-        // ห้องถูกลบไปแล้ว (ลบ manual ระหว่างบอทดับ) — ลบออกจาก Redis
+        // ห้องถูกลบไปแล้ว (ลบ manual ระหว่างบอทดับ) — ลบออกจาก Redis และ Supabase
         const { deleteRoom } = require("./state/redisClient");
+        const { removeVipRoomFromDatabase } = require("./src/services/vipRoomService");
         await deleteRoom(channelId);
+        removeVipRoomFromDatabase(channelId).catch(() => {});
         console.log(`🗑️ ลบ ${channelId} ออกจาก Redis (ไม่พบ channel)`);
         deletedCount++;
         continue;

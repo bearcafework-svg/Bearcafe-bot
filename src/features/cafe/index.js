@@ -51,9 +51,9 @@ function setupCafe(client) {
     if (!customId.startsWith("cafe_")) return;
 
     try {
-      // ค้นหา Session จาก messageId หรือ userId
+      // ค้นหา Session จาก messageId (อนุญาต fallback เฉพาะปุ่ม cafe_resume)
       let session = await engine.store.getSessionByMessageId(interaction.message.id);
-      if (!session) {
+      if (!session && customId === "cafe_resume") {
         session = await engine.store.getSessionByUserId(interaction.user.id);
       }
 
@@ -82,6 +82,7 @@ function setupCafe(client) {
       // ⚡ ตอบรับ Interaction ทันทีเพื่อป้องกัน Discord 10062 Timeout Error ระหว่างรอเรนเดอร์ Canvas
       await interaction.deferUpdate().catch(() => {});
 
+      let cancelled = false;
       try {
         // ── 3. Router ปุ่มต่างๆ ───────────────────────────────────────────
 
@@ -170,13 +171,16 @@ function setupCafe(client) {
 
         // I. ยกเลิก Session / ออกจากร้าน
         if (customId === "cafe_cancel") {
+          cancelled = true;
           await engine.cancelSession(session.sessionId);
           return await interaction.editReply(buildCafeCancelledPayload(session.userId));
         }
       } finally {
         clearTimeout(safetyLock);
         session.isProcessing = false;
-        await engine.store.updateSession(session).catch(() => {});
+        if (!cancelled) {
+          await engine.store.updateSession(session).catch(() => {});
+        }
       }
     } catch (err) {
       if (err.code !== 10062) {

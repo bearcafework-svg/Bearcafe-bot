@@ -54,10 +54,14 @@ const {
   handleLeaderboardCommand,
   handlePointsButtonInteraction,
   handleHelpCommand,
+  handlePreviewCommand,
   handlePreviewButtonInteraction,
   handleSetupGamesButton,
   handleSetupGamesSelect,
 } = require("./src/akari/commands/minigamesCommands");
+const {
+  handleManagePointsCommand,
+} = require("./src/akari/commands/pointsCommands");
 const {
   handleSettingVoiceCommand,
   handleVoiceCategorySelect,
@@ -69,6 +73,10 @@ const {
   handleWelcomeInteraction,
   setupMemberWelcomeListener,
 } = require("./src/akari/services/memberWelcomeService");
+const {
+  handleNotifyCommand,
+  setupDiscoveryNotifyListener,
+} = require("./src/akari/services/discoveryNotifyService");
 const {
   handleKumaHealingCommand,
   handleKumaHealingButton,
@@ -151,71 +159,84 @@ registerKumaCommands(client, { isDev });
 client.on("interactionCreate", async (interaction) => {
   try {
     if (interaction.isAutocomplete()) {
-      if (interaction.commandName === "remove-game") {
+      if (interaction.commandName === "ถอดห้องเกม" || interaction.commandName === "remove-game") {
         return await handleRemoveGameAutocomplete(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "item") {
+      if (interaction.commandName === "ไอเทม" || interaction.commandName === "item") {
         return await handleItemAutocomplete(interaction, kumaSupabase);
       }
       return;
     }
 
     if (interaction.isChatInputCommand()) {
-      if (interaction.commandName === "setup-games") {
+      const cmd = interaction.commandName;
+      if (cmd === "ติดตั้งเกม" || cmd === "setup-games") {
         return await handleSetupGames(interaction, kumaSupabase, client);
       }
-      if (interaction.commandName === "setting-games") {
+      if (cmd === "ตั้งค่าเกม" || cmd === "setting-games") {
         return await handleSettingGames(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "clear") {
+      if (cmd === "ล้างหมวดหมู่" || cmd === "clear") {
         return await handleClearCategory(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "set-game") {
+      if (cmd === "ผูกห้องเกม" || cmd === "set-game") {
         return await handleSetGame(interaction, kumaSupabase, client);
       }
-      if (interaction.commandName === "remove-game") {
+      if (cmd === "ถอดห้องเกม" || cmd === "remove-game") {
         return await handleRemoveGame(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "points") {
+      if (cmd === "แต้มของฉัน" || cmd === "points") {
         return await handlePointsCommand(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "leaderboard") {
+      if (cmd === "จัดการแต้ม") {
+        return await handleManagePointsCommand(interaction, kumaSupabase);
+      }
+      if (cmd === "อันดับ" || cmd === "leaderboard") {
         return await handleLeaderboardCommand(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "reveal-answer") {
+      if (cmd === "ดูเฉลย" || cmd === "reveal-answer") {
         return await handleRevealAnswer(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "open") {
+      if (cmd === "เปิด" || cmd === "open") {
         const sub = interaction.options.getSubcommand(false);
-        if (sub === "market") {
+        if (sub === "ร้านค้า" || sub === "market") {
           return await handleOpenMarketCommand(interaction, kumaSupabase);
         }
       }
-      if (interaction.commandName === "reload") {
+      if (cmd === "รีเฟรช" || cmd === "reload") {
         const sub = interaction.options.getSubcommand(false);
-        if (sub === "market") {
+        if (sub === "ร้านค้า" || sub === "market") {
           return await handleReloadMarketCommand(interaction, kumaSupabase);
         }
       }
-      if (interaction.commandName === "help") {
+      if (cmd === "คู่มือ" || cmd === "help") {
         return await handleHelpCommand(interaction, client);
       }
-      if (interaction.commandName === "setting-voice") {
+      if (cmd === "ดูตัวอย่างเกม" || cmd === "preview") {
+        return await handlePreviewCommand(interaction, kumaSupabase);
+      }
+      if (cmd === "kuma-admin") {
+        return await handleKumaAdmin(interaction, kumaSupabase, client);
+      }
+      if (cmd === "ตั้งค่าห้องเสียง" || cmd === "setting-voice") {
         return await handleSettingVoiceCommand(interaction, kumaSupabase);
       }
-      if (interaction.commandName === "set") {
+      if (cmd === "ตั้งค่า" || cmd === "set") {
         const sub = interaction.options.getSubcommand(false);
-        if (sub === "welc") {
+        if (sub === "ต้อนรับ" || sub === "welc") {
           return await handleSetWelcCommand(interaction, kumaSupabase);
         }
-        if (sub === "goodbye") {
+        if (sub === "อำลา" || sub === "goodbye") {
           return await handleSetGoodbyeCommand(interaction, kumaSupabase);
         }
       }
-      if (interaction.commandName === "ขอกำลังใจ") {
+      if (cmd === "แจ้งเตือน" || cmd === "notify") {
+        return await handleNotifyCommand(interaction, kumaSupabase);
+      }
+      if (cmd === "ขอกำลังใจ") {
         return await handleKumaHealingCommand(interaction, kumaSupabase, client);
       }
-      if (interaction.commandName === "item") {
+      if (cmd === "ไอเทม" || cmd === "item") {
         return await handleItemCommand(interaction, kumaSupabase);
       }
     }
@@ -362,14 +383,18 @@ client.on("interactionCreate", async (interaction) => {
         return await handleVoiceCategorySelect(interaction, kumaSupabase);
       }
       if (
+        interaction.customId.startsWith("item_") ||
+        interaction.customId === "p_370842049311674369"
+      ) {
+        return await handleItemInteraction(interaction, kumaSupabase, client);
+      }
+      if (
         interaction.customId.startsWith("kuma_store_") ||
         interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_")
+        interaction.customId.startsWith("store_") ||
+        interaction.customId === "p_361750733613174785"
       ) {
         return await handleStoreSelectMenus(interaction, kumaSupabase);
-      }
-      if (interaction.customId.startsWith("item_")) {
-        return await handleItemInteraction(interaction, kumaSupabase, client);
       }
       if (
         interaction.customId === "kuma_setting_toggle_menu" ||
@@ -406,14 +431,18 @@ client.on("interactionCreate", async (interaction) => {
         return await handleVoiceCategorySelect(interaction, kumaSupabase);
       }
       if (
+        interaction.customId.startsWith("item_") ||
+        interaction.customId === "p_370842049311674369"
+      ) {
+        return await handleItemInteraction(interaction, kumaSupabase, client);
+      }
+      if (
         interaction.customId.startsWith("kuma_store_") ||
         interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_")
+        interaction.customId.startsWith("store_") ||
+        interaction.customId === "p_361750733613174785"
       ) {
         return await handleStoreSelectMenus(interaction, kumaSupabase);
-      }
-      if (interaction.customId.startsWith("item_")) {
-        return await handleItemInteraction(interaction, kumaSupabase, client);
       }
       if (
         interaction.customId === "kuma_setting_toggle_menu" ||
@@ -472,16 +501,21 @@ client.on("interactionCreate", async (interaction) => {
       );
     }
 
-    const replyPayload = {
-      content: isOversized
-        ? "⚠️ **ไม่สามารถแสดงผลหน้าต่างตั้งค่าได้ชั่วคราว**\n> เนื่องจากข้อมูลในเซิร์ฟเวอร์ (เช่น หมวดหมู่หรือช่องแชท) มีจำนวนมากเกินขีดจำกัดที่ Discord กำหนด กรุณาลองใหม่อีกครั้ง หรือติดต่อผู้ดูแลระบบบอทครับ"
-        : `❌ เกิดข้อผิดพลาดในการทำคำสั่ง: ${error.message}`,
-      flags: MessageFlags.Ephemeral,
-    };
-    if (interaction.deferred || interaction.replied) {
-      await interaction.followUp(replyPayload).catch(() => {});
+    const errText = isOversized
+      ? "⚠️ **ไม่สามารถแสดงผลหน้าต่างตั้งค่าได้ชั่วคราว**\n> เนื่องจากข้อมูลในเซิร์ฟเวอร์ (เช่น หมวดหมู่หรือช่องแชท) มีจำนวนมากเกินขีดจำกัดที่ Discord กำหนด กรุณาลองใหม่อีกครั้ง หรือติดต่อผู้ดูแลระบบบอทครับ"
+      : `❌ เกิดข้อผิดพลาดในการทำคำสั่ง: ${error.message}`;
+
+    if (interaction.deferred && !interaction.replied) {
+      await interaction.editReply({
+        flags: MessageFlags.IsComponentsV2 || 32768,
+        components: [{ type: 17, components: [{ type: 10, content: errText }] }],
+      }).catch(async () => {
+        await interaction.editReply({ content: errText }).catch(() => {});
+      });
+    } else if (interaction.replied) {
+      await interaction.followUp({ content: errText, flags: MessageFlags.Ephemeral }).catch(() => {});
     } else {
-      await interaction.reply(replyPayload).catch(() => {});
+      await interaction.reply({ content: errText, flags: MessageFlags.Ephemeral }).catch(() => {});
     }
   }
 });
@@ -503,6 +537,9 @@ client.once("clientReady", () => {
 
   // 7.2 เริ่มระบบส่งข้อความต้อนรับสมาชิกใหม่ (guildMemberAdd)
   setupMemberWelcomeListener(client, kumaSupabase);
+
+  // 7.3 เริ่มระบบแจ้งเตือนจากเว็บไซต์ Bear Café (Approval DM, Join Click, Review)
+  setupDiscoveryNotifyListener(client, kumaSupabase);
 });
 
 // 7.3 Client Error Handling & Process Resilience

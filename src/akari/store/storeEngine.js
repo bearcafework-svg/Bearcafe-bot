@@ -148,10 +148,10 @@ async function saveTenantStoreConfig(supabase, guildId, updates) {
         updated_at: updated.updated_at,
       };
 
-      if (updated.banner_url !== undefined && updated.banner_url !== null) {
+      if (updated.banner_url !== undefined) {
         payloadToUpsert.banner_url = updated.banner_url;
       }
-      if (Array.isArray(updated.role_discounts) && updated.role_discounts.length > 0) {
+      if (Array.isArray(updated.role_discounts)) {
         payloadToUpsert.role_discounts = updated.role_discounts;
       }
 
@@ -194,13 +194,14 @@ async function saveTenantStoreConfig(supabase, guildId, updates) {
 async function getTenantStoreItems(supabase, guildId) {
   if (!guildId) return [createDefaultItem(1), createDefaultItem(2), createDefaultItem(3)];
 
-  if (storeItemsCache.has(guildId)) {
-    const itemsMap = storeItemsCache.get(guildId);
-    return [1, 2, 3].map((slot) => itemsMap.get(slot) || createDefaultItem(slot));
+  const cachedEntry = storeItemsCache.get(guildId);
+  if (cachedEntry && cachedEntry.expiresAt && Date.now() < cachedEntry.expiresAt) {
+    return [1, 2, 3].map((slot) => cachedEntry.map.get(slot) || createDefaultItem(slot));
   }
 
   const itemsMap = new Map();
   [1, 2, 3].forEach((slot) => itemsMap.set(slot, createDefaultItem(slot)));
+  let hadError = false;
 
   if (supabase) {
     try {
@@ -210,7 +211,10 @@ async function getTenantStoreItems(supabase, guildId) {
         .eq("guild_id", guildId)
         .order("slot", { ascending: true });
 
-      if (!error && Array.isArray(data)) {
+      if (error) {
+        hadError = true;
+        console.warn(`[kuma-store] getTenantStoreItems DB error for ${guildId}:`, error.message);
+      } else if (Array.isArray(data)) {
         data.forEach((item) => {
           if (item.slot >= 1 && item.slot <= 3) {
             const hasConfig = Boolean(item.name && item.name.trim() !== "");
@@ -232,11 +236,16 @@ async function getTenantStoreItems(supabase, guildId) {
         });
       }
     } catch (err) {
+      hadError = true;
       console.warn(`[kuma-store] getTenantStoreItems DB error for ${guildId}:`, err.message);
     }
   }
 
-  storeItemsCache.set(guildId, itemsMap);
+  if (!hadError) {
+    storeItemsCache.set(guildId, { map: itemsMap, expiresAt: Date.now() + STORE_CONFIG_TTL_MS });
+  } else if (cachedEntry?.map) {
+    return [1, 2, 3].map((slot) => cachedEntry.map.get(slot) || createDefaultItem(slot));
+  }
   return [1, 2, 3].map((slot) => itemsMap.get(slot));
 }
 
@@ -246,11 +255,11 @@ async function getTenantStoreItems(supabase, guildId) {
 async function saveTenantStoreItem(supabase, guildId, slot, itemData) {
   if (!guildId || slot < 1 || slot > 3) return null;
 
-  let itemsMap = storeItemsCache.get(guildId);
+  let cachedEntry = storeItemsCache.get(guildId);
+  let itemsMap = cachedEntry?.map;
   if (!itemsMap) {
     itemsMap = new Map();
     [1, 2, 3].forEach((s) => itemsMap.set(s, createDefaultItem(s)));
-    storeItemsCache.set(guildId, itemsMap);
   }
 
   const current = itemsMap.get(slot) || createDefaultItem(slot);
@@ -263,11 +272,9 @@ async function saveTenantStoreItem(supabase, guildId, slot, itemData) {
     updated_at: new Date().toISOString(),
   };
 
-  itemsMap.set(slot, updatedItem);
-
   if (supabase) {
     try {
-      await supabase.from("tenant_store_items").upsert({
+      const { error: upsertErr } = await supabase.from("tenant_store_items").upsert({
         guild_id: guildId,
         slot,
         name: updatedItem.name,
@@ -281,11 +288,18 @@ async function saveTenantStoreItem(supabase, guildId, slot, itemData) {
         emoji: updatedItem.emoji,
         is_active: updatedItem.is_active,
       }, { onConflict: "guild_id,slot" });
+      if (upsertErr) {
+        console.warn(`[kuma-store] saveTenantStoreItem DB error for ${guildId}:`, upsertErr.message);
+        return null;
+      }
     } catch (err) {
       console.warn(`[kuma-store] saveTenantStoreItem DB error for ${guildId}:`, err.message);
+      return null;
     }
   }
 
+  itemsMap.set(slot, updatedItem);
+  storeItemsCache.set(guildId, { map: itemsMap, expiresAt: Date.now() + STORE_CONFIG_TTL_MS });
   return updatedItem;
 }
 
@@ -364,7 +378,7 @@ async function checkUserRedemptionEligibility(supabase, guildId, userId, slot, i
     };
   }
 
-  // 4. ตรวจสอบของรางวัลประเภทยศ (Live Role Check บนตัวผู้เล่นใน Discord)
+  // 4. ตรวจสอบของรางวัลประเภทยศ (Live Role Check บนตัวผู้เล่นและสิทธิ์ของบอทใน Discord)
   if (item.reward_type === "role" && item.role_id) {
     if (member && member.roles && member.roles.cache && member.roles.cache.has(item.role_id)) {
       return {
@@ -373,6 +387,19 @@ async function checkUserRedemptionEligibility(supabase, guildId, userId, slot, i
         currentPoints: userScore.points,
         currentWins: userScore.wins,
       };
+    }
+    if (member?.guild) {
+      const me = member.guild.members.me || (await member.guild.members.fetchMe().catch(() => null));
+      const targetRole = member.guild.roles.cache.get(item.role_id) || (await member.guild.roles.fetch(item.role_id).catch(() => null));
+      if (!targetRole) {
+        return { eligible: false, reason: "ไม่พบบทบาท/ยศนี้ในเซิร์ฟเวอร์ (อาจถูกลบไปแล้ว)" };
+      }
+      if (targetRole.id === member.guild.id || targetRole.managed) {
+        return { eligible: false, reason: "ไม่สามารถมอบบทบาท @everyone หรือบทบาทระบบ/บอทอัตโนมัติได้ครับ" };
+      }
+      if (!me || !me.permissions?.has("ManageRoles") || me.roles.highest.position <= targetRole.position) {
+        return { eligible: false, reason: "บอทไม่มีสิทธิ์มอบยศนี้ (กรุณาให้แอดมินลากยศบอทไว้สูงกว่ายศของรางวัล)" };
+      }
     }
   }
 
@@ -433,11 +460,11 @@ async function executeRedemption(client, supabase, guild, member, slot, item) {
     return { success: false, error: eligibility.reason };
   }
 
-  // 2. ดำเนินการตัดแต้ม
+  // 2. ดำเนินการตัดแต้ม (Atomic Guard ด้วย .select())
   let newPoints = eligibility.currentPoints - item.points_cost;
   if (supabase) {
     try {
-      const { error } = await supabase
+      const { data: deductedRow, error } = await supabase
         .from("tenant_minigame_scores")
         .update({
           points: newPoints,
@@ -445,10 +472,13 @@ async function executeRedemption(client, supabase, guild, member, slot, item) {
         })
         .eq("guild_id", guildId)
         .eq("user_id", userId)
-        .gte("points", item.points_cost);
+        .gte("points", item.points_cost)
+        .select("points")
+        .maybeSingle();
 
-      if (error) {
-        throw error;
+      if (error) throw error;
+      if (!deductedRow) {
+        return { success: false, error: "แต้มของคุณไม่เพียงพอ หรือมีการทำรายการซ้อนกัน กรุณาลองใหม่อีกครั้งครับ" };
       }
     } catch (err) {
       console.error(`[kuma-store] Point deduction failed for ${userId}:`, err.message);
@@ -459,6 +489,45 @@ async function executeRedemption(client, supabase, guild, member, slot, item) {
   // บันทึกลง cache ป้องกันการแลกซ้ำ
   const cacheKey = `${guildId}:${userId}:${slot}`;
   userRedemptionsCache.set(cacheKey, true);
+
+  // 2.5 ตัดสต็อกล่วงหน้าแบบ Atomic หากสินค้าจำกัดจำนวน
+  let stockDecremented = false;
+  if (typeof item.stock === "number" && item.stock > 0 && supabase) {
+    try {
+      const { data: stockRow, error: stockErr } = await supabase
+        .from("tenant_store_items")
+        .update({ stock: item.stock - 1 })
+        .eq("guild_id", guildId)
+        .eq("slot", slot)
+        .gt("stock", 0)
+        .select("stock")
+        .maybeSingle();
+
+      if (stockErr) throw stockErr;
+      if (!stockRow) {
+        await supabase
+          .from("tenant_minigame_scores")
+          .update({ points: eligibility.currentPoints, updated_at: new Date().toISOString() })
+          .eq("guild_id", guildId)
+          .eq("user_id", userId);
+        userRedemptionsCache.delete(cacheKey);
+        storeItemsCache.delete(guildId);
+        return { success: false, error: "ขออภัยด้วยนะครับ สินค้าชิ้นนี้เพิ่งหมดสต็อกไปเมื่อสักครู่" };
+      }
+      stockDecremented = true;
+      item.stock = stockRow.stock;
+      storeItemsCache.delete(guildId);
+    } catch (stockEx) {
+      console.error(`[kuma-store] Atomic stock check failed:`, stockEx.message);
+      await supabase
+        .from("tenant_minigame_scores")
+        .update({ points: eligibility.currentPoints, updated_at: new Date().toISOString() })
+        .eq("guild_id", guildId)
+        .eq("user_id", userId);
+      userRedemptionsCache.delete(cacheKey);
+      return { success: false, error: "เกิดข้อผิดพลาดในการตรวจสอบสต็อก กรุณาลองใหม่อีกครั้งครับ" };
+    }
+  }
 
   // 3. จัดการของรางวัลตามประเภท (พร้อมระบบ Rollback คืนแต้มหากมอบยศไม่สำเร็จ)
   let roleAdded = false;
@@ -478,18 +547,31 @@ async function executeRedemption(client, supabase, guild, member, slot, item) {
       roleError = "บอทไม่มีสิทธิ์มอบยศนี้ (กรุณาให้แอดมินลากตำแหน่งยศบอทไว้สูงกว่ายศของรางวัล)";
     }
 
-    // 🛡️ หากมอบยศไม่สำเร็จ ให้คืนแต้มทันที (Auto Rollback)
+    // 🛡️ หากมอบยศไม่สำเร็จ ให้คืนแต้มและสต็อกทันที (Auto Rollback แบบไม่ใช้ .catch() บน Postgrest)
     if (roleError) {
       if (supabase) {
-        await supabase
-          .from("tenant_minigame_scores")
-          .update({
-            points: eligibility.currentPoints,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("guild_id", guildId)
-          .eq("user_id", userId)
-          .catch(() => {});
+        try {
+          await supabase
+            .from("tenant_minigame_scores")
+            .update({
+              points: eligibility.currentPoints,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("guild_id", guildId)
+            .eq("user_id", userId);
+        } catch (rbErr) {
+          console.error(`[kuma-store] Rollback points failed:`, rbErr.message);
+        }
+        if (stockDecremented) {
+          try {
+            await supabase
+              .from("tenant_store_items")
+              .update({ stock: item.stock + 1 })
+              .eq("guild_id", guildId)
+              .eq("slot", slot);
+            storeItemsCache.delete(guildId);
+          } catch {}
+        }
       }
       userRedemptionsCache.delete(cacheKey);
       return {
@@ -499,8 +581,8 @@ async function executeRedemption(client, supabase, guild, member, slot, item) {
     }
   }
 
-  // 4. ตัดสต็อกของรางวัลคงเหลือ (หากตั้งค่าไว้มากกว่า 0)
-  if (typeof item.stock === "number" && item.stock > 0) {
+  // 4. อัปเดตแคชสต็อกกรณีไม่ได้ใช้ supabase
+  if (typeof item.stock === "number" && item.stock > 0 && !supabase) {
     const updatedStock = Math.max(0, item.stock - 1);
     await saveTenantStoreItem(supabase, guildId, slot, { stock: updatedStock });
     item.stock = updatedStock;

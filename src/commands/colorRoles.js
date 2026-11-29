@@ -249,7 +249,7 @@ function setupColorRoles(client) {
     if (content === "b!test-rotate-color") {
       const OWNER_ID = process.env.OWNER_ID;
       if (message.author.id !== OWNER_ID) {
-        return message.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะ Owner เท่านั้นค่ะ", flags: 64 });
+        return message.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะ Owner เท่านั้นค่ะ" }).catch(() => {});
       }
       const res = await rotateRoleColor(client);
       if (res) {

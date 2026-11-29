@@ -79,20 +79,38 @@ function wrapText(ctx, text, maxWidth) {
   const str = String(text || '');
   const words = str.split(' ');
   const lines = [];
-  let currentLine = words[0] || '';
+  let currentLine = '';
 
-  for (let i = 1; i < words.length; i++) {
-    const word = words[i];
-    const width = ctx.measureText(currentLine + ' ' + word).width;
-    if (width < maxWidth) {
-      currentLine += ' ' + word;
+  const pushWrappedToken = (token) => {
+    const chars = Array.from(token);
+    for (const ch of chars) {
+      const testLine = currentLine ? currentLine + ch : ch;
+      if (ctx.measureText(testLine).width <= maxWidth) {
+        currentLine = testLine;
+      } else {
+        if (currentLine) lines.push(currentLine);
+        currentLine = ch;
+      }
+    }
+  };
+
+  for (const word of words) {
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      currentLine = candidate;
+    } else if (ctx.measureText(word).width > maxWidth) {
+      if (currentLine) {
+        lines.push(currentLine);
+        currentLine = '';
+      }
+      pushWrappedToken(word);
     } else {
-      lines.push(currentLine);
+      if (currentLine) lines.push(currentLine);
       currentLine = word;
     }
   }
-  lines.push(currentLine);
-  return lines;
+  if (currentLine) lines.push(currentLine);
+  return lines.length > 0 ? lines : [''];
 }
 
 /**
@@ -132,14 +150,19 @@ async function createAkariMinigameV2Buffer({
   ctx.stroke();
   ctx.restore();
 
+  const safeTitle = String(gameTitle || '🎮 KUMA MINIGAME');
+  const safeServerName = String(serverName || 'KUMA BOT');
+  const safeQuestionText = String(questionText || '');
+  const headerMaxWidth = iconUrl ? width - 200 : width - 130;
+
   // 3. วาด Header (ชื่อเกม + โลโก้เซิร์ฟเวอร์)
   ctx.fillStyle = theme.titleColor;
-  ctx.font = 'bold 30px "FC Lamphun", "Sarabun", sans-serif';
-  ctx.fillText(gameTitle, 65, 85);
+  ctx.font = 'bold 30px "Noto Sans Thai", "FC Lamphun", "Sarabun", sans-serif';
+  ctx.fillText(safeTitle, 65, 85, headerMaxWidth);
 
   ctx.fillStyle = theme.subTextColor;
-  ctx.font = '18px "FC Lamphun", "Sarabun", sans-serif';
-  ctx.fillText(`SERVER: ${serverName.toUpperCase()}`, 65, 115);
+  ctx.font = '18px "Noto Sans Thai", "FC Lamphun", "Sarabun", sans-serif';
+  ctx.fillText(`SERVER: ${safeServerName.toUpperCase()}`, 65, 115, headerMaxWidth);
 
   // โหลดและวาดโลโก้เซิร์ฟเวอร์ (ถ้ามี)
   if (iconUrl) {
@@ -168,29 +191,33 @@ async function createAkariMinigameV2Buffer({
   // 5. วาดโจทย์ (Question Body)
   ctx.fillStyle = theme.questionColor;
   let fontSize = 38;
-  if (questionText.length > 50) fontSize = 30;
-  if (questionText.length > 100) fontSize = 24;
-
-  ctx.font = `bold ${fontSize}px "FC Lamphun", "Sarabun", sans-serif`;
+  if (safeQuestionText.length > 50) fontSize = 30;
+  if (safeQuestionText.length > 100) fontSize = 24;
 
   const maxTextWidth = width - 130;
-  const lines = wrapText(ctx, questionText, maxTextWidth);
+  let lines = [];
+  for (; fontSize >= 18; fontSize -= 2) {
+    ctx.font = `bold ${fontSize}px "Noto Sans Thai", "FC Lamphun", "Sarabun", sans-serif`;
+    lines = wrapText(ctx, safeQuestionText, maxTextWidth);
+    if (lines.length * (fontSize * 1.3) <= 200) break;
+  }
 
-  let startY = 220 - ((lines.length - 1) * (fontSize * 1.3)) / 2;
+  let startY = Math.max(170, 230 - ((lines.length - 1) * (fontSize * 1.3)) / 2);
 
   lines.forEach((line) => {
-    const textWidth = ctx.measureText(line).width;
-    const startX = (width - textWidth) / 2;
-    ctx.fillText(line, startX, startY);
+    const textWidth = Math.min(ctx.measureText(line).width, maxTextWidth);
+    const startX = Math.max(65, (width - textWidth) / 2);
+    ctx.fillText(line, startX, startY, maxTextWidth);
     startY += fontSize * 1.3;
   });
 
   // 6. วาด Footer (คำใบ้ / ข้อความเสริม)
   if (subText) {
     ctx.fillStyle = theme.subTextColor;
-    ctx.font = '20px "FC Lamphun", "Sarabun", sans-serif';
-    const subWidth = ctx.measureText(subText).width;
-    ctx.fillText(subText, (width - subWidth) / 2, height - 70);
+    ctx.font = '20px "Noto Sans Thai", "FC Lamphun", "Sarabun", sans-serif';
+    const safeSubText = String(subText);
+    const subWidth = Math.min(ctx.measureText(safeSubText).width, maxTextWidth);
+    ctx.fillText(safeSubText, Math.max(65, (width - subWidth) / 2), height - 70, maxTextWidth);
   }
 
   return canvas.toBuffer('image/png');

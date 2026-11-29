@@ -195,7 +195,11 @@ function setupSecurity(client) {
   client.on(Events.GuildMemberAdd, handleGuildMemberAdd);
   client.on(Events.MessageCreate, handleMessageSecurityCheck);
   client.on(Events.MessageUpdate, async (oldMsg, newMsg) => {
-    if (newMsg) handleMessageSecurityCheck(newMsg);
+    if (newMsg) {
+      Promise.resolve(handleMessageSecurityCheck(newMsg)).catch((err) =>
+        logger.error(`[security] Error in MessageUpdate check: ${err.message}`)
+      );
+    }
   });
 
   // 2. ดักฟัง Slash Commands, Autocomplete & Components

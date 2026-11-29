@@ -23,7 +23,7 @@ const PHISHING_PATTERNS = [
  * ตรวจสอบข้อความและจัดการเมื่อพบ Phishing Link
  */
 async function handleMessageSecurityCheck(message) {
-  if (!message.guild || message.author.bot) return;
+  if (!message?.guild || !message.author || message.author.bot) return;
 
   const content = message.content;
   if (!content) return;

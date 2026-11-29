@@ -118,18 +118,25 @@ async function saveWelcomeConfig(guildId, updates, supabase, type = "welcome") {
     updated_at: new Date().toISOString(),
   };
 
-  welcomeConfigCache.set(cacheKey, newConfig);
-
   if (supabase) {
     try {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from("tenant_welcome_configs")
         .upsert(newConfig, { onConflict: "guild_id,type" });
+      if (upsertErr) {
+        throw new Error(upsertErr.message);
+      }
     } catch (err) {
       console.error(`❌ [WelcomeService] บันทึก ${type} ลง Supabase ล้มเหลว:`, err.message);
       throw err;
     }
   }
+
+  if (welcomeConfigCache.size >= 1000 && !welcomeConfigCache.has(cacheKey)) {
+    const oldestKey = welcomeConfigCache.keys().next().value;
+    if (oldestKey) welcomeConfigCache.delete(oldestKey);
+  }
+  welcomeConfigCache.set(cacheKey, newConfig);
 
   return newConfig;
 }
@@ -527,14 +534,26 @@ function buildVariablesHelpPayload(page = 1) {
  * @param {import('discord.js').Guild} guild
  */
 function buildWelcomeContainerComponent(config, member, guild) {
-  const resolvedContent = resolveTextVariables(
+  let resolvedContent = resolveTextVariables(
     config.message_content || "ยินดีต้อนรับสู่เซิร์ฟเวอร์ครับ! 🎉",
     member,
     guild
   );
+  if (resolvedContent.length > 4000) {
+    resolvedContent = resolvedContent.slice(0, 3997) + "...";
+  }
 
   const resolvedThumb = resolveMediaUrl(config.thumbnail_url, member, guild);
   const resolvedBanner = resolveMediaUrl(config.banner_url, member, guild);
+
+  let accentColorInt = null;
+  if (config.accent_color) {
+    const rawColor = String(config.accent_color).trim();
+    const hexStr = rawColor === "{random_color}" ? getRandomHexColor() : rawColor;
+    if (/^#[0-9A-Fa-f]{6}$/.test(hexStr)) {
+      accentColorInt = parseInt(hexStr.slice(1), 16);
+    }
+  }
 
   const innerComponents = [];
 
@@ -578,10 +597,14 @@ function buildWelcomeContainerComponent(config, member, guild) {
     });
   }
 
-  return {
+  const containerObj = {
     type: 17,
     components: innerComponents,
   };
+  if (accentColorInt !== null) {
+    containerObj.accent_color = accentColorInt;
+  }
+  return containerObj;
 }
 
 /**
@@ -780,6 +803,18 @@ async function handleWelcomeInteraction(interaction, supabase) {
   const isWelc = customId.startsWith("welc_");
   if (!isGoodbye && !isWelc) return false;
 
+  const hasPerm =
+    guild.ownerId === interaction.user?.id ||
+    member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+    member?.permissions?.has(PermissionFlagsBits.Administrator);
+  if (!hasPerm) {
+    await interaction.reply({
+      content: "❌ เฉพาะผู้ที่มีสิทธิ์ **Manage Server** หรือ **Administrator** เท่านั้นที่สามารถแก้ไขการตั้งค่าต้อนรับ/อำลาได้ครับ",
+      flags: MessageFlags.Ephemeral,
+    }).catch(() => {});
+    return true;
+  }
+
   const type = isGoodbye ? "goodbye" : "welcome";
   const prefix = isGoodbye ? "goodbye" : "welc";
 
@@ -806,11 +841,11 @@ async function handleWelcomeInteraction(interaction, supabase) {
     return true;
   }
 
-  // 4. ปุ่มสลับหน้าตัวแปร (Pagination ⬅️ / ➡️)
+  // 4. ปุ่มสลับหน้าตัวแปร (Pagination ⬅️ / ➡️) - ห้ามส่ง Ephemeral (64) เข้า update()
   if (interaction.isButton() && (customId.startsWith("welc_vars_page:") || customId.startsWith("goodbye_vars_page:"))) {
     const pageNum = parseInt(customId.split(":")[1], 10) || 1;
     const payload = buildVariablesHelpPayload(pageNum);
-    await interaction.update(payload);
+    await interaction.update({ ...payload, flags: FLAG_V2 });
     return true;
   }
 
@@ -819,18 +854,15 @@ async function handleWelcomeInteraction(interaction, supabase) {
     const msgId = customId.split(":")[1];
     const newText = interaction.fields.getTextInputValue(`${prefix}_input_text`);
 
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
     // ตรวจสอบความถูกต้องของตัวแปร
     const warningError = await validateWelcomeInputs({ messageContent: newText });
     if (warningError) {
-      await interaction.reply(buildWarningPayload(warningError));
+      const warnPayload = buildWarningPayload(warningError);
+      await interaction.editReply({ ...warnPayload, flags: FLAG_V2 });
       return true;
     }
-
-    // UX ขั้นตอนการบันทึก: แสดงข้อความ Loading แบบ Ephemeral
-    await interaction.reply({
-      content: "# <a:pinkloading:1562052463878602802>⠀` กำลังบันทึกการตั้งค่า . . . `",
-      flags: MessageFlags.Ephemeral,
-    });
 
     const updatedConfig = await saveWelcomeConfig(guild.id, { message_content: newText }, supabase, type);
 
@@ -863,6 +895,8 @@ async function handleWelcomeInteraction(interaction, supabase) {
     const newBanner = interaction.fields.getTextInputValue(`${prefix}_input_banner`)?.trim() || null;
     const newColor = interaction.fields.getTextInputValue(`${prefix}_input_color`)?.trim() || null;
 
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
     // ตรวจสอบความถูกต้องของตัวแปร
     const warningError = await validateWelcomeInputs({
       thumbnailUrl: newThumb,
@@ -872,15 +906,10 @@ async function handleWelcomeInteraction(interaction, supabase) {
     });
 
     if (warningError) {
-      await interaction.reply(buildWarningPayload(warningError));
+      const warnPayload = buildWarningPayload(warningError);
+      await interaction.editReply({ ...warnPayload, flags: FLAG_V2 });
       return true;
     }
-
-    // UX ขั้นตอนการบันทึก: แสดงข้อความ Loading แบบ Ephemeral
-    await interaction.reply({
-      content: "# <a:pinkloading:1562052463878602802>⠀` กำลังบันทึกการตั้งค่า . . . `",
-      flags: MessageFlags.Ephemeral,
-    });
 
     const updatedConfig = await saveWelcomeConfig(
       guild.id,
@@ -1030,18 +1059,18 @@ function setupMemberWelcomeListener(client, supabase) {
 }
 
 const SET_SLASH_COMMAND = {
-  name: "set",
-  description: "ตั้งค่าระบบต่างๆ ของเซิร์ฟเวอร์",
+  name: "ตั้งค่า",
+  description: "ตั้งค่าข้อความต้อนรับและข้อความอำลาของเซิร์ฟเวอร์",
   default_member_permissions: PermissionFlagsBits.ManageGuild.toString(),
   options: [
     {
-      name: "welc",
-      description: "ตั้งค่าระบบส่งข้อความต้อนรับสมาชิกใหม่ (Welcome Message)",
+      name: "ต้อนรับ",
+      description: "ตั้งค่าข้อความและรูปการ์ดต้อนรับสมาชิกใหม่เข้าเซิร์ฟเวอร์",
       type: 1, // SUB_COMMAND
     },
     {
-      name: "goodbye",
-      description: "ตั้งค่าระบบส่งข้อความอำลาสมาชิก (Goodbye Message)",
+      name: "อำลา",
+      description: "ตั้งค่าข้อความและรูปการ์ดบอกลาเมื่อมีสมาชิกออกจากเซิร์ฟเวอร์",
       type: 1, // SUB_COMMAND
     },
   ],

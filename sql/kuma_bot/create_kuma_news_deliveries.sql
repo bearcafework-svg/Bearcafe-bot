@@ -15,7 +15,19 @@ CREATE TABLE IF NOT EXISTS public.kuma_news_deliveries (
   CONSTRAINT unique_kuma_news_campaign_guild UNIQUE (campaign_key, guild_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_kuma_news_campaign_guild 
+CREATE INDEX IF NOT EXISTS idx_kuma_news_campaign_guild
   ON public.kuma_news_deliveries (campaign_key, guild_id);
+
+ALTER TABLE public.kuma_news_deliveries ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Service role full kuma_news_deliveries" ON public.kuma_news_deliveries;
+CREATE POLICY "Service role full kuma_news_deliveries"
+  ON public.kuma_news_deliveries
+  FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+REVOKE ALL ON TABLE public.kuma_news_deliveries FROM anon, authenticated, public;
+GRANT ALL ON TABLE public.kuma_news_deliveries TO service_role;
 
 COMMENT ON TABLE public.kuma_news_deliveries IS 'ตารางบันทึกสถานะการส่งข่าวสาร/อัปเดตของ Kuma Bot ไปยังเซิร์ฟเวอร์ย่อย เพื่อป้องกันการส่งซ้ำ';

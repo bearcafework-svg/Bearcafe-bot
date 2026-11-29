@@ -14,6 +14,8 @@ const {
 const config = require("../config");
 const { deleteRoom, getAllRooms, getRoom, updateRoom, saveRoom } = require("../state/redisClient");
 const { saveSmartRoomPreset, getSmartRoomPreset } = require("../utils/smartRoomPresets");
+const { safeSetChannelName } = require("../utils/channelRenameGuard");
+const { removeVipRoomFromDatabase } = require("../src/services/vipRoomService");
 const {
   EPHEMERAL_FLAG,
   safeDeferReply,
@@ -800,7 +802,13 @@ async function handlePanelModal(interaction) {
       return await respondEphemeral(interaction, { content: "ชื่อห้องต้องมีความยาว 1-100 ตัวอักษรค่ะ" });
     }
 
-    await context.channel.setName(name);
+    const renameRes = await safeSetChannelName(context.channel, name);
+    if (!renameRes?.success) {
+      const msg = renameRes?.rateLimited
+        ? `⏳ กรุณารออีก **${renameRes.remainingSeconds || 60} วินาที** ก่อนเปลี่ยนชื่อห้องอีกครั้งนะคะ (จำกัด 2 ครั้ง / 10 นาที)`
+        : `❌ ไม่สามารถเปลี่ยนชื่อห้องได้ในขณะนี้: ${renameRes?.error || "เกิดข้อผิดพลาด"}`;
+      return await respondEphemeral(interaction, { content: msg });
+    }
     const room = await updateRoom(context.channel.id, {
       settings: { ...getSettings(context.room), name },
     });
@@ -1101,6 +1109,7 @@ async function handleVipPresetButton(interaction) {
 }
 
 async function handleVipPresetRenameModal(interaction) {
+  await deferEphemeral(interaction);
   const context = await getOwnedRoomContextFromInteraction(interaction);
   if (!context) return await replyOwnerOnly(interaction);
 
@@ -1313,6 +1322,7 @@ async function deleteOwnedRoom(interaction, context) {
   await safeDisconnectMember(member, "Room owner deleted room");
   await safeDeleteChannel(context.channel, "Room owner deleted room");
   await deleteRoom(channelId);
+  removeVipRoomFromDatabase(channelId).catch(() => {});
   return true;
 }
 

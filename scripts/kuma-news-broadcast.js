@@ -10,6 +10,7 @@
  */
 
 require("dotenv").config();
+require("../src/services/supabaseEnvGuard");
 const fs = require("fs");
 const path = require("path");
 const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } = require("discord.js");
@@ -255,7 +256,7 @@ client.once("clientReady", async () => {
 
           // บันทึกสถานะลง Supabase (เฉพาะเมื่อไม่ได้อยู่ในโหมดเทสเจาะจง guild)
           if (supabase && !targetGuildIdArg) {
-            await supabase.from("kuma_news_deliveries").upsert(
+            const { error: dbErr } = await supabase.from("kuma_news_deliveries").upsert(
               {
                 campaign_key: CAMPAIGN_KEY,
                 guild_id: guild.id,
@@ -266,7 +267,10 @@ client.once("clientReady", async () => {
                 sent_at: new Date().toISOString(),
               },
               { onConflict: "campaign_key,guild_id" }
-            ).catch((e) => console.warn(`   ⚠️ บันทึก Supabase ไม่สำเร็จ: ${e.message}`));
+            );
+            if (dbErr) {
+              console.warn(`   ⚠️ บันทึก Supabase ไม่สำเร็จ: ${dbErr.message}`);
+            }
           }
         }
       } catch (sendErr) {

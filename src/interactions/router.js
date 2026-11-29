@@ -112,7 +112,6 @@ function initInteractionRouter(client) {
           : null;
 
         const isHealJaiInteraction =
-          !allowedDevCommands ||
           isHealJaiGuild ||
           customId.startsWith("heal_jai_") ||
           customId.startsWith("btn_cancel_order") ||
@@ -120,7 +119,7 @@ function initInteractionRouter(client) {
           cmdName.startsWith("heal") ||
           cmdName.startsWith("ฮิลใจ") ||
           cmdName === "clear" ||
-          allowedDevCommands.includes(cmdName) ||
+          (allowedDevCommands && allowedDevCommands.includes(cmdName.toLowerCase())) ||
           ["heal-component", "แก้ไขพนักงาน", "แก้ไขที่ปรึกษา", "บัตรพนักงาน", "ยืนยันการโอน", "อนุมัติสลิป", "clear", "healjai-admin", "จบเคส"].includes(cmdName);
 
         if (chId && !devAllowedChannels.includes(chId) && !isHealJaiInteraction) {

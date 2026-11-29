@@ -128,7 +128,7 @@ function setupSendComponent(client) {
           const { getQuestSystemStatus } = require("../features/dailyQuest/questScheduler");
           const questStatus = getQuestSystemStatus();
           if (!questStatus.isActive) {
-            return message.reply({
+            return interaction.editReply({
               content: `⏸️ ไม่สามารถส่งการ์ดเควสได้ในขณะนี้: ระบบเควสประจำวันกำลังปิดพักชั่วคราวค่ะ (${questStatus.message})`
             });
           }

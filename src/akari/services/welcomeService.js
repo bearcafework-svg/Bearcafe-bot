@@ -57,9 +57,9 @@ function buildWelcomePayload(guild, client, inviterId = null) {
             type: 10,
             content:
               "- **` 📌 ขั้นตอนเริ่มต้นใช้งาน `** *!*\n" +
-              "  - *เพียงพิมพ์คำสั่ง **/setup-games** บอทก็จะเริ่มต้นสร้างห้องสำหรับเล่นเกมให้คุณทันที!*\n\n" +
+              "  - *เพียงพิมพ์คำสั่ง **/ติดตั้งเกม** บอทก็จะเริ่มต้นสร้างห้องสำหรับเล่นเกมให้คุณทันที!*\n\n" +
               "- **` 📝 คำสั่งอื่น ๆ `** *!*\n" +
-              "  - *พิมพ์ **/help** เพื่อดูรายละเอียดและวิธีใช้งานคำสั่งทั้งหมด*\n",
+              "  - *พิมพ์ **/คู่มือ** เพื่อดูรายละเอียดและวิธีใช้งานคำสั่งทั้งหมด*\n",
           },
           {
             type: 14,
@@ -100,6 +100,7 @@ async function findWelcomeChannel(guild) {
     const baseRequiredPerms = [
       PermissionFlagsBits.ViewChannel,
       PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.EmbedLinks,
     ];
 
     // 1. ตรวจสอบ System Channel ก่อน (ถ้าเปิดใช้งาน และบอทส่งข้อความได้)
@@ -204,11 +205,13 @@ function setupWelcomeService(client) {
       const targetChannel = await findWelcomeChannel(guild);
 
       if (targetChannel) {
-        await targetChannel.send(payload).catch((err) => {
-          console.warn(`⚠️ [WelcomeService] ส่งข้อความเข้าห้อง #${targetChannel.name} ไม่สำเร็จ:`, err.message);
-        });
-        console.log(`📨 [WelcomeService] ส่งการ์ดต้อนรับเข้าห้อง #${targetChannel.name} ใน ${guild.name} สำเร็จ!`);
-        return;
+        try {
+          await targetChannel.send(payload);
+          console.log(`📨 [WelcomeService] ส่งการ์ดต้อนรับเข้าห้อง #${targetChannel.name} ใน ${guild.name} สำเร็จ!`);
+          return;
+        } catch (err) {
+          console.warn(`⚠️ [WelcomeService] ส่งข้อความเข้าห้อง #${targetChannel.name} ไม่สำเร็จ (${err.message}) กำลังสลับส่ง DM หา Owner...`);
+        }
       }
 
       // ถ้าไม่มีห้องข้อความไหนที่บอทส่งได้เลย ให้ส่งตรงเข้า DM ของ Server Owner

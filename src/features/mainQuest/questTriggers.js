@@ -10,7 +10,7 @@ const {
 } = require("./questEngine");
 const sharedSettings = require("../../sharedSettings.json");
 
-const AFK_CATEGORY_OR_CHANNEL_ID = "1205512963058962482"; // ID ห้องหรือหมวดหมู่ AFK
+const AFK_CATEGORY_OR_CHANNEL_ID = "1524122689604816986"; // ID หมวดหมู่ AFK (ตรงกับ voicePoints และ dailyQuest)
 const roleBlacklist = sharedSettings.role_blacklist || [];
 const FLUSH_INTERVAL_MS = 5 * 60 * 1000; // รวมกลุ่มส่ง Supabase ทุกๆ 5 นาที
 

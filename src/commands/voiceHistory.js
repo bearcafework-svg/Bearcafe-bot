@@ -460,7 +460,7 @@ function setupVoiceHistory(client) {
         const readyTimestamp = Math.floor(expiresAt / 1000);
         return interaction.reply({
           content: cooldownContent(interaction.user.id, readyTimestamp),
-          flags: FLAG_V2_EPH
+          flags: FLAG_EPHEMERAL
         });
       }
     }
@@ -538,7 +538,8 @@ function setupVoiceHistory(client) {
 
       if (error) {
         console.error("[voiceHistory] Supabase fetch error during pagination:", error.message);
-        return interaction.editReply({ content: "❌ ไม่สามารถเปลี่ยนหน้าได้เนื่องจากฐานข้อมูลขัดข้อง" });
+        await interaction.editReply({ components: interaction.message.components }).catch(() => {});
+        return interaction.followUp({ content: "❌ ไม่สามารถเปลี่ยนหน้าได้เนื่องจากฐานข้อมูลขัดข้อง", flags: FLAG_EPHEMERAL }).catch(() => {});
       }
 
       // กรองและคำนวณจำนวนหน้า
@@ -553,7 +554,10 @@ function setupVoiceHistory(client) {
       if (action === "last") newPage = totalPages;
 
       const targetUser = await interaction.client.users.fetch(targetUserId).catch(() => null);
-      if (!targetUser) return;
+      if (!targetUser) {
+        await interaction.editReply({ components: interaction.message.components }).catch(() => {});
+        return interaction.followUp({ content: "❌ ไม่พบข้อมูลผู้ใช้นี้แล้วค่ะ", flags: FLAG_EPHEMERAL }).catch(() => {});
+      }
       
       let targetMember = null;
       try {
@@ -612,11 +616,15 @@ function setupVoiceHistory(client) {
 
       if (error) {
         console.error("[voiceHistory] Supabase fetch error during dropdown switch:", error.message);
-        return interaction.editReply({ content: "❌ ไม่สามารถแสดงประวัติได้เนื่องจากฐานข้อมูลขัดข้อง" });
+        await interaction.editReply({ components: interaction.message.components }).catch(() => {});
+        return interaction.followUp({ content: "❌ ไม่สามารถแสดงประวัติได้เนื่องจากฐานข้อมูลขัดข้อง", flags: FLAG_EPHEMERAL }).catch(() => {});
       }
 
       const targetUser = await interaction.client.users.fetch(targetUserId).catch(() => null);
-      if (!targetUser) return;
+      if (!targetUser) {
+        await interaction.editReply({ components: interaction.message.components }).catch(() => {});
+        return interaction.followUp({ content: "❌ ไม่พบข้อมูลผู้ใช้นี้แล้วค่ะ", flags: FLAG_EPHEMERAL }).catch(() => {});
+      }
 
       let targetMember = null;
       try {

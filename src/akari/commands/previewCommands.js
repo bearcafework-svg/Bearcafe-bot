@@ -132,24 +132,29 @@ const SAMPLE_PREVIEW_QUESTIONS = {
   },
 };
 
+const DISABLED_PREVIEW_GAME_IDS = [1, 2];
+
 const PREVIEW_SLASH_COMMANDS = [
   {
-    name: "preview",
-    description: "👁️ แสดงตัวอย่างหน้าตาการ์ดมินิเกมแต่ละเกม (Component V2)",
+    name: "ดูตัวอย่างเกม",
+    description: "ลองเปิดดูหน้าตาการ์ดมินิเกมแต่ละเกมก่อนเปิดเล่นจริง",
+    dm_permission: false,
     options: [
       {
-        name: "game",
-        description: "เลือกมินิเกมที่ต้องการดูตัวอย่างการแสดงผล",
+        name: "เกม",
+        description: "เลือกมินิเกมที่ต้องการดูตัวอย่าง",
         type: 4, // INTEGER
         required: true,
-        choices: Object.entries(AKARI_GAME_NAMES).map(([id, name]) => ({
-          name: `${id}. ${name}`,
-          value: parseInt(id, 10),
-        })),
+        choices: Object.entries(AKARI_GAME_NAMES)
+          .filter(([id]) => !DISABLED_PREVIEW_GAME_IDS.includes(parseInt(id, 10)))
+          .map(([id, name]) => ({
+            name: `${id}. ${name}`,
+            value: parseInt(id, 10),
+          })),
       },
       {
-        name: "ephemeral",
-        description: "ซ่อนข้อความให้เห็นเฉพาะคุณหรือไม่ (ค่าเริ่มต้น: false — แสดงในห้องให้ทุกคนเห็น)",
+        name: "ซ่อนเฉพาะฉัน",
+        description: "ให้เห็นแค่ตัวคุณคนเดียวไหม (ค่าเริ่มต้น: แสดงให้ทุกคนในห้องเห็น)",
         type: 5, // BOOLEAN
         required: false,
       },
@@ -201,6 +206,8 @@ async function getPreviewQuestionData(gameId, supabase) {
     hints,
     options,
     englishTemplate,
+    imageUrl: questionObj?.imageUrl || questionObj?.flagUrl || fallback.imageUrl || fallback.flagUrl || null,
+    flagUrl: questionObj?.flagUrl || questionObj?.imageUrl || fallback.flagUrl || fallback.imageUrl || null,
     rewardPoints: 3,
   };
 }
@@ -209,12 +216,21 @@ async function getPreviewQuestionData(gameId, supabase) {
  * จัดการคำสั่ง /preview
  */
 async function handlePreviewCommand(interaction, supabase) {
-  const gameId = interaction.options.getInteger("game");
-  const isEphemeral = interaction.options.getBoolean("ephemeral") ?? false;
+  const gameId =
+    interaction.options.getInteger("เกม") ??
+    interaction.options.getInteger("game");
+  const isEphemeral =
+    interaction.options.getBoolean("ซ่อนเฉพาะฉัน") ??
+    interaction.options.getBoolean("ephemeral") ??
+    false;
 
-  await interaction.deferReply({
-    flags: isEphemeral ? (FLAG_V2 | MessageFlags.Ephemeral) : FLAG_V2,
-  }).catch(() => {});
+  try {
+    await interaction.deferReply({
+      flags: isEphemeral ? (FLAG_V2 | MessageFlags.Ephemeral) : FLAG_V2,
+    });
+  } catch (deferErr) {
+    return;
+  }
 
   const gameName = AKARI_GAME_NAMES[gameId] || `เกมที่ #${gameId}`;
   const questionData = await getPreviewQuestionData(gameId, supabase);
@@ -265,13 +281,14 @@ async function handlePreviewCommand(interaction, supabase) {
   // สร้างการ์ดเกมสไตล์ Component V2 แท้
   const payload = (buildKumaGamePayload || buildAkariGamePayload)(gameId, questionData, 3, true);
 
-  // ปรับเปลี่ยน custom_id ของปุ่มตัวเลือกเพื่อไม่ให้ชนกับระบบ Session จริง
+  // ปรับเปลี่ยน custom_id ของปุ่มตัวเลือกเพื่อไม่ให้ชนกับระบบ Session จริง (ใส่ idx กันซ้ำในลูป)
   if (payload.components?.[0]?.components) {
+    let btnIdx = 0;
     for (const comp of payload.components[0].components) {
       if (comp.type === 1 && Array.isArray(comp.components)) {
         for (const btn of comp.components) {
           if (btn.custom_id && !btn.custom_id.startsWith("kuma_mg_top") && !btn.custom_id.startsWith("akari_mg_top")) {
-            btn.custom_id = `kuma_preview_btn_${gameId}_${Date.now()}`;
+            btn.custom_id = `kuma_preview_btn_${gameId}_${btnIdx++}_${Date.now()}`;
           }
         }
       }
@@ -281,7 +298,7 @@ async function handlePreviewCommand(interaction, supabase) {
   return await interaction.editReply({
     ...payload,
     files: attachments,
-  });
+  }).catch(() => {});
 }
 
 /**

@@ -540,6 +540,14 @@ async function registerKumaCommands(client, options = {}) {
 }
 
 const setupGameSessions = new Map();
+setInterval(() => {
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  for (const [k, s] of setupGameSessions.entries()) {
+    if (!s?.createdAt || s.createdAt < cutoff) {
+      setupGameSessions.delete(k);
+    }
+  }
+}, 10 * 60 * 1000).unref();
 
 /**
  * สร้าง Component V2 แจ้งเตือนเมื่อพบการตั้งค่าเดิมในระบบ (/setup-games)
@@ -554,7 +562,7 @@ function buildSetupGamesWarningPayload() {
           {
             type: 10,
             content:
-              "## <:warning_1:1562067612135981217>︲พบการตั้งค่าเดิมในระบบต้องการลบทั้งหมดก่อนหรือไม่ ?\n> หากต้องการเพิ่มหรือลบเกมแนะนำให้ใช้คำสั่ง `/setting-games` ",
+              "## <:warning_1:1562067612135981217>︲พบการตั้งค่าเดิมในระบบต้องการลบทั้งหมดก่อนหรือไม่ ?\n> หากต้องการเพิ่มหรือลบเกมแนะนำให้ใช้คำสั่ง `/ตั้งค่าเกม` ",
           },
           {
             type: 14,
@@ -1032,15 +1040,22 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium) {
  */
 async function handleSetupGames(interaction, supabase, client) {
   const { member, guild } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
+  }
 
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
     return interaction.reply(buildNoPermissionPayload());
   }
+
+  // Defer ทันทีก่อน fetch channels และ DB เพื่อป้องกัน 3s Timeout (10062)
+  if (!(await safeDeferReply(interaction, { flags: FLAG_V2 }))) return;
 
   // ตรวจสอบสิทธิ์ของตัวบอทในเซิร์ฟเวอร์ก่อนเริ่มกระบวนการ
   const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
   if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels) && !botMember?.permissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์"));
+    const botErrPayload = buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์");
+    return interaction.editReply({ ...botErrPayload, flags: FLAG_V2 });
   }
 
   await guild.channels.fetch().catch(() => { });
@@ -1060,7 +1075,8 @@ async function handleSetupGames(interaction, supabase, client) {
 
   // กรณีพบข้อมูลเดิม: ให้ส่ง Component v2 แจ้งเตือนยืนยันลบข้อมูลก่อน
   if (hasExisting) {
-    return interaction.reply(buildSetupGamesWarningPayload());
+    const warnPayload = buildSetupGamesWarningPayload();
+    return interaction.editReply({ ...warnPayload, flags: FLAG_V2 });
   }
 
   // 2. กรณีไม่มีข้อมูลเดิม: แสดงหน้าตั้งค่าหลักตามแพ็กเกจทันที
@@ -1070,15 +1086,18 @@ async function handleSetupGames(interaction, supabase, client) {
   const initialCategory = "create_new";
 
   const mainPayload = buildSetupGamesMainPayload(guild, isPremium, initialSelected, initialCategory, client);
-  await interaction.reply(mainPayload);
-  const reply = await interaction.fetchReply();
+  await interaction.editReply(mainPayload);
+  const reply = await interaction.fetchReply().catch(() => null);
 
-  setupGameSessions.set(reply.id, {
-    guildId: guild.id,
-    isPremium,
-    selectedGameValues: initialSelected,
-    selectedCategoryId: initialCategory,
-  });
+  if (reply?.id) {
+    setupGameSessions.set(reply.id, {
+      guildId: guild.id,
+      isPremium,
+      selectedGameValues: initialSelected,
+      selectedCategoryId: initialCategory,
+      createdAt: Date.now(),
+    });
+  }
 }
 
 /**
@@ -1086,8 +1105,11 @@ async function handleSetupGames(interaction, supabase, client) {
  */
 async function handleSetupGamesButton(interaction, supabase, client) {
   const { member, guild, customId, message } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
+  }
 
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
     return interaction.reply(buildNoPermissionPayload());
   }
 
@@ -1200,13 +1222,15 @@ async function handleSetupGamesButton(interaction, supabase, client) {
         for (const c of comp) {
           const innerComp = c.components?.[0];
           if (!innerComp) continue;
-          if (innerComp.custom_id === "p_364022146659258369" || innerComp.custom_id === "kuma_setup_games_select_game") {
+          const innerCid = innerComp.customId ?? innerComp.custom_id;
+          if (innerCid === "p_364022146659258369" || innerCid === "kuma_setup_games_select_game") {
             (innerComp.options || []).forEach((opt) => {
               if (opt.default) session.selectedGameValues.add(opt.value);
             });
           }
-          if (innerComp.custom_id === "p_364035091917180932" || innerComp.custom_id === "kuma_setup_games_select_category") {
-            const defVal = innerComp.default_values?.[0]?.id || innerComp.values?.[0];
+          if (innerCid === "p_364035091917180932" || innerCid === "kuma_setup_games_select_category") {
+            const defVals = innerComp.defaultValues ?? innerComp.default_values ?? innerComp.data?.default_values;
+            const defVal = defVals?.[0]?.id || innerComp.values?.[0];
             if (defVal) session.selectedCategoryId = defVal;
           }
         }
@@ -1406,8 +1430,11 @@ async function handleSetupGamesButton(interaction, supabase, client) {
  */
 async function handleSetupGamesSelect(interaction, supabase, client) {
   const { member, guild, customId, message } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
+  }
 
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
     return interaction.reply(buildNoPermissionPayload());
   }
 
@@ -1425,19 +1452,22 @@ async function handleSetupGamesSelect(interaction, supabase, client) {
       isPremium: planInfo.isPremium,
       selectedGameValues: new Set(),
       selectedCategoryId: "create_new",
+      createdAt: Date.now(),
     };
     try {
       const comp = message.components?.[0]?.components || [];
       for (const c of comp) {
         const innerComp = c.components?.[0];
         if (!innerComp) continue;
-        if (innerComp.custom_id === "p_364022146659258369" || innerComp.custom_id === "kuma_setup_games_select_game") {
+        const innerCid = innerComp.customId ?? innerComp.custom_id;
+        if (innerCid === "p_364022146659258369" || innerCid === "kuma_setup_games_select_game") {
           (innerComp.options || []).forEach((opt) => {
             if (opt.default) session.selectedGameValues.add(opt.value);
           });
         }
-        if (innerComp.custom_id === "p_364035091917180932" || innerComp.custom_id === "kuma_setup_games_select_category") {
-          const defVal = innerComp.default_values?.[0]?.id || innerComp.values?.[0];
+        if (innerCid === "p_364035091917180932" || innerCid === "kuma_setup_games_select_category") {
+          const defVals = innerComp.defaultValues ?? innerComp.default_values ?? innerComp.data?.default_values;
+          const defVal = defVals?.[0]?.id || innerComp.values?.[0];
           if (defVal) session.selectedCategoryId = defVal;
         }
       }
@@ -2071,6 +2101,8 @@ async function buildSettingGamesPayload(guild, supabase, page = 1) {
 
       if (gameInfo.status === "missing") {
         desc = "คลิกเพื่อเลือกห้องใหม่";
+      } else if (gameInfo.status === "no_perms") {
+        desc = "บอทขาดสิทธิ์ส่งข้อความในห้อง";
       } else if (gameInfo.status === "active") {
         desc = `พร้อมเล่นที่ #${gameInfo.channelObj?.name || "ห้องเกม"} (กดเพื่อปิด)`;
       }
@@ -2135,18 +2167,23 @@ async function buildSettingGamesPayload(guild, supabase, page = 1) {
  */
 async function handleSettingGames(interaction, supabase) {
   const { member, guild } = interaction;
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
+  }
 
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
     return interaction.reply(buildNoPermissionPayload());
   }
+
+  if (!(await safeDeferReply(interaction, { flags: FLAG_V2 }))) return;
 
   // ตรวจสอบสิทธิ์ของตัวบอทในเซิร์ฟเวอร์ก่อนเริ่มกระบวนการ
   const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
   if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels) && !botMember?.permissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์"));
+    const botErrPayload = buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์");
+    return interaction.editReply({ ...botErrPayload, flags: FLAG_V2 });
   }
 
-  await interaction.deferReply({ flags: FLAG_V2 });
   const payload = await buildSettingGamesPayload(guild, supabase, 1);
   return interaction.editReply(payload);
 }
@@ -2155,13 +2192,17 @@ async function handleSettingGames(interaction, supabase) {
  * สลับหน้าระหว่างหน้า 1 และ 2 ของ /setting-games แบบ In-Place
  */
 async function handleSettingPageSwitch(interaction, supabase, targetPage = 1) {
-  if (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) &&
-    !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)) {
+  if (
+    !interaction.guild ||
+    (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) &&
+      !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+  ) {
     return interaction.reply(buildNoPermissionPayload());
   }
 
+  await interaction.deferUpdate().catch(() => {});
   const payload = await buildSettingGamesPayload(interaction.guild, supabase, targetPage);
-  return interaction.update(payload);
+  return interaction.editReply({ ...payload, flags: FLAG_V2 });
 }
 
 /**
@@ -2207,6 +2248,14 @@ async function handleSettingCurrencyButton(interaction, supabase) {
 async function handleSettingCurrencyModalSubmit(interaction, supabase) {
   const customId = interaction.customId;
   if (!customId.startsWith("akari_currency_modal_submit:") && !customId.startsWith("kuma_currency_modal_submit:")) return;
+
+  if (
+    !interaction.guild ||
+    (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) &&
+      !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+  ) {
+    return interaction.reply(buildNoPermissionPayload());
+  }
 
   const msgId = customId.replace(/^(akari|kuma)_currency_modal_submit:/, "");
   let input = interaction.fields.getTextInputValue("currency_input")?.trim() || "";
@@ -2382,6 +2431,14 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
   const customId = interaction.customId;
   if (!customId.startsWith("akari_cooldown_modal_submit:") && !customId.startsWith("kuma_cooldown_modal_submit:")) return;
 
+  if (
+    !interaction.guild ||
+    (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) &&
+      !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+  ) {
+    return interaction.reply(buildNoPermissionPayload());
+  }
+
   const msgId = customId.split(":")[1] || "";
   const cooldownRaw = interaction.fields.getTextInputValue("cooldown_input")?.trim() || "";
   const templateRaw = interaction.fields.getTextInputValue("template_input")?.trim() || "";
@@ -2411,21 +2468,15 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
     });
   }
 
+  if (!(await safeDeferReply(interaction, { flags: FLAG_V2 }))) return;
+
   const normalizedCooldown = cooldownRaw.toLowerCase();
   const cooldownMs = parseCooldownMs(normalizedCooldown);
 
-  // Update In-Memory cache
-  const newConfig = {
-    cooldownStr: normalizedCooldown,
-    penaltyTemplate: templateRaw,
-    cooldownMs,
-  };
-  tenantPenaltyConfigCache.set(interaction.guildId, newConfig);
-
-  // Save to Supabase (tenant_configs)
+  // Save to Supabase (tenant_configs) ก่อนอัปเดต Cache และเช็ก error
   if (supabase) {
     try {
-      await supabase.from("tenant_configs").upsert(
+      const { error: upsertErr } = await supabase.from("tenant_configs").upsert(
         {
           guild_id: interaction.guildId,
           minigame_wrong_cooldown: normalizedCooldown,
@@ -2434,10 +2485,49 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
         },
         { onConflict: "guild_id" }
       );
+      if (upsertErr) {
+        console.error("[handleSettingCooldownModalSubmit] DB error:", upsertErr.message);
+        return interaction.editReply({
+          flags: FLAG_V2,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content: `## <:lowwarning:1548772721679278180>︲__\` 𝖤𝗋𝗋𝗈𝗋 ₊ บันทึกการตั้งค่าไม่สำเร็จ 𓂃 \`__\n> ไม่สามารถบันทึกลงฐานข้อมูลได้: ${upsertErr.message}`,
+                },
+              ],
+            },
+          ],
+        });
+      }
     } catch (err) {
       console.error("[handleSettingCooldownModalSubmit] DB error:", err.message);
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [
+          {
+            type: 17,
+            components: [
+              {
+                type: 10,
+                content: `## <:lowwarning:1548772721679278180>︲__\` 𝖤𝗋𝗋𝗈𝗋 ₊ บันทึกการตั้งค่าไม่สำเร็จ 𓂃 \`__\n> เกิดข้อผิดพลาดในการบันทึกข้อมูล: ${err.message}`,
+              },
+            ],
+          },
+        ],
+      });
     }
   }
+
+  // Update In-Memory cache หลัง DB สำเร็จแล้ว
+  const newConfig = {
+    cooldownStr: normalizedCooldown,
+    penaltyTemplate: templateRaw,
+    cooldownMs,
+  };
+  tenantPenaltyConfigCache.set(interaction.guildId, newConfig);
 
   // Update Page 2 in background
   if (msgId && interaction.channel) {
@@ -2453,8 +2543,8 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
   }
 
   const displayCooldown = formatCooldownDisplay(normalizedCooldown);
-  return interaction.reply({
-    flags: MessageFlags.Ephemeral | FLAG_V2,
+  return interaction.editReply({
+    flags: FLAG_V2,
     components: [
       {
         type: 17,
@@ -2522,7 +2612,7 @@ async function handleSettingToggle(interaction, supabase) {
   // 0. ตรวจสอบสถานะ Premium: หากกดเกมที่ติดพรีเมี่ยม และเซิร์ฟเวอร์ยังไม่ได้เป็น Premium ให้แสดงการ์ดแบบ Ephemeral ทันที
   const planInfo = await getTenantPlan(guildId, supabase);
   if (HEAVYWEIGHT_GAMES.includes(gameId) && !planInfo.isPremium) {
-    return interaction.editReply(buildPremiumUpsellPayload());
+    return interaction.editReply({ ...buildPremiumUpsellPayload(), flags: FLAG_V2 });
   }
 
   // 1. ตรวจสอบว่าเกมนี้ห้องหาย หรือยังไม่ได้ผูกห้องหรือไม่
@@ -2589,12 +2679,12 @@ async function handleSettingToggle(interaction, supabase) {
   if (!boundChannelId) {
     const planInfo = await getTenantPlan(guildId, supabase);
     if (HEAVYWEIGHT_GAMES.includes(gameId) && !planInfo.isPremium) {
-      return interaction.editReply(buildPremiumUpsellPayload());
+      return interaction.editReply({ ...buildPremiumUpsellPayload(), flags: FLAG_V2 });
     }
 
     const cleanName = getCleanGameName(gameId);
     const bindPayload = buildBindChannelPayload(gameId, gameName, cleanName, interaction.message?.id || "", false);
-    return interaction.editReply(bindPayload);
+    return interaction.editReply({ ...bindPayload, flags: FLAG_V2 });
   }
 
   let currentEnabled = true;
@@ -2639,12 +2729,12 @@ async function handleSettingToggle(interaction, supabase) {
 
     const access = await validateGameAccess(guildId, gameId, supabase, enabledCount);
     if (!access.allowed) {
-      return interaction.editReply(buildPremiumUpsellPayload());
+      return interaction.editReply({ ...buildPremiumUpsellPayload(), flags: FLAG_V2 });
     }
   }
 
   if (supabase) {
-    await supabase.from("tenant_minigame_settings").upsert(
+    const { error: toggleErr } = await supabase.from("tenant_minigame_settings").upsert(
       {
         guild_id: guildId,
         game_id: gameId,
@@ -2653,6 +2743,13 @@ async function handleSettingToggle(interaction, supabase) {
       },
       { onConflict: "guild_id,game_id" }
     );
+    if (toggleErr) {
+      console.error(`[handleSettingToggle] DB upsert error for guild ${guildId}:`, toggleErr.message);
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บันทึกข้อมูลไม่สำเร็จ\n> ${toggleErr.message}` }] }],
+      });
+    }
   }
 
   invalidateSettingsCache(guildId);
@@ -2782,7 +2879,7 @@ async function handleSettingBindChannel(interaction, supabase, client) {
   // ตรวจสอบ Premium / โควตา
   const planInfo = await getTenantPlan(guildId, supabase);
   if (HEAVYWEIGHT_GAMES.includes(gameId) && !planInfo.isPremium) {
-    return interaction.editReply(buildPremiumUpsellPayload());
+    return interaction.editReply({ ...buildPremiumUpsellPayload(), flags: FLAG_V2 });
   }
 
   let enabledCount = 0;
@@ -2814,7 +2911,7 @@ async function handleSettingBindChannel(interaction, supabase, client) {
 
   const access = await validateGameAccess(guildId, gameId, supabase, enabledCount);
   if (!access.allowed) {
-    return interaction.editReply(buildPremiumUpsellPayload());
+    return interaction.editReply({ ...buildPremiumUpsellPayload(), flags: FLAG_V2 });
   }
 
   if (supabase) {
@@ -2961,7 +3058,9 @@ async function handleClearCategory(interaction, supabase) {
 
   await interaction.deferReply({ flags: FLAG_V2 });
 
-  const targetCategory = options.getChannel("category");
+  const targetCategory =
+    options.getChannel("หมวดหมู่") ||
+    options.getChannel("category");
 
   if (!targetCategory || targetCategory.type !== ChannelType.GuildCategory) {
     const invalidText = `## <:68440x:1358584606911369226>︲กรุณาเลือกหมวดหมู่ (Guild Category) ที่ถูกต้อง`;
@@ -3171,8 +3270,8 @@ async function handleSettingReset(interaction, supabase, client) {
         for (const row of channels) {
           const channel = client.channels.cache.get(row.channel_id) || (await client.channels.fetch(row.channel_id).catch(() => null));
           if (channel) {
-            await spawnQuestion(client, channel, row.game_id, guildId, supabase);
-            resetCount++;
+            const spawned = await spawnQuestion(client, channel, row.game_id, guildId, supabase);
+            if (spawned) resetCount++;
           }
         }
       }
@@ -3180,7 +3279,7 @@ async function handleSettingReset(interaction, supabase, client) {
 
     const contentText =
       `## <:50121checkmark:1358584609087946867>︲__\` 𝖲𝖾𝗍𝗍𝗂𝗇𝗀 𝗋𝖾𝗌𝖾𝗍 ₊ รีเซ็ตโจทย์สำเร็จ 𓂃 \`__\n` +
-      `> รีเซ็ตและส่งการ์ดโจทย์ใหม่ลงทุกช่องมินิเกมสำเร็จ! (**${resetCount}** ช่อง)\n\n` +
+      `> รีเซ็ตและส่งการ์ดโจทย์ใหม่ลงช่องมินิเกมที่เปิดอยู่สำเร็จ! (**${resetCount}** ช่อง)\n\n` +
       `-# หน้าต่างการตั้งค่าได้รับการอัปเดตเรียบร้อยแล้วครับ <:cuteplant:1152834055528783872>`;
 
     // อัปเดตแดชบอร์ดหน้า 2 ในพื้นหลังแบบ In-Place
@@ -3207,6 +3306,7 @@ async function handleSettingReset(interaction, supabase, client) {
     const gameId = parseInt(selectedValue.replace("reset_", ""), 10);
     const gameName = AKARI_GAME_NAMES[gameId] || `มินิเกม #${gameId}`;
     let success = false;
+    let channelExists = false;
 
     if (supabase) {
       const { data: row } = await supabase
@@ -3219,8 +3319,9 @@ async function handleSettingReset(interaction, supabase, client) {
       if (row && row.channel_id) {
         const channel = client.channels.cache.get(row.channel_id) || (await client.channels.fetch(row.channel_id).catch(() => null));
         if (channel) {
-          await spawnQuestion(client, channel, gameId, guildId, supabase);
-          success = true;
+          channelExists = true;
+          const spawned = await spawnQuestion(client, channel, gameId, guildId, supabase);
+          success = Boolean(spawned);
         }
       }
     }
@@ -3229,8 +3330,11 @@ async function handleSettingReset(interaction, supabase, client) {
       ? `## <:50121checkmark:1358584609087946867>︲__\` 𝖦𝖺𝗆𝖾 𝗋𝖾𝗌𝖾𝗍 ₊ รีเซ็ตโจทย์สำเร็จ 𓂃 \`__\n` +
       `> รีเซ็ตและส่งการ์ดโจทย์ใหม่สำหรับ **${gameName}** สำเร็จ!\n\n` +
       `-# หน้าต่างการตั้งค่าได้รับการอัปเดตเรียบร้อยแล้วครับ <:cuteplant:1152834055528783872>`
+      : channelExists
+      ? `## <:lowwarning:1548772721679278180>︲__\` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ไม่สามารถส่งโจทย์ได้ 𓂃 \`__\n` +
+        `> เกม **${gameName}** อาจถูกปิดใช้งานอยู่, เกินโควตา, หรือบอทขาดสิทธิ์ส่งข้อความในห้องครับ`
       : `## <:lowwarning:1548772721679278180>︲__\` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ไม่พบช่องมินิเกม 𓂃 \`__\n` +
-      `> ไม่พบช่องทางสำหรับ **${gameName}** ในเซิร์ฟเวอร์นี้ (กรุณารัน \`/setup-games\` ก่อน)`;
+      `> ไม่พบช่องทางสำหรับ **${gameName}** ในเซิร์ฟเวอร์นี้ (กรุณารัน \`/ติดตั้งเกม\` ก่อน)`;
 
     // อัปเดตแดชบอร์ดหน้า 2 ในพื้นหลังแบบ In-Place
     if (interaction.message) {
@@ -3307,7 +3411,7 @@ async function handleSettingPointsSelect(interaction, supabase) {
 
   const pointsInput = new TextInputBuilder()
     .setCustomId("points_input")
-    .setLabel("จำนวนแต้มที่ได้รับเมื่อชนะ (1 - 10,000)")
+    .setLabel("จำนวนแต้มที่ได้รับเมื่อชนะ (1 - 100,000)")
     .setStyle(TextInputStyle.Short)
     .setValue(String(currentPoints))
     .setPlaceholder("เช่น 10, 20, 50, 100")
@@ -3326,6 +3430,14 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
   const customId = interaction.customId;
   if (!customId.startsWith("kuma_points_modal_submit:") && !customId.startsWith("akari_points_modal_submit:")) return;
 
+  if (
+    !interaction.guild ||
+    (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) &&
+      !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+  ) {
+    return interaction.reply(buildNoPermissionPayload());
+  }
+
   const parts = customId.split(":");
   const gameId = parseInt(parts[1], 10);
   const msgId = parts[2] || "";
@@ -3337,7 +3449,8 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
 
   const gameName = KUMA_GAME_NAMES[gameId] || `มินิเกม #${gameId}`;
   const inputStr = interaction.fields.getTextInputValue("points_input")?.trim() || "";
-  const inputVal = parseInt(inputStr, 10);
+  const isDigitsOnly = /^\d+$/.test(inputStr);
+  const inputVal = isDigitsOnly ? parseInt(inputStr, 10) : NaN;
 
   if (isNaN(inputVal) || inputVal <= 0 || inputVal > 100000) {
     return interaction.reply({
@@ -3361,7 +3474,7 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
   if (!(await safeDeferReply(interaction, { flags: FLAG_V2 }))) return;
 
   if (supabase) {
-    await supabase.from("tenant_minigame_settings").upsert(
+    const { error: ptsErr } = await supabase.from("tenant_minigame_settings").upsert(
       {
         guild_id: interaction.guildId,
         game_id: gameId,
@@ -3370,6 +3483,12 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
       },
       { onConflict: "guild_id,game_id" }
     );
+    if (ptsErr) {
+      return interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: `## <:lowwarning:1548772721679278180>︲บันทึกข้อมูลไม่สำเร็จ\n> ${ptsErr.message}` }] }],
+      });
+    }
   }
 
   invalidateSettingsCache(interaction.guildId);
@@ -3411,22 +3530,35 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
  */
 async function handleSetGame(interaction, supabase, client) {
   const { member, guild, options } = interaction;
-
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildNoPermissionPayload());
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
   }
 
-  // ตรวจสอบสิทธิ์ของตัวบอทในเซิร์ฟเวอร์ก่อนเริ่มกระบวนการ
-  const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
-  if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels) && !botMember?.permissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์"));
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply(buildNoPermissionPayload());
   }
 
   await interaction.deferReply({ flags: FLAG_V2 });
 
-  const gameId = options.getInteger("game");
-  const targetChannel = options.getChannel("channel");
+  const gameId =
+    options.getInteger("เกม") ??
+    options.getInteger("game");
+  const targetChannel =
+    options.getChannel("ห้อง") ||
+    options.getChannel("channel");
   const gameName = AKARI_GAME_NAMES[gameId] || `มินิเกม #${gameId}`;
+
+  // ตรวจสอบสิทธิ์ของบอทในห้องเป้าหมาย
+  const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+  const botPerms = targetChannel?.permissionsFor?.(botMember);
+  if (
+    !botPerms?.has(PermissionFlagsBits.ViewChannel) ||
+    !botPerms?.has(PermissionFlagsBits.SendMessages) ||
+    !botPerms?.has(PermissionFlagsBits.EmbedLinks)
+  ) {
+    const botErrPayload = buildBotMissingPermissionPayload(`ดูช่อง ส่งข้อความ และแนบลิงก์ใน <#${targetChannel?.id}>`);
+    return interaction.editReply({ ...botErrPayload, flags: FLAG_V2 });
+  }
 
   if (TEMPORARY_DISABLED_GAME_IDS.includes(gameId)) {
     return interaction.editReply({
@@ -3446,20 +3578,26 @@ async function handleSetGame(interaction, supabase, client) {
     });
   }
 
-  // ตรวจสอบสิทธิ์การใช้งานตามระดับสมาชิกก่อนผูกห้อง (คำนวณจำนวนห้องสุทธิ ไม่นับห้องที่กำลังจะแทนที่)
+  // ตรวจสอบสิทธิ์การใช้งานตามระดับสมาชิกก่อนผูกห้อง (นับเฉพาะเกมที่เปิดอยู่จริง ไม่นับห้องที่กำลังจะแทนที่)
   let currentChannelCount = null;
   if (supabase) {
-    const { data: existingChannels } = await supabase
-      .from("tenant_minigame_channels")
-      .select("game_id, channel_id")
-      .eq("guild_id", guild.id);
+    const [{ data: existingChannels }, { data: allSettings }] = await Promise.all([
+      supabase.from("tenant_minigame_channels").select("game_id, channel_id").eq("guild_id", guild.id),
+      supabase.from("tenant_minigame_settings").select("game_id, enabled").eq("guild_id", guild.id),
+    ]);
 
     if (Array.isArray(existingChannels)) {
-      // คัดกรองช่องที่จะถูกแทนที่ และไม่นับเกมเดิมถ้ากำลังย้ายห้อง เพื่อให้คำนวณโควตาสุทธิได้แม่นยำ
       const otherChannels = existingChannels.filter(
         (c) => c.channel_id !== targetChannel.id && Number(c.game_id) !== gameId
       );
-      currentChannelCount = otherChannels.length;
+      const otherGameIds = new Set(otherChannels.map((c) => Number(c.game_id)));
+      if (Array.isArray(allSettings) && allSettings.length > 0) {
+        currentChannelCount = allSettings.filter(
+          (s) => otherGameIds.has(Number(s.game_id)) && s.enabled === true
+        ).length;
+      } else {
+        currentChannelCount = otherChannels.length;
+      }
     }
   }
 
@@ -3530,7 +3668,7 @@ async function handleSetGame(interaction, supabase, client) {
       }
 
       // บันทึกการผูกเกมใหม่เข้าห้อง
-      await supabase.from("tenant_minigame_channels").upsert(
+      const { error: chUpsertErr } = await supabase.from("tenant_minigame_channels").upsert(
         {
           guild_id: guild.id,
           game_id: gameId,
@@ -3540,6 +3678,7 @@ async function handleSetGame(interaction, supabase, client) {
         },
         { onConflict: "guild_id,game_id" }
       );
+      if (chUpsertErr) throw chUpsertErr;
 
       // อัปเดตข้อมูลเซิร์ฟเวอร์ใน tenant_configs ด้วย
       await supabase.from("tenant_configs").upsert(
@@ -3556,7 +3695,7 @@ async function handleSetGame(interaction, supabase, client) {
       );
 
       // เปิดสถานะเกมใน tenant_minigame_settings
-      await supabase.from("tenant_minigame_settings").upsert(
+      const { error: setErr } = await supabase.from("tenant_minigame_settings").upsert(
         {
           guild_id: guild.id,
           game_id: gameId,
@@ -3566,6 +3705,7 @@ async function handleSetGame(interaction, supabase, client) {
         },
         { onConflict: "guild_id,game_id" }
       );
+      if (setErr) throw setErr;
       invalidateSettingsCache(guild.id);
     }
 
@@ -3573,11 +3713,13 @@ async function handleSetGame(interaction, supabase, client) {
     clearActiveTenantSession(guild.id, targetChannel.id);
 
     // 2. สปอว์นโจทย์ข้อแรกทันทีในห้องเป้าหมาย
-    await spawnQuestion(client, targetChannel, gameId, guild.id, supabase);
+    const spawnedSession = await spawnQuestion(client, targetChannel, gameId, guild.id, supabase);
 
-    const contentText =
-      `## <:50121checkmark:1358584609087946867>︲__\` 𝖦𝖺𝗆𝖾 𝖼𝗁𝖺𝗇𝗇𝖾𝗅 𝗌𝖾𝗍 ₊ ผูกห้องเกมเรียบร้อยแล้ว 𓂃 \`__\n` +
-      `# ผูกเกม **${gameName}** เข้ากับห้อง <#${targetChannel.id}> สำเร็จ!\n`;
+    const contentText = spawnedSession
+      ? `## <:50121checkmark:1358584609087946867>︲__\` 𝖦𝖺𝗆𝖾 𝖼𝗁𝖺𝗇𝗇𝖾𝗅 𝗌𝖾𝗍 ₊ ผูกห้องเกมเรียบร้อยแล้ว 𓂃 \`__\n` +
+        `# ผูกเกม **${gameName}** เข้ากับห้อง <#${targetChannel.id}> สำเร็จ!\n`
+      : `## <:lowwarning:1548772721679278180>︲__\` 𝖦𝖺𝗆𝖾 𝖼𝗁𝖺𝗇𝗇𝖾𝗅 𝗌𝖾𝗍 ₊ ผูกห้องแล้ว แต่ส่งโจทย์ไม่สำเร็จ 𓂃 \`__\n` +
+        `> ผูกเกม **${gameName}** เข้ากับห้อง <#${targetChannel.id}> แล้ว แต่ไม่สามารถสปอว์นโจทย์ข้อแรกได้ในขณะนี้ (กรุณาเช็กสิทธิ์บอทหรือรีเซ็ตโจทย์ใน \`/ตั้งค่าเกม\`)`;
 
     return interaction.editReply({
       flags: FLAG_V2,
@@ -3619,20 +3761,19 @@ async function handleSetGame(interaction, supabase, client) {
  */
 async function handleRemoveGame(interaction, supabase) {
   const { member, guild, options } = interaction;
-
-  if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !member.permissions.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildNoPermissionPayload());
+  if (!guild || !member) {
+    return interaction.reply({ content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ", flags: MessageFlags.Ephemeral });
   }
 
-  // ตรวจสอบสิทธิ์ของตัวบอทในเซิร์ฟเวอร์ก่อนเริ่มกระบวนการ
-  const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
-  if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels) && !botMember?.permissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply(buildBotMissingPermissionPayload("จัดการช่อง (Manage Channels) ในเซิร์ฟเวอร์"));
+  if (!member.permissions?.has(PermissionFlagsBits.ManageChannels) && !member.permissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply(buildNoPermissionPayload());
   }
 
   await interaction.deferReply({ flags: FLAG_V2 });
 
-  const gameId = options.getInteger("game");
+  const gameId =
+    options.getInteger("เกม") ??
+    options.getInteger("game");
   const gameName = AKARI_GAME_NAMES[gameId] || `มินิเกม #${gameId}`;
 
   try {
@@ -3704,7 +3845,7 @@ async function handleRemoveGame(interaction, supabase) {
     const contentText =
       `## <:50121checkmark:1358584609087946867>︲__\` 𝖴𝗇𝗅𝗂𝗇𝗄 𝗀𝖺𝗆𝖾 𝖼𝗁𝖺𝗇𝗇𝖾𝗅 ₊ ยกเลิกการผูกเกมเรียบร้อยแล้ว 𓂃 \`__\n` +
       `# ยกเลิกการผูกเกม **${gameName}** ${channelDesc} เรียบร้อยแล้ว!\n` +
-      `-# <<< หากต้องการนำกลับมาเปิดเล่นใหม่ สามารถใช้คำสั่ง \`/set-game\` หรือ \`/setup-games\` ได้ทุกเมื่อครับ >>>`;
+      `-# <<< หากต้องการนำกลับมาเปิดเล่นใหม่ สามารถใช้คำสั่ง \`/ผูกห้องเกม\` หรือ \`/ติดตั้งเกม\` ได้ทุกเมื่อครับ >>>`;
 
     return interaction.editReply({
       flags: FLAG_V2,
@@ -3748,7 +3889,7 @@ async function handleRemoveGame(interaction, supabase) {
 async function handleRemoveGameAutocomplete(interaction, supabase) {
   try {
     const focusedOption = interaction.options.getFocused(true);
-    if (focusedOption.name !== "game") return;
+    if (focusedOption.name !== "เกม" && focusedOption.name !== "game") return;
 
     if (!supabase || !interaction.guildId) {
       return await interaction.respond([]);
@@ -3818,23 +3959,18 @@ const isAkariAdmin = isKumaAdmin;
  */
 async function handleKumaAdmin(interaction, supabase, client) {
   const userId = interaction.user.id;
+  const v2Msg = (text) => ({
+    flags: FLAG_V2,
+    components: [{ type: 17, components: [{ type: 10, content: text }] }],
+  });
 
   if (!isKumaAdmin(userId, client)) {
     return interaction.reply({
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content:
-                "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ การเข้าถึงถูกปฏิเสธ 𓂃 `__\n" +
-                "> คุณไม่มีสิทธิ์ใช้งานคำสั่งนี้ คำสั่งนี้สงวนสิทธิ์เฉพาะนักพัฒนาและผู้ดูแลระบบหลักของ Kuma Bot เท่านั้น",
-            },
-          ],
-        },
-      ],
+      ...v2Msg(
+        "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ การเข้าถึงถูกปฏิเสธ 𓂃 `__\n" +
+        "> คุณไม่มีสิทธิ์ใช้งานคำสั่งนี้ คำสั่งนี้สงวนสิทธิ์เฉพาะนักพัฒนาและผู้ดูแลระบบหลักของ Kuma Bot เท่านั้น"
+      ),
+      flags: FLAG_V2 | MessageFlags.Ephemeral,
     });
   }
 
@@ -3847,15 +3983,11 @@ async function handleKumaAdmin(interaction, supabase, client) {
     const days = interaction.options.getInteger("days");
 
     if (!targetGuildId || !days || days <= 0) {
-      return interaction.editReply({
-        content: "❌ ข้อมูล Guild ID หรือจำนวนวันไม่ถูกต้อง",
-      });
+      return interaction.editReply(v2Msg("❌ ข้อมูล Guild ID หรือจำนวนวันไม่ถูกต้อง"));
     }
 
     if (!supabase) {
-      return interaction.editReply({
-        content: "❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)",
-      });
+      return interaction.editReply(v2Msg("❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)"));
     }
 
     try {
@@ -3927,9 +4059,7 @@ async function handleKumaAdmin(interaction, supabase, client) {
       });
     } catch (err) {
       console.error("[KumaAdmin] set-premium error:", err.message);
-      return interaction.editReply({
-        content: `❌ เกิดข้อผิดพลาดในการตั้งค่า Premium: ${err.message}`,
-      });
+      return interaction.editReply(v2Msg(`❌ เกิดข้อผิดพลาดในการตั้งค่า Premium: ${err.message}`));
     }
   }
 
@@ -3937,21 +4067,17 @@ async function handleKumaAdmin(interaction, supabase, client) {
     const targetGuildId = interaction.options.getString("guild_id")?.trim();
 
     if (!targetGuildId) {
-      return interaction.editReply({
-        content: "❌ กรุณาระบุ Guild ID ให้ถูกต้อง",
-      });
+      return interaction.editReply(v2Msg("❌ กรุณาระบุ Guild ID ให้ถูกต้อง"));
     }
 
     if (!supabase) {
-      return interaction.editReply({
-        content: "❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)",
-      });
+      return interaction.editReply(v2Msg("❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)"));
     }
 
     try {
       const targetGuildName = client?.guilds?.cache?.get(targetGuildId)?.name || "ไม่ทราบชื่อเซิร์ฟเวอร์";
 
-      await supabase
+      const { error: remErr } = await supabase
         .from("tenant_configs")
         .update({
           plan: "standard",
@@ -3960,6 +4086,8 @@ async function handleKumaAdmin(interaction, supabase, client) {
           updated_at: new Date().toISOString(),
         })
         .eq("guild_id", targetGuildId);
+
+      if (remErr) throw remErr;
 
       invalidateTenantPlanCache(targetGuildId);
 
@@ -3988,9 +4116,7 @@ async function handleKumaAdmin(interaction, supabase, client) {
       });
     } catch (err) {
       console.error("[KumaAdmin] remove-premium error:", err.message);
-      return interaction.editReply({
-        content: `❌ เกิดข้อผิดพลาดในการยกเลิก Premium: ${err.message}`,
-      });
+      return interaction.editReply(v2Msg(`❌ เกิดข้อผิดพลาดในการยกเลิก Premium: ${err.message}`));
     }
   }
 
@@ -3998,15 +4124,11 @@ async function handleKumaAdmin(interaction, supabase, client) {
     const targetGuildId = interaction.options.getString("guild_id")?.trim();
 
     if (!targetGuildId) {
-      return interaction.editReply({
-        content: "❌ กรุณาระบุ Guild ID ให้ถูกต้อง",
-      });
+      return interaction.editReply(v2Msg("❌ กรุณาระบุ Guild ID ให้ถูกต้อง"));
     }
 
     if (!supabase) {
-      return interaction.editReply({
-        content: "❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)",
-      });
+      return interaction.editReply(v2Msg("❌ ระบบเชื่อมต่อ Database ไม่ได้ (ทำงานในโหมด RAM Fallback)"));
     }
 
     try {
@@ -4089,9 +4211,7 @@ async function handleKumaAdmin(interaction, supabase, client) {
       });
     } catch (err) {
       console.error("[KumaAdmin] check-tenant error:", err.message);
-      return interaction.editReply({
-        content: `❌ เกิดข้อผิดพลาดในการตรวจสอบข้อมูลเซิร์ฟเวอร์: ${err.message}`,
-      });
+      return interaction.editReply(v2Msg(`❌ เกิดข้อผิดพลาดในการตรวจสอบข้อมูลเซิร์ฟเวอร์: ${err.message}`));
     }
   }
 }
@@ -4155,7 +4275,7 @@ async function handleRevealAnswer(interaction, supabase) {
               content:
                 "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ไม่พบมินิเกมที่กำลังเล่น 𓂃 `__\n" +
                 `> ห้องนี้ (<#${channelId}>) ยังไม่มีมินิเกมที่เปิดเล่นอยู่ในขณะนี้ครับ\n` +
-                "> 💡 คุณสามารถเปิดมินิเกมได้ด้วยคำสั่ง `/set-game` หรือ `/setup-games`",
+                "> 💡 คุณสามารถเปิดมินิเกมได้ด้วยคำสั่ง `/ผูกห้องเกม` หรือ `/ติดตั้งเกม`",
             },
           ],
         },

@@ -8,6 +8,19 @@ const RENAME_WINDOW_MS = 10 * 60 * 1000; // 10 นาที
 // Map เก็บประวัติ timestamp การเปลี่ยนชื่อห้อง (key: channelId, value: number[])
 const renameHistoryMap = new Map();
 
+// ล้างข้อมูลที่หมดอายุทุก 15 นาที เพื่อป้องกัน memory leak
+setInterval(() => {
+  const now = Date.now();
+  for (const [chId, history] of renameHistoryMap.entries()) {
+    const active = history.filter((ts) => now - ts < RENAME_WINDOW_MS);
+    if (active.length === 0) {
+      renameHistoryMap.delete(chId);
+    } else {
+      renameHistoryMap.set(chId, active);
+    }
+  }
+}, 15 * 60 * 1000).unref();
+
 /**
  * ทำความสะอาดประวัติ timestamp ที่เก่าเกิน 10 นาทีออก
  * @param {number[]} history 
@@ -26,7 +39,11 @@ function cleanHistory(history) {
 function checkRenameRateLimit(channelId) {
   let history = renameHistoryMap.get(channelId) || [];
   history = cleanHistory(history);
-  renameHistoryMap.set(channelId, history);
+  if (history.length === 0) {
+    renameHistoryMap.delete(channelId);
+  } else {
+    renameHistoryMap.set(channelId, history);
+  }
 
   if (history.length >= RENAME_LIMIT) {
     const oldestTimestamp = history[0];

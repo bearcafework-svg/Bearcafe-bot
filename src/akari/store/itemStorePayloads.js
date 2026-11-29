@@ -464,7 +464,7 @@ function buildItemDeleteSuccessPayload(itemName) {
             content:
               `## <:50121checkmark:1358584609087946867>︲__\` 𝖨𝗍𝖾𝗆 𝖽𝖾𝗅𝖾𝗍𝖾𝖽 𝗌𝗎𝖼𝖼𝖾𝗌𝗌𝖿𝗎𝗅𝗅𝗒 ₊ ลบไอเทมเรียบร้อย 𓂃 \`__\n` +
               `> ลบไอเทม **${itemName}** ออกจากร้านค้าของเซิร์ฟเวอร์เรียบร้อยแล้วครับ\n\n` +
-              `-# หลังจากนั้นใช้คำสั่ง /reload market เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872>`,
+              `-# หลังจากนั้นใช้คำสั่ง /รีเฟรช ร้านค้า เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872>`,
           },
         ],
       },
@@ -585,7 +585,7 @@ function buildItemEditSuccessPayload(session, itemNumber = 1, currencyEmoji = DE
             type: 10,
             content:
               "## <:50121checkmark:1358584609087946867>︲__` 𝖨𝗍𝖾𝗆 𝗎𝗉𝖽𝖺𝗍𝖾𝖽 𝗌𝗎𝖼𝖼𝖾𝗌𝗌𝖿𝗎𝗅𝗅𝗒 ₊ อัปเดตไอเทมเรียบร้อย 𓂃 `__\n" +
-              "-# หลังจากนั้นใช้คำสั่ง /reload market เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
+              "-# หลังจากนั้นใช้คำสั่ง /รีเฟรช ร้านค้า เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
           },
           {
             type: 14,
@@ -609,7 +609,9 @@ function buildItemEditSuccessPayload(session, itemNumber = 1, currencyEmoji = DE
 /**
  * สร้างการ์ดใบเสร็จส่งเข้า Log Channel เมื่อมีการแลกสำเร็จ
  */
-function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI) {
+function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, finalCost = null) {
+  const spent = finalCost !== null && finalCost !== undefined ? finalCost : item.points_cost;
+  const discountNote = spent < item.points_cost ? ` *(ลดจาก ${item.points_cost.toLocaleString()})*` : "";
   return {
     flags: FLAG_V2,
     components: [
@@ -623,7 +625,7 @@ function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji =
               `> 👤 **ผู้แลกรางวัล:** <@${member.id}> (\`${member.user?.tag || member.id}\`)\n` +
               `> ${item.emoji || "🎁"} **ไอเทมที่แลก:** **${item.name}**\n` +
               `> 👑 **บทบาทยศที่ได้รับ:** <@&${item.role_id}>\n` +
-              `> 💰 **แต้มที่ใช้ไป:** **${item.points_cost.toLocaleString()}** ${currencyEmoji}\n` +
+              `> 💰 **แต้มที่ใช้ไป:** **${spent.toLocaleString()}** ${currencyEmoji}${discountNote}\n` +
               `> 📊 **แต้มคงเหลือปัจจุบัน:** **${remainingPoints.toLocaleString()}** ${currencyEmoji}\n` +
               `> ⏰ **เวลาที่ทำรายการ:** <t:${Math.floor(Date.now() / 1000)}:F>`,
           },
@@ -636,7 +638,9 @@ function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji =
 /**
  * สร้างการ์ดแจ้งเตือนแลกยศสำเร็จ (Ephemeral Component V2)
  */
-function buildRedeemSuccessPayload(member, item, newPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI) {
+function buildRedeemSuccessPayload(member, item, newPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, finalCost = null) {
+  const spent = finalCost !== null && finalCost !== undefined ? finalCost : item.points_cost;
+  const discountNote = spent < item.points_cost ? ` *(ประหยัด ${(item.points_cost - spent).toLocaleString()} แต้ม)*` : "";
   return {
     flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
     components: [
@@ -649,7 +653,7 @@ function buildRedeemSuccessPayload(member, item, newPoints, currencyEmoji = DEFA
               `## ${SUCCESS_EMOJI}︲__\` 𝖲𝗎𝖼𝖼𝖾𝗌𝗌 ₊ แลกรับยศสำเร็จ! 𓂃 \`__\n` +
               `> ขอแสดงความยินดีด้วยครับ! คุณได้รับบทบาทยศ **<@&${item.role_id}>** เรียบร้อยแล้ว 🎉\n\n` +
               `> 🎁 **ไอเทม:** **${item.emoji || "🎁"} ${item.name}**\n` +
-              `> 💰 **แต้มที่หัก:** **${item.points_cost.toLocaleString()}** ${currencyEmoji}\n` +
+              `> 💰 **แต้มที่หัก:** **${spent.toLocaleString()}** ${currencyEmoji}${discountNote}\n` +
               `> ✨ **แต้มสะสมคงเหลือ:** **${newPoints.toLocaleString()}** ${currencyEmoji}\n\n` +
               `-# 💡 ขอบคุณที่ร่วมสนุกกับมินิเกมของพวกเราครับ! 🧸💛`,
           },
@@ -965,7 +969,7 @@ function buildItemCreateSuccessPayload(session, itemNumber, currencyEmoji = DEFA
             type: 10,
             content:
               "## <:50121checkmark:1358584609087946867>︲__` 𝖨𝗍𝖾𝗆 𝖺𝖽𝖽𝖾𝖽 𝗌𝗎𝖼𝖼𝖾𝗌𝗌𝖿𝗎𝗅𝗅𝗒 ₊ เพิ่มไอเทมเรียบร้อย 𓂃 `__\n" +
-              "-# หลังจากนั้นใช้คำสั่ง /reload market เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
+              "-# หลังจากนั้นใช้คำสั่ง /รีเฟรช ร้านค้า เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
           },
           {
             type: 14,

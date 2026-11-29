@@ -8,7 +8,7 @@ const { blacklistPayload } = require('../features/shared/tarotComponents');
 const FLAG_V2 = 32768; // MessageFlags.IsComponentsV2
 const FLAG_EPHEMERAL = 64; // MessageFlags.Ephemeral
 
-const { getTodayBangkok, getDailyCap, getOverflowCap, getDailyResetTimestamp, checkAndCleanExpiredOverflow, autoDrainOverflow } = require('../utils/pointManager');
+const { getTodayBangkok, getDailyCap, getOverflowCap, getDailyResetTimestamp, checkAndCleanExpiredOverflow, autoDrainOverflow, withUserPointLock } = require('../utils/pointManager');
 
 const LIMITED_ROLE_ID = cfg?.limited_role?.role_id || '1383998275711012956';
 const LIMITED_BONUS_CAP = cfg?.limited_role?.bonus_max_cap ?? 15000;
@@ -293,55 +293,57 @@ function setupMyPoints(client) {
     await interaction.deferUpdate().catch(() => {});
 
     try {
-      let { points, cakes, dailyPoints } = await getUserData(supabase, userId, interaction.member);
-      const maxPoints = getMaxPoints(interaction.member);
-      const overflowCap = getOverflowCap(maxPoints, interaction.member);
+      await withUserPointLock(userId, async () => {
+        let { points, cakes, dailyPoints } = await getUserData(supabase, userId, interaction.member);
+        const maxPoints = getMaxPoints(interaction.member);
+        const overflowCap = getOverflowCap(maxPoints, interaction.member);
 
-      if (cakes >= 4 || points < 750) {
-        return interaction.followUp({ content: "## <:cat5:1297905123498000394> แหนะ เห็นนะ จะขี้โกงหรอ แต้มเธอไม่พอให้แลกนะคะ", flags: FLAG_EPHEMERAL }).catch(() => {});
-      }
+        if (cakes >= 4 || points < 750) {
+          return interaction.followUp({ content: "## <:cat5:1297905123498000394> แหนะ เห็นนะ จะขี้โกงหรอ แต้มเธอไม่พอให้แลกนะคะ", flags: FLAG_EPHEMERAL }).catch(() => {});
+        }
 
-      const isSuccess = Math.random() < 0.85;
+        const isSuccess = Math.random() < 0.85;
 
-      if (isSuccess) {
-        points -= 750;
-        cakes += 1;
-        await supabase.from('user_points').upsert({ discord_id: userId, points, cakes }, { onConflict: 'discord_id' });
+        if (isSuccess) {
+          points -= 750;
+          cakes += 1;
+          await supabase.from('user_points').upsert({ discord_id: userId, points, cakes }, { onConflict: 'discord_id' });
 
-        // Auto drain overflow into newly freed space
-        const drainRes = await autoDrainOverflow(supabase, interaction.member, userId);
-        const drained = drainRes.drained;
-        const currentPoints = drainRes.points;
-        const overflowPoints = drainRes.overflow;
-        const overflowExpiresAt = drainRes.overflowExpiresAt;
+          // Auto drain overflow into newly freed space
+          const drainRes = await autoDrainOverflow(supabase, interaction.member, userId);
+          const drained = drainRes.drained;
+          const currentPoints = drainRes.points;
+          const overflowPoints = drainRes.overflow;
+          const overflowExpiresAt = drainRes.overflowExpiresAt;
 
-        const drainNotice = drained > 0 ? `✅ ใช้แต้มสำเร็จ 750 แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)` : null;
-        const payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
-        await interaction.editReply(payload).catch((e) => console.error("[myPoints] editReply claim cake error:", e.message));
-      } else {
-        // 15% fail
-        const refund = Math.floor(Math.random() * (375 - 100 + 1)) + 100;
-        points = points - 750 + refund;
-        await supabase.from('user_points').upsert({ discord_id: userId, points }, { onConflict: 'discord_id' });
+          const drainNotice = drained > 0 ? `✅ ใช้แต้มสำเร็จ 750 แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)` : null;
+          const payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
+          await interaction.editReply(payload).catch((e) => console.error("[myPoints] editReply claim cake error:", e.message));
+        } else {
+          // 15% fail
+          const refund = Math.floor(Math.random() * (375 - 100 + 1)) + 100;
+          points = points - 750 + refund;
+          await supabase.from('user_points').upsert({ discord_id: userId, points }, { onConflict: 'discord_id' });
 
-        // Auto drain overflow into newly freed space (750 - refund)
-        const drainRes = await autoDrainOverflow(supabase, interaction.member, userId);
-        const drained = drainRes.drained;
-        const currentPoints = drainRes.points;
-        const overflowPoints = drainRes.overflow;
-        const overflowExpiresAt = drainRes.overflowExpiresAt;
+          // Auto drain overflow into newly freed space (750 - refund)
+          const drainRes = await autoDrainOverflow(supabase, interaction.member, userId);
+          const drained = drainRes.drained;
+          const currentPoints = drainRes.points;
+          const overflowPoints = drainRes.overflow;
+          const overflowExpiresAt = drainRes.overflowExpiresAt;
 
-        const drainNotice = drained > 0
-          ? `❌ แลกเค้กไม่สำเร็จ ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)`
-          : `❌ แลกเค้กไม่สำเร็จ แต่ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม ลองใหม่อีกครั้งนะ!`;
+          const drainNotice = drained > 0
+            ? `❌ แลกเค้กไม่สำเร็จ ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)`
+            : `❌ แลกเค้กไม่สำเร็จ แต่ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม ลองใหม่อีกครั้งนะ!`;
 
-        let payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
+          let payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
 
-        // Set fail image
-        payload.components[1].components[0].items[0].media.url = "https://cdn.discordapp.com/attachments/1524704267015819274/1524741224517472406/425f72edbda608d3.png";
+          // Set fail image
+          payload.components[1].components[0].items[0].media.url = "https://cdn.discordapp.com/attachments/1524704267015819274/1524741224517472406/425f72edbda608d3.png";
 
-        await interaction.editReply(payload).catch((e) => console.error("[myPoints] editReply fail cake error:", e.message));
-      }
+          await interaction.editReply(payload).catch((e) => console.error("[myPoints] editReply fail cake error:", e.message));
+        }
+      });
     } catch (err) {
       console.error("[myPoints] Error handling mypoints_claim_cake_:", err.message);
     }
@@ -441,33 +443,35 @@ function setupMyPoints(client) {
     const userId = interaction.user.id;
 
     try {
-      const { cakes } = await getUserData(supabase, userId);
-      if (cakes < 4) {
-        return interaction.followUp({ content: "## <:bear7:1148271118709436416>︲เค้กของคุณไม่พอ", flags: FLAG_EPHEMERAL }).catch(() => {});
-      }
+      await withUserPointLock(userId, async () => {
+        const { cakes } = await getUserData(supabase, userId);
+        if (cakes < 4) {
+          return interaction.followUp({ content: "## <:bear7:1148271118709436416>︲เค้กของคุณไม่พอ", flags: FLAG_EPHEMERAL }).catch(() => {});
+        }
 
-      if (interaction.member.roles.cache.has(roleId)) {
-        return interaction.followUp({ content: `## <:bear7:1148271118709436416>︲คุณมียศ <@&${roleId}> แล้วน้า ลองแลกยศอื่นดูนะคะ ꒰⑅ᵕ༚ᵕ꒱˖♡`, flags: FLAG_EPHEMERAL }).catch(() => {});
-      }
+        if (interaction.member.roles.cache.has(roleId)) {
+          return interaction.followUp({ content: `## <:bear7:1148271118709436416>︲คุณมียศ <@&${roleId}> แล้วน้า ลองแลกยศอื่นดูนะคะ ꒰⑅ᵕ༚ᵕ꒱˖♡`, flags: FLAG_EPHEMERAL }).catch(() => {});
+        }
 
-      await interaction.member.roles.add(roleId);
-      await supabase.from('user_points').update({ cakes: 0 }).eq('discord_id', userId);
+        await interaction.member.roles.add(roleId);
+        await supabase.from('user_points').update({ cakes: 0 }).eq('discord_id', userId);
 
-      const successPayload = {
-        flags: FLAG_V2 | FLAG_EPHEMERAL,
-        components: [{
-          type: 17,
-          components: [
-            { type: 14, spacing: 2 },
-            {
-              type: 10,
-              content: `## <:bee20000:1256669436350562355>︲__\` 𝖲𝗎𝖼𝖼𝖾𝖾𝖽 ₊ แลกยศเรียบร้อย \`__\nยินดีด้วย! ได้รับยศ <@&${roleId}> เรียบร้อยแล้ว อย่าลืมเอาไปอวดเพื่อน ๆ ด้วยนะคะ ส่วนเค้กทั้งหมดของคุณ หมีขอแอบหยิบไปกินจนเหลือ **0 ชิ้น** แล้วน้า~ <:cuteplant:1152834055528783872>`
-            },
-            { type: 14, spacing: 2 }
-          ]
-        }]
-      };
-      await interaction.editReply(successPayload).catch((e) => console.error("[myPoints] editReply confirm role error:", e.message));
+        const successPayload = {
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [{
+            type: 17,
+            components: [
+              { type: 14, spacing: 2 },
+              {
+                type: 10,
+                content: `## <:bee20000:1256669436350562355>︲__\` 𝖲𝗎𝖼𝖼𝖾𝖾𝖽 ₊ แลกยศเรียบร้อย \`__\nยินดีด้วย! ได้รับยศ <@&${roleId}> เรียบร้อยแล้ว อย่าลืมเอาไปอวดเพื่อน ๆ ด้วยนะคะ ส่วนเค้กทั้งหมดของคุณ หมีขอแอบหยิบไปกินจนเหลือ **0 ชิ้น** แล้วน้า~ <:cuteplant:1152834055528783872>`
+              },
+              { type: 14, spacing: 2 }
+            ]
+          }]
+        };
+        await interaction.editReply(successPayload).catch((e) => console.error("[myPoints] editReply confirm role error:", e.message));
+      });
     } catch (err) {
       console.error('[myPoints] Error giving role:', err.message);
       await interaction.followUp({ content: "เกิดข้อผิดพลาดในการมอบยศ โปรดลองอีกครั้ง", flags: FLAG_EPHEMERAL }).catch(() => {});
@@ -536,18 +540,20 @@ function setupMyPoints(client) {
       });
     }
 
-    try {
-      const { data: codeData, error: codeErr } = await supabase
-        .from('redeem_codes')
-        .select('*')
-        .eq('code', code)
-        .maybeSingle();
+    await interaction.deferReply({ flags: FLAG_V2 | FLAG_EPHEMERAL }).catch(() => {});
+    const editV2 = (components) => interaction.editReply({ flags: FLAG_V2, components }).catch(() => {});
 
-      if (codeErr) {
-        console.error('[myPoints] Error fetching redeem code:', codeErr.message);
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+    try {
+      await withUserPointLock(userId, async () => {
+        const { data: codeData, error: codeErr } = await supabase
+          .from('redeem_codes')
+          .select('*')
+          .eq('code', code)
+          .maybeSingle();
+
+        if (codeErr) {
+          console.error('[myPoints] Error fetching redeem code:', codeErr.message);
+          return editV2([{
             type: 17,
             components: [
               {
@@ -555,15 +561,12 @@ function setupMyPoints(client) {
                 content: '## ❌︲__` เกิดข้อผิดพลาดในระบบ `__\n- ไม่สามารถตรวจสอบโค้ดได้ในขณะนี้ กรุณาลองใหม่ภายหลังค่ะ'
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 2.1 ไม่พบโค้ดในระบบ
-      if (!codeData) {
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        // 2.1 ไม่พบโค้ดในระบบ
+        if (!codeData) {
+          return editV2([{
             type: 17,
             components: [
               {
@@ -571,15 +574,12 @@ function setupMyPoints(client) {
                 content: `## ❌︲__\` ไม่พบโค้ดนี้ในระบบ \`__\n- โค้ด \`"${code}"\` ไม่ถูกต้องหรือไม่มีอยู่ในระบบค่ะ\n- รบกวนตรวจสอบตัวสะกด พิมพ์เล็ก/พิมพ์ใหญ่ แล้วลองใหม่อีกครั้งนะคะ`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 2.4 โค้ดถูกปิดใช้งาน
-      if (codeData.is_enabled === false) {
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        // 2.4 โค้ดถูกปิดใช้งาน
+        if (codeData.is_enabled === false) {
+          return editV2([{
             type: 17,
             components: [
               {
@@ -587,18 +587,15 @@ function setupMyPoints(client) {
                 content: `## ⏳︲__\` โค้ดนี้ไม่สามารถใช้งานได้ในขณะนี้ \`__\n- โค้ด \`"${code}"\` ถูกปิดการใช้งานชั่วคราวค่ะ\n- หากสงสัยสามารถสอบถามทีมงานเพิ่มเติมได้เลยนะคะ`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      const now = new Date();
+        const now = new Date();
 
-      // 2.4 ยังไม่ถึงเวลาใช้งาน
-      if (codeData.start_at && new Date(codeData.start_at) > now) {
-        const startTs = Math.floor(new Date(codeData.start_at).getTime() / 1000);
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        // 2.4 ยังไม่ถึงเวลาใช้งาน
+        if (codeData.start_at && new Date(codeData.start_at) > now) {
+          const startTs = Math.floor(new Date(codeData.start_at).getTime() / 1000);
+          return editV2([{
             type: 17,
             components: [
               {
@@ -606,15 +603,12 @@ function setupMyPoints(client) {
                 content: `## ⏳︲__\` โค้ดยังไม่ถึงเวลาใช้งาน \`__\n- โค้ด \`"${code}"\` จะเริ่มเปิดให้ใช้งานใน <t:${startTs}:R> ค่ะ\n- รอกิจกรรมเริ่มต้นก่อนนะคะ 🐻💖`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 2.4 โค้ดหมดอายุ
-      if (codeData.end_at && new Date(codeData.end_at) < now) {
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        // 2.4 โค้ดหมดอายุ
+        if (codeData.end_at && new Date(codeData.end_at) < now) {
+          return editV2([{
             type: 17,
             components: [
               {
@@ -622,15 +616,12 @@ function setupMyPoints(client) {
                 content: `## ⏳︲__\` โค้ดหมดอายุแล้ว \`__\n- โค้ด \`"${code}"\` สิ้นสุดระยะเวลาการใช้งานแล้วค่ะ\n- รอติดตามกิจกรรมและโค้ดแจกฟรีรอบถัดไปน้า!`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 2.3 โควต้าเต็ม
-      if (codeData.max_uses && codeData.max_uses > 0 && (codeData.used_count ?? 0) >= codeData.max_uses) {
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        // 2.3 โควต้าเต็ม
+        if (codeData.max_uses && codeData.max_uses > 0 && (codeData.used_count ?? 0) >= codeData.max_uses) {
+          return editV2([{
             type: 17,
             components: [
               {
@@ -638,22 +629,19 @@ function setupMyPoints(client) {
                 content: `## 🔒︲__\` สิทธิ์การใช้งานเต็มแล้ว \`__\n- ขออภัยด้วยนะคะ โค้ด \`"${code}"\` มีผู้ใช้สิทธิ์ครบตามจำนวนที่กำหนดแล้วค่ะ\n- รอติดตามกิจกรรมและโค้ดแจกฟรีรอบถัดไปน้า!`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 2.2 เคยแลกรับโค้ดนี้ไปแล้ว
-      const { data: existingLog } = await supabase
-        .from('redeem_logs')
-        .select('id')
-        .eq('discord_id', userId)
-        .eq('code', codeData.code)
-        .maybeSingle();
+        // 2.2 เคยแลกรับโค้ดนี้ไปแล้ว
+        const { data: existingLog } = await supabase
+          .from('redeem_logs')
+          .select('id')
+          .eq('discord_id', userId)
+          .eq('code', codeData.code)
+          .maybeSingle();
 
-      if (existingLog) {
-        return interaction.reply({
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
-          components: [{
+        if (existingLog) {
+          return editV2([{
             type: 17,
             components: [
               {
@@ -661,155 +649,166 @@ function setupMyPoints(client) {
                 content: `## ⚠️︲__\` คุณเคยใช้โค้ดนี้ไปแล้ว \`__\n- บัญชี <@${userId}> เคยแลกรับรางวัลจากโค้ด \`"${code}"\` ไปแล้วค่ะ\n- โค้ดนี้จำกัดสิทธิ์ 1 ครั้งต่อ 1 บัญชีเท่านั้นนะคะ 🐻💖`
               }
             ]
-          }]
-        });
-      }
+          }]);
+        }
 
-      // 🟢 ดำเนินการมอบรางวัล
-      const granted = {};
-      let pointsAdded = 0;
-      let roleGranted = null;
-      let roleAddSuccess = true;
+        // ล็อกโควต้าแบบ Optimistic ก่อนแจกของรางวัล
+        if (codeData.max_uses && codeData.max_uses > 0) {
+          const { data: updatedCode, error: quotaErr } = await supabase
+            .from('redeem_codes')
+            .update({ used_count: (codeData.used_count ?? 0) + 1 })
+            .eq('id', codeData.id)
+            .lt('used_count', codeData.max_uses)
+            .select('id')
+            .maybeSingle();
 
-      // จัดการแต้ม
-      let currentPoints = 0;
-      let newOverflowPoints = 0;
-      const maxCap = getMaxPoints(interaction.member);
-      const overflowCap = getOverflowCap(maxCap, interaction.member);
-      if (codeData.reward_type === 'points' || codeData.reward_type === 'both') {
-        pointsAdded = codeData.points ?? 0;
-        granted.pointsAdded = pointsAdded;
+          if (quotaErr || !updatedCode) {
+            return editV2([{
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content: `## 🔒︲__\` สิทธิ์การใช้งานเต็มแล้ว \`__\n- ขออภัยด้วยนะคะ โค้ด \`"${code}"\` มีผู้ใช้สิทธิ์ครบตามจำนวนที่กำหนดแล้วค่ะ\n- รอติดตามกิจกรรมและโค้ดแจกฟรีรอบถัดไปน้า!`
+                }
+              ]
+            }]);
+          }
+        } else {
+          await supabase.from('redeem_codes').update({
+            used_count: (codeData.used_count ?? 0) + 1
+          }).eq('id', codeData.id);
+        }
 
-        const { data: userRow } = await supabase
-          .from('user_points')
-          .select('points, max_cap, overflow_points, overflow_expires_at')
-          .eq('discord_id', userId)
-          .maybeSingle();
+        // 🟢 ดำเนินการมอบรางวัล
+        const granted = {};
+        let pointsAdded = 0;
+        let roleGranted = null;
+        let roleAddSuccess = true;
 
-        currentPoints = userRow?.points ?? 0;
-        const cleaned = checkAndCleanExpiredOverflow(userRow);
-        let overflowPoints = cleaned.overflowPoints;
-        let overflowExpiresAt = cleaned.overflowExpiresAt;
+        // จัดการแต้ม
+        let currentPoints = 0;
+        let newOverflowPoints = 0;
+        const maxCap = getMaxPoints(interaction.member);
+        const overflowCap = getOverflowCap(maxCap, interaction.member);
+        if (codeData.reward_type === 'points' || codeData.reward_type === 'both') {
+          pointsAdded = codeData.points ?? 0;
+          granted.pointsAdded = pointsAdded;
 
-        const spaceInWallet = Math.max(0, maxCap - currentPoints);
-        const toWallet = Math.min(pointsAdded, spaceInWallet);
-        const remainder = pointsAdded - toWallet;
-        const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
-        const toOverflow = Math.min(remainder, spaceInOverflow);
+          const { data: userRow } = await supabase
+            .from('user_points')
+            .select('points, max_cap, overflow_points, overflow_expires_at')
+            .eq('discord_id', userId)
+            .maybeSingle();
 
-        const newPoints = currentPoints + toWallet;
-        newOverflowPoints = overflowPoints + toOverflow;
-        let newOverflowExpiresAt = overflowExpiresAt;
+          currentPoints = userRow?.points ?? 0;
+          const cleaned = checkAndCleanExpiredOverflow(userRow);
+          let overflowPoints = cleaned.overflowPoints;
+          let overflowExpiresAt = cleaned.overflowExpiresAt;
 
-        if (toOverflow > 0) {
-          if (overflowPoints === 0 || !overflowExpiresAt) {
-            newOverflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          const spaceInWallet = Math.max(0, maxCap - currentPoints);
+          const toWallet = Math.min(pointsAdded, spaceInWallet);
+          const remainder = pointsAdded - toWallet;
+          const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
+          const toOverflow = Math.min(remainder, spaceInOverflow);
+
+          const newPoints = currentPoints + toWallet;
+          newOverflowPoints = overflowPoints + toOverflow;
+          let newOverflowExpiresAt = overflowExpiresAt;
+
+          if (toOverflow > 0) {
+            if (overflowPoints === 0 || !overflowExpiresAt) {
+              newOverflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            }
+          }
+
+          await supabase.from('user_points').upsert({
+            discord_id: userId,
+            points: newPoints,
+            max_cap: maxCap,
+            overflow_points: newOverflowPoints,
+            overflow_expires_at: newOverflowExpiresAt,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'discord_id' });
+
+          currentPoints = newPoints;
+        }
+
+        // จัดการยศ
+        if ((codeData.reward_type === 'role' || codeData.reward_type === 'both') && codeData.role_id) {
+          roleGranted = codeData.role_id;
+          granted.roleGranted = roleGranted;
+
+          try {
+            if (interaction.member && !interaction.member.roles.cache.has(roleGranted)) {
+              await interaction.member.roles.add(roleGranted, `Redeem Code: ${codeData.code}`);
+            }
+          } catch (roleErr) {
+            console.error(`[myPoints] Failed to add role ${roleGranted} to user ${userId}:`, roleErr.message);
+            roleAddSuccess = false;
           }
         }
 
-        await supabase.from('user_points').upsert({
+        // บันทึก log
+        await supabase.from('redeem_logs').insert({
           discord_id: userId,
-          points: newPoints,
-          max_cap: maxCap,
-          overflow_points: newOverflowPoints,
-          overflow_expires_at: newOverflowExpiresAt,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'discord_id' });
+          code: codeData.code,
+          reward_details: granted,
+          redeemed_at: new Date().toISOString()
+        });
 
-        currentPoints = newPoints;
-      }
-
-      // จัดการยศ
-      if ((codeData.reward_type === 'role' || codeData.reward_type === 'both') && codeData.role_id) {
-        roleGranted = codeData.role_id;
-        granted.roleGranted = roleGranted;
-
-        try {
-          if (interaction.member && !interaction.member.roles.cache.has(roleGranted)) {
-            await interaction.member.roles.add(roleGranted, `Redeem Code: ${codeData.code}`);
-          }
-        } catch (roleErr) {
-          console.error(`[myPoints] Failed to add role ${roleGranted} to user ${userId}:`, roleErr.message);
-          roleAddSuccess = false;
-        }
-      }
-
-      // บันทึก log และเพิ่ม used_count
-      await supabase.from('redeem_logs').insert({
-        discord_id: userId,
-        code: codeData.code,
-        reward_details: granted,
-        redeemed_at: new Date().toISOString()
-      });
-
-      await supabase.from('redeem_codes').update({
-        used_count: (codeData.used_count ?? 0) + 1
-      }).eq('id', codeData.id);
-
-      // สร้าง Component V2 ตามเงื่อนไขความสำเร็จ
-      const checkPointsBtnRow = {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: "︲คลิกเพื่อเช็กแต้ม",
-            emoji: { id: "1522154708200849449", name: "bagpack_icon", animated: false },
-            url: "https://discord.com/channels/1144251788493602848/1524123727724417276"
-          }
-        ]
-      };
-
-      const components = [];
-
-      if (codeData.reward_type === 'points') {
-        const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับ **+${pointsAdded.toLocaleString()} แต้ม** จากโค้ด \`"${code}"\` <:cuteplant:1152834055528783872>\n- แต้มปัจจุบันสะสมเป็น: \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \` แต้ม`;
-        components.push({ type: 10, content: successContent });
-        components.push({ type: 14, spacing: 2 });
-        components.push(checkPointsBtnRow);
-      } else if (codeData.reward_type === 'role') {
-        let roleNotice = `- คุณได้รับยศ <@&${roleGranted}> จากโค้ด \`"${code}"\` เรียบร้อยแล้วค่ะ 🐻🎉\n- ไปแต่งโปรไฟล์หรืออวดเพื่อนๆ ในห้องแชทได้เลยน้า!`;
-        if (!roleAddSuccess) {
-          roleNotice = `- คุณได้รับสิทธิ์ยศ <@&${roleGranted}> จากโค้ด \`"${code}"\` เรียบร้อยแล้วค่ะ (แต่บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`;
-        }
-        const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n${roleNotice}`;
-        components.push({ type: 10, content: successContent });
-      } else {
-        // both
-        let roleLine = `  • ได้รับยศ: <@&${roleGranted}> เข้าโปรไฟล์แล้วค่ะ ✨`;
-        if (!roleAddSuccess) {
-          roleLine = `  • สิทธิ์ยศ: <@&${roleGranted}> (บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`;
-        }
-        const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับรางวัลใหญ่จากโค้ด \`"${code}"\` ครบถ้วน:\n  • ได้รับแต้ม: **+${pointsAdded.toLocaleString()} แต้ม** (ยอดรวม \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \`)\n${roleLine}`;
-        components.push({ type: 10, content: successContent });
-        components.push({ type: 14, spacing: 2 });
-        components.push(checkPointsBtnRow);
-      }
-
-      return interaction.reply({
-        flags: FLAG_V2 | FLAG_EPHEMERAL,
-        components: [
-          {
-            type: 17,
-            components
-          }
-        ]
-      });
-
-    } catch (err) {
-      console.error('[myPoints] Redeem error:', err.message);
-      return interaction.reply({
-        flags: FLAG_V2 | FLAG_EPHEMERAL,
-        components: [{
-          type: 17,
+        // สร้าง Component V2 ตามเงื่อนไขความสำเร็จ
+        const checkPointsBtnRow = {
+          type: 1,
           components: [
             {
-              type: 10,
-              content: '## ❌︲__` เกิดข้อผิดพลาดในการแลกรับรางวัล `__\n- กรุณาลองใหม่อีกครั้ง หรือติดต่อผู้ดูแลระบบค่ะ'
+              type: 2,
+              style: 5,
+              label: "︲คลิกเพื่อเช็กแต้ม",
+              emoji: { id: "1522154708200849449", name: "bagpack_icon", animated: false },
+              url: "https://discord.com/channels/1144251788493602848/1524123727724417276"
             }
           ]
-        }]
+        };
+
+        const components = [];
+
+        if (codeData.reward_type === 'points') {
+          const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับ **+${pointsAdded.toLocaleString()} แต้ม** จากโค้ด \`"${code}"\` <:cuteplant:1152834055528783872>\n- แต้มปัจจุบันสะสมเป็น: \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \` แต้ม`;
+          components.push({ type: 10, content: successContent });
+          components.push({ type: 14, spacing: 2 });
+          components.push(checkPointsBtnRow);
+        } else if (codeData.reward_type === 'role') {
+          let roleNotice = `- คุณได้รับยศ <@&${roleGranted}> จากโค้ด \`"${code}"\` เรียบร้อยแล้วค่ะ 🐻🎉\n- ไปแต่งโปรไฟล์หรืออวดเพื่อนๆ ในห้องแชทได้เลยน้า!`;
+          if (!roleAddSuccess) {
+            roleNotice = `- คุณได้รับสิทธิ์ยศ <@&${roleGranted}> จากโค้ด \`"${code}"\` เรียบร้อยแล้วค่ะ (แต่บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`;
+          }
+          const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n${roleNotice}`;
+          components.push({ type: 10, content: successContent });
+        } else {
+          // both
+          let roleLine = `  • ได้รับยศ: <@&${roleGranted}> เข้าโปรไฟล์แล้วค่ะ ✨`;
+          if (!roleAddSuccess) {
+            roleLine = `  • สิทธิ์ยศ: <@&${roleGranted}> (บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`;
+          }
+          const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับรางวัลใหญ่จากโค้ด \`"${code}"\` ครบถ้วน:\n  • ได้รับแต้ม: **+${pointsAdded.toLocaleString()} แต้ม** (ยอดรวม \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \`)\n${roleLine}`;
+          components.push({ type: 10, content: successContent });
+          components.push({ type: 14, spacing: 2 });
+          components.push(checkPointsBtnRow);
+        }
+
+        return editV2([{ type: 17, components }]);
       });
+    } catch (err) {
+      console.error('[myPoints] Redeem error:', err.message);
+      return editV2([{
+        type: 17,
+        components: [
+          {
+            type: 10,
+            content: '## ❌︲__` เกิดข้อผิดพลาดในการแลกรับรางวัล `__\n- กรุณาลองใหม่อีกครั้ง หรือติดต่อผู้ดูแลระบบค่ะ'
+          }
+        ]
+      }]);
     }
   });
 }

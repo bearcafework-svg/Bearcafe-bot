@@ -47,11 +47,7 @@ function parseEmojiForDiscord(emojiStr) {
 function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY_EMOJI, bannerUrl = null) {
   const serverName = guild?.name || "Server";
   const totalItems = items.length;
-  const strawberryEmoji = parseEmojiForDiscord(currencyEmoji) || {
-    id: "1520439075100688614",
-    name: "strawberryv2",
-    animated: false,
-  };
+  const strawberryEmoji = parseEmojiForDiscord(currencyEmoji || DEFAULT_CURRENCY_EMOJI);
 
   if (totalItems === 0) {
     const emptyComponents = [];

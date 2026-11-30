@@ -1597,6 +1597,8 @@ function getDefaultRoomOverwrites(channel, room, settings) {
 
 function getVipRoomOverwrites(channel, room, settings) {
   const vipPermissions = config.vipRoomPermissions || {};
+  const vipInactiveCategoryId = config.vipInactiveCategoryId || "1549723895936979004";
+  const isInactiveHidden = Boolean(room.emptyAt || channel.parentId === vipInactiveCategoryId);
   const overwrites = [
     {
       id: channel.guild.roles.everyone.id,
@@ -1607,7 +1609,7 @@ function getVipRoomOverwrites(channel, room, settings) {
 
   if (vipPermissions.memberId && channel.guild.roles.cache.has(vipPermissions.memberId)) {
     const deniedPermissions = [
-      ...(settings.hidden ? [PermissionFlagsBits.ViewChannel] : []),
+      ...((settings.hidden || isInactiveHidden) ? [PermissionFlagsBits.ViewChannel] : []),
       ...(settings.locked ? [PermissionFlagsBits.Connect] : []),
     ];
 

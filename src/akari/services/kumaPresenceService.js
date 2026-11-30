@@ -200,13 +200,16 @@ function setupKumaPresence(client, supabase, options = {}) {
   const isDev = Boolean(options.isDev);
 
   if (isDev) {
-    // โหมด Dev: ใช้สถิติต้นแบบจำลองทันที ข้ามการดึง DB ทั้งตาราง (ประหยัดเวลาและ Egress)
-    updatePresence(client);
-    if (rotationTimer) clearInterval(rotationTimer);
-    rotationTimer = setInterval(() => {
-      updatePresence(client);
-    }, ROTATION_INTERVAL_MS);
-    console.log("🎮 [KumaBot:Presence] Dev Mode: เริ่มระบบหมุนเวียนสถานะ (ใช้ Mock Stats ข้ามการดึง DB)");
+    // โหมด Dev: ยกเลิกการตั้งค่าและหมุนเวียน Status ของบอท
+    if (rotationTimer) {
+      clearInterval(rotationTimer);
+      rotationTimer = null;
+    }
+    if (statsTimer) {
+      clearInterval(statsTimer);
+      statsTimer = null;
+    }
+    console.log("⚡ [KumaBot:Presence] Dev Mode: ยกเลิกการตั้งค่า Status ของบอท");
     return;
   }
 

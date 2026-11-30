@@ -363,7 +363,7 @@ function setupMyPoints(client) {
     if (selectedValue === 'next_page') {
       const optionsPage2 = [];
       for (const role of cfg.roles_exchange_page2) {
-        const roleName = interaction.guild?.roles.cache.get(role.id)?.name || 'Unknown Role';
+        const roleName = (interaction.guild?.roles.cache.get(role.id)?.name || 'Unknown Role').slice(0, 100);
         const hasEmoji = role.emoji_id && (interaction.guild?.emojis.cache.has(role.emoji_id) || interaction.client?.emojis.cache.has(role.emoji_id));
         const emojiObj = hasEmoji
           ? { id: role.emoji_id, name: role.emoji_name, animated: false }
@@ -395,43 +395,63 @@ function setupMyPoints(client) {
           ]
         }]
       };
-      return interaction.reply(payload);
+      return interaction.reply(payload).catch(() => {});
     }
 
-    const roleId = selectedValue;
-    const { cakes } = await getUserData(supabase, userId);
-
-    if (cakes < 4) {
-      return interaction.reply({ content: "## <:bear7:1148271118709436416>︲เค้กของคุณไม่พอ", flags: FLAG_EPHEMERAL });
+    try {
+      await interaction.deferReply({ flags: FLAG_V2 | FLAG_EPHEMERAL });
+    } catch {
+      return;
     }
 
-    if (interaction.member.roles.cache.has(roleId)) {
-      return interaction.reply({ content: `## <:bear7:1148271118709436416>︲คุณมียศ <@&${roleId}> แล้วน้า ลองแลกยศอื่นดูนะคะ ꒰⑅ᵕ༚ᵕ꒱˖♡`, flags: FLAG_EPHEMERAL });
-    }
+    try {
+      const roleId = selectedValue;
+      const { cakes } = await getUserData(supabase, userId);
 
-    // Show confirmation prompt
-    const confirmPayload = {
-      flags: FLAG_V2 | FLAG_EPHEMERAL,
-      components: [{
-        type: 17,
-        components: [
-          { type: 14, spacing: 2 },
-          {
-            type: 10,
-            content: `## <:bee20000:1256669436350562355>︲ต้องการแลกยศ <@&${roleId}> หรือไม่?\nเมื่อยืนยันการแลกแล้วเค้กทั้งหมดของคุณจะถูกใช้จนเหลือ **0 ชิ้น** และไม่สามารถยกเลิกหรือขอคืนได้ กรุณาตรวจสอบให้แน่ใจก่อนดำเนินการ <:cuteplant:1152834055528783872>\n`
-          },
-          { type: 14, spacing: 2 },
-          {
-            type: 1,
-            components: [
-              { style: 3, type: 2, custom_id: `mypoints_confirm_${roleId}`, label: "︲ยืนยัน", emoji: { id: "1358584609087946867", name: "50121checkmark", animated: false } },
-              { style: 4, type: 2, custom_id: "mypoints_cancel", disabled: true, label: "ยกเลิกโดยกดคำว่า \"ปิดข้อความ\"" }
-            ]
-          }
-        ]
-      }]
-    };
-    await interaction.reply(confirmPayload);
+      if (cakes < 4) {
+        return interaction.editReply({
+          flags: FLAG_V2,
+          components: [{ type: 17, components: [{ type: 10, content: "## <:bear7:1148271118709436416>︲เค้กของคุณไม่พอ" }] }]
+        }).catch(() => {});
+      }
+
+      if (interaction.member.roles.cache.has(roleId)) {
+        return interaction.editReply({
+          flags: FLAG_V2,
+          components: [{ type: 17, components: [{ type: 10, content: `## <:bear7:1148271118709436416>︲คุณมียศ <@&${roleId}> แล้วน้า ลองแลกยศอื่นดูนะคะ ꒰⑅ᵕ༚ᵕ꒱˖♡` }] }]
+        }).catch(() => {});
+      }
+
+      // Show confirmation prompt
+      const confirmPayload = {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            { type: 14, spacing: 2 },
+            {
+              type: 10,
+              content: `## <:bee20000:1256669436350562355>︲ต้องการแลกยศ <@&${roleId}> หรือไม่?\nเมื่อยืนยันการแลกแล้วเค้กทั้งหมดของคุณจะถูกใช้จนเหลือ **0 ชิ้น** และไม่สามารถยกเลิกหรือขอคืนได้ กรุณาตรวจสอบให้แน่ใจก่อนดำเนินการ <:cuteplant:1152834055528783872>\n`
+            },
+            { type: 14, spacing: 2 },
+            {
+              type: 1,
+              components: [
+                { style: 3, type: 2, custom_id: `mypoints_confirm_${roleId}`, label: "︲ยืนยัน", emoji: { id: "1358584609087946867", name: "50121checkmark", animated: false } },
+                { style: 4, type: 2, custom_id: "mypoints_cancel", disabled: true, label: "ยกเลิกโดยกดคำว่า \"ปิดข้อความ\"" }
+              ]
+            }
+          ]
+        }]
+      };
+      await interaction.editReply(confirmPayload).catch(() => {});
+    } catch (err) {
+      console.error('[myPoints] Error in mypoints_role_select_:', err.message);
+      await interaction.editReply({
+        flags: FLAG_V2,
+        components: [{ type: 17, components: [{ type: 10, content: "❌ เกิดข้อผิดพลาดในการโหลดข้อมูล โปรดลองอีกครั้ง" }] }]
+      }).catch(() => {});
+    }
   });
 
   // ── จัดการยืนยันแลกยศ ──────────────────────────────────────────────
@@ -454,10 +474,13 @@ function setupMyPoints(client) {
         }
 
         await interaction.member.roles.add(roleId);
-        await supabase.from('user_points').update({ cakes: 0 }).eq('discord_id', userId);
+        const { error: resetCakeErr } = await supabase.from('user_points').update({ cakes: 0 }).eq('discord_id', userId);
+        if (resetCakeErr) {
+          console.error('[myPoints] Failed to reset cakes after role grant:', resetCakeErr.message);
+        }
 
         const successPayload = {
-          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          flags: FLAG_V2,
           components: [{
             type: 17,
             components: [
@@ -540,7 +563,11 @@ function setupMyPoints(client) {
       });
     }
 
-    await interaction.deferReply({ flags: FLAG_V2 | FLAG_EPHEMERAL }).catch(() => {});
+    try {
+      await interaction.deferReply({ flags: FLAG_V2 | FLAG_EPHEMERAL });
+    } catch {
+      return;
+    }
     const editV2 = (components) => interaction.editReply({ flags: FLAG_V2, components }).catch(() => {});
 
     try {
@@ -658,7 +685,7 @@ function setupMyPoints(client) {
             .from('redeem_codes')
             .update({ used_count: (codeData.used_count ?? 0) + 1 })
             .eq('id', codeData.id)
-            .lt('used_count', codeData.max_uses)
+            .or(`used_count.is.null,used_count.lt.${codeData.max_uses}`)
             .select('id')
             .maybeSingle();
 

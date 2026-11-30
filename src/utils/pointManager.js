@@ -1,4 +1,5 @@
 // src/utils/pointManager.js — จัดการแจกแต้มพร้อมระบบ Daily Cap และ Max Cap
+const { AsyncLocalStorage } = require('node:async_hooks');
 const cfg = require('../points/settingCheckIn.json');
 
 const DAILY_CAP_MAP = {
@@ -178,21 +179,31 @@ function getVoicePointMultiplier(channel) {
 }
 
 const userPointLocks = new Map();
+const pointLockContext = new AsyncLocalStorage();
 
 /**
  * Mutex lock ต่อรายบุคคล (userId) เพื่อจัดคิวธุรกรรมคะแนนแบบ Read-Modify-Write ไม่ให้เขียนทับกัน
+ * รองรับ Reentrant call (การเรียกซ้อนจากฟังก์ชันย่อยภายใน Lock เดียวกัน) ด้วย AsyncLocalStorage
  */
 function withUserPointLock(userId, fn) {
   if (!userId) return fn();
+  const heldLocks = pointLockContext.getStore();
+  if (heldLocks && heldLocks.has(userId)) {
+    return fn();
+  }
+
   const currentLock = userPointLocks.get(userId) || Promise.resolve();
   let release;
   const nextLock = new Promise((resolve) => { release = resolve; });
   userPointLocks.set(userId, nextLock);
 
+  const nextHeld = new Set(heldLocks || []);
+  nextHeld.add(userId);
+
   return (async () => {
     try {
       await currentLock;
-      return await fn();
+      return await pointLockContext.run(nextHeld, fn);
     } finally {
       release();
       if (userPointLocks.get(userId) === nextLock) {

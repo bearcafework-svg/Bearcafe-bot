@@ -2,6 +2,7 @@
 // handlers/roomDestroyer.js — จัดการการลบห้องและนับถอยหลัง VIP
 // ===================================================
 
+const { PermissionFlagsBits } = require("discord.js");
 const { deleteRoom, setRoomEmpty, getAllRooms, getRoom } = require("../state/redisClient");
 const { isSeparatorChannel, isLobbyChannel } = require("../utils/zoneResolver");
 const { safeDeleteChannel } = require("../utils/discordSafety");
@@ -88,6 +89,27 @@ async function markRoomActive(channelId) {
 }
 
 /**
+ * ซ่อนห้อง VIP จาก Role สมาชิกทั่วไป (1144700895020462200) อัตโนมัติขณะพักห้อง (คงสิทธิ์เจ้าของและผู้ได้รับอนุญาตไว้)
+ */
+async function syncVipInactiveVisibility(channel, room = null) {
+  const memberRoleId = config.vipRoomPermissions?.memberId || "1144700895020462200";
+  if (!channel || !memberRoleId || !channel.guild?.roles?.cache?.has(memberRoleId)) return;
+
+  const existingOverwrite = channel.permissionOverwrites?.cache?.get(memberRoleId);
+  if (existingOverwrite?.deny?.has(PermissionFlagsBits.ViewChannel)) {
+    return;
+  }
+
+  const { applyRoomPermissions } = require("./roomPanel");
+  const latestRoom = room || (await getRoom(channel.id));
+  if (latestRoom) {
+    await applyRoomPermissions(channel, latestRoom).catch((err) => {
+      console.warn(`⚠️ [VIP] ซ่อนห้อง "${channel.name}" จาก Role ${memberRoleId} ไม่สำเร็จ:`, err.message);
+    });
+  }
+}
+
+/**
  * ล้างเวลานับถอยหลัง เคลียร์ข้อความ Voice Status และย้ายห้อง VIP กลับมาหมวดหมู่ใช้งาน (Active)
  */
 async function clearVipRoomCountdown(guild, channelId) {
@@ -100,6 +122,13 @@ async function clearVipRoomCountdown(guild, channelId) {
 
   if (channel) {
     await moveVipRoomCategory(channel, VIP_ACTIVE_CATEGORY_ID, "ใช้งาน (Active)");
+    const updatedRoom = await getRoom(channelId);
+    if (updatedRoom) {
+      const { applyRoomPermissions } = require("./roomPanel");
+      await applyRoomPermissions(channel, updatedRoom).catch((err) => {
+        console.warn(`⚠️ [VIP] คืนค่าสิทธิ์ห้อง "${channel.name}" ไม่สำเร็จ:`, err.message);
+      });
+    }
   }
 }
 
@@ -151,6 +180,8 @@ async function destroyRoom(guild, channelId, force = false) {
 
     await setVoiceChannelStatus(guild, channelId, formatRemainingTime(remaining));
     await moveVipRoomCategory(channel, VIP_INACTIVE_CATEGORY_ID, "พักห้อง (Inactive)");
+    const updatedRoom = await getRoom(channelId);
+    await syncVipInactiveVisibility(channel, updatedRoom || { ...room, emptyAt });
     return;
   }
 
@@ -234,9 +265,12 @@ async function checkVipRoomsExpiry(client) {
       if (!room.emptyAt) {
         await setRoomEmpty(channelId, now);
         updateVipRoomEmptyStateInDatabase(channelId, now).catch(() => {});
+        await syncVipInactiveVisibility(channel, { ...room, emptyAt: now });
         await setVoiceChannelStatus(guild, channelId, formatRemainingTime(VIP_RETENTION_MS));
         continue;
       }
+
+      await syncVipInactiveVisibility(channel, room);
 
       const elapsed = now - Number(room.emptyAt);
       const remaining = VIP_RETENTION_MS - elapsed;

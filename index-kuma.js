@@ -524,8 +524,12 @@ client.on("interactionCreate", async (interaction) => {
 client.once("clientReady", () => {
   console.log(`🐻 Kuma Public Bot "${client.user.tag}" พร้อมใช้งานแล้ว! (ID: ${client.user.id})`);
 
-  // 7.0 เริ่มระบบหมุนเวียนสถานะ Presence อัตโนมัติ (5 รูปแบบ)
-  setupKumaPresence(client, kumaSupabase, { isDev });
+  // 7.0 เริ่มระบบหมุนเวียนสถานะ Presence อัตโนมัติ (ข้ามในโหมด Dev)
+  if (!isDev) {
+    setupKumaPresence(client, kumaSupabase, { isDev });
+  } else {
+    console.log("⚡ [KumaBot] Dev Mode: ข้ามการตั้งค่า Status / Presence ของบอท");
+  }
 
   // 7.1 เริ่มการทำงานของ Server Activity Sync (ซิงค์ Live Voice & Joins ทุก 5 นาที)
   if (kumaSupabase && !isDev) {

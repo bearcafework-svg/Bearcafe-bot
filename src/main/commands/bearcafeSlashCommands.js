@@ -490,41 +490,13 @@ const BEARCAFE_SLASH_COMMANDS = [
   // 23. /จัดการแต้ม (Manage Points - Owner & Staff)
   {
     name: "จัดการแต้ม",
-    description: "จัดการแต้ม, เค้ก หรือแต้มกาชาของสมาชิก (เฉพาะทีมงานและผู้ดูแล)",
+    description: "จัดการแต้มกิจกรรม, เค้ก หรือเหรียญของสมาชิก (เฉพาะทีมงานและผู้ดูแล)",
     options: [
       {
         name: "user",
         description: "เลือกสมาชิกที่ต้องการจัดการ",
         type: ApplicationCommandOptionType.User,
         required: true,
-      },
-      {
-        name: "action",
-        description: "เลือกการกระทำ (เพิ่ม / ลด)",
-        type: ApplicationCommandOptionType.String,
-        required: true,
-        choices: [
-          { name: "➕ เพิ่ม (add)", value: "add" },
-          { name: "➖ ลด (remove)", value: "remove" },
-        ],
-      },
-      {
-        name: "type",
-        description: "เลือกประเภทที่ต้องการจัดการ (แต้ม / เค้ก / แต้มกาชา)",
-        type: ApplicationCommandOptionType.String,
-        required: true,
-        choices: [
-          { name: "🍵 แต้ม (point)", value: "point" },
-          { name: "🍰 เค้ก (cake)", value: "cake" },
-          { name: "🪙 แต้มกาชา (gacha_coin)", value: "gacha_coin" },
-        ],
-      },
-      {
-        name: "amount",
-        description: "จำนวนที่ต้องการเพิ่มหรือลด (ขั้นต่ำ 1)",
-        type: ApplicationCommandOptionType.Integer,
-        required: true,
-        minValue: 1,
       },
     ],
   },

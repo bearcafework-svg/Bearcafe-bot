@@ -162,22 +162,27 @@ async function handleItemCommand(interaction, supabase) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     // ตรวจสอบโควตา: ธรรมดา (Standard) 10 ชิ้น / พรีเมียม (Premium) 30 ชิ้น
     const planInfo = await getTenantPlan(interaction.guildId, supabase);
     const maxQuota = planInfo.isPremium ? 30 : 10;
     const existingItems = await getGuildItems(supabase, interaction.guildId, false);
 
     if (existingItems.length >= maxQuota) {
-      return interaction.reply({
-        content:
-          `❌ **เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)**\n` +
-          `> ⚪ **แผนปกติ (Standard):** จำกัด **10 ชิ้น**\n` +
-          `> 👑 **แผนพรีเมียม (Premium):** เพิ่มได้สูงสุด **30 ชิ้น**\n` +
-          (!planInfo.isPremium
-            ? `\n💡 *หากต้องการเพิ่มไอเทมในร้านค้ามากกว่านี้ สามารถติดต่อทีมงานเพื่ออัปเกรดเป็นเซิร์ฟเวอร์ Premium ได้ครับ*`
-            : ""),
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload(
+            "โควตาไอเทมเต็มแล้ว",
+            `เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)\n` +
+              `> ⚪ **แผนปกติ (Standard):** จำกัด **10 ชิ้น**\n` +
+              `> 👑 **แผนพรีเมียม (Premium):** เพิ่มได้สูงสุด **30 ชิ้น**` +
+              (!planInfo.isPremium
+                ? `\n\n💡 *หากต้องการเพิ่มไอเทมในร้านค้ามากกว่านี้ สามารถติดต่อทีมงานเพื่ออัปเกรดเป็นเซิร์ฟเวอร์ Premium ได้ครับ*`
+                : "")
+          )
+        )
+      );
     }
 
     // สร้าง Session สำหรับ Wizard 4 ขั้นตอน (Standard) หรือ 6 ขั้นตอน (Premium)
@@ -201,7 +206,7 @@ async function handleItemCommand(interaction, supabase) {
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const payload = buildItemCreateWizardPayload(1, session, storeConfig?.currency_emoji, session.isPremium);
 
-    return await interaction.reply(withEphemeralV2(payload));
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 
   // 2. /ไอเทม แก้ไข (edit)
@@ -213,16 +218,19 @@ async function handleItemCommand(interaction, supabase) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
     const item = await getGuildItemById(supabase, interaction.guildId, itemId);
 
     if (!item) {
-      return interaction.reply({
-        content: "❌ ไม่พบข้อมูลไอเทมที่ต้องการแก้ไข (อาจถูกลบไปแล้ว)",
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload("ไม่พบไอเทม", "ไม่พบข้อมูลไอเทมที่ต้องการแก้ไข (อาจถูกลบไปแล้ว)")
+        )
+      );
     }
 
     const allItems = await getGuildItems(supabase, interaction.guildId, false);
@@ -247,7 +255,7 @@ async function handleItemCommand(interaction, supabase) {
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const payload = buildItemEditDashboardPayload(session, itemNumber, storeConfig?.currency_emoji);
-    return await interaction.reply(withEphemeralV2(payload));
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 
   // 3. /ไอเทม ข้อมูล (info)
@@ -259,16 +267,17 @@ async function handleItemCommand(interaction, supabase) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
     const item = await getGuildItemById(supabase, interaction.guildId, itemId);
 
     if (!item) {
-      return interaction.reply({
-        content: "❌ ไม่พบข้อมูลไอเทมที่เลือกครับ",
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.editReply(
+        withoutEphemeral(buildErrorPayload("ไม่พบไอเทม", "ไม่พบข้อมูลไอเทมที่เลือกครับ"))
+      );
     }
 
     let redemptionCount = 0;
@@ -294,7 +303,7 @@ async function handleItemCommand(interaction, supabase) {
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const payload = buildItemInfoPayload(item, itemNumber, redemptionCount, storeConfig?.currency_emoji);
-    return await interaction.reply(withEphemeralV2(payload));
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 
   // 4. /ไอเทม ลบ (delete)
@@ -306,16 +315,17 @@ async function handleItemCommand(interaction, supabase) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
     const item = await getGuildItemById(supabase, interaction.guildId, itemId);
 
     if (!item) {
-      return interaction.reply({
-        content: "❌ ไม่พบข้อมูลไอเทมที่ต้องการลบครับ",
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.editReply(
+        withoutEphemeral(buildErrorPayload("ไม่พบไอเทม", "ไม่พบข้อมูลไอเทมที่ต้องการลบครับ"))
+      );
     }
 
     const allItems = await getGuildItems(supabase, interaction.guildId, false);
@@ -324,7 +334,7 @@ async function handleItemCommand(interaction, supabase) {
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const payload = buildItemDeleteConfirmPayload(item, itemNumber, storeConfig?.currency_emoji);
-    return await interaction.reply(withEphemeralV2(payload));
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 
   // 5. /ไอเทม ส่วนลด (discount - เฉพาะ Premium)
@@ -336,21 +346,25 @@ async function handleItemCommand(interaction, supabase) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     const planInfo = await getTenantPlan(interaction.guildId, supabase);
     if (!planInfo.isPremium) {
-      return interaction.reply({
-        content:
-          "🔒 **ฟีเจอร์พรีเมียม (Role Discount)**\n" +
-          "> ระบบส่วนลดราคาร้านค้าตามยศ (Global Store Discount) เปิดให้ใช้งานเฉพาะเซิร์ฟเวอร์ **Premium** เท่านั้นครับ 👑\n" +
-          "> สมาชิกที่มียศพิเศษ เช่น Booster หรือ VIP จะได้รับส่วนลดแต้มอัตโนมัติเมื่อแลกไอเทมในร้านค้า",
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload(
+            "ฟีเจอร์พรีเมียม (Role Discount)",
+            "ระบบส่วนลดราคาร้านค้าตามยศ (Global Store Discount) เปิดให้ใช้งานเฉพาะเซิร์ฟเวอร์ **Premium** เท่านั้นครับ 👑\n" +
+              "> สมาชิกที่มียศพิเศษ เช่น Booster หรือ VIP จะได้รับส่วนลดแต้มอัตโนมัติเมื่อแลกไอเทมในร้านค้า"
+          )
+        )
+      );
     }
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const discounts = Array.isArray(storeConfig?.role_discounts) ? storeConfig.role_discounts : [];
     const payload = buildStoreDiscountDashboardPayload(interaction.guild, discounts);
-    return await interaction.reply(withEphemeralV2(payload));
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 }
 
@@ -1398,7 +1412,7 @@ async function handleItemInteraction(interaction, supabase, client) {
     return await interaction.update(withoutEphemeral(successPayload));
   }
 
-  // 1. ผู้ใช้เลือกยศจาก Dropdown หน้าร้านค้า (/open market)
+  // 1. ผู้ใช้เลือกยศจาก Dropdown หน้าร้านค้า (/เปิด ร้านค้า)
   if (
     interaction.isStringSelectMenu() &&
     (customId === "item_store_select_redeem" || customId === "p_370842049311674369")
@@ -1410,22 +1424,29 @@ async function handleItemInteraction(interaction, supabase, client) {
       });
     }
 
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
     const itemId = interaction.values[0];
-    const item = await getGuildItemById(supabase, interaction.guildId, itemId);
+    const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
     if (!item || !item.is_active) {
-      return await interaction.reply({
-        content: "❌ ขออภัยครับ ไอเทมดังกล่าวได้ถูกลบหรือปิดการจำหน่ายไปแล้ว กรุณาติดต่อทีมงานให้ใช้คำสั่ง `/รีเฟรช ร้านค้า` เพื่ออัปเดตหน้าร้านค้าครับ",
-        flags: MessageFlags.Ephemeral,
-      });
+      return await interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload(
+            "ไม่สามารถแลกได้",
+            "ขออภัยครับ ไอเทมดังกล่าวได้ถูกลบหรือปิดการจำหน่ายไปแล้ว กรุณาติดต่อทีมงานให้ใช้คำสั่ง `/รีเฟรช ร้านค้า` เพื่ออัปเดตหน้าร้านค้าครับ"
+          )
+        )
+      );
     }
 
     // ห้ามให้ผู้ที่มีบทบาทอยู่แล้วแลก
     if (item.role_id && interaction.member.roles?.cache?.has(item.role_id)) {
-      return await interaction.reply({
-        content: `❌ คุณมีบทบาท <@&${item.role_id}> อยู่แล้ว ไม่สามารถแลกซ้ำได้ครับ`,
-        flags: MessageFlags.Ephemeral,
-      });
+      return await interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload("มีบทบาทนี้อยู่แล้ว", `คุณมีบทบาท <@&${item.role_id}> อยู่แล้ว ไม่สามารถแลกซ้ำได้ครับ`)
+        )
+      );
     }
 
     const eligibility = await checkItemRedemptionEligibility(
@@ -1436,14 +1457,9 @@ async function handleItemInteraction(interaction, supabase, client) {
     );
 
     if (!eligibility.eligible) {
-      const errText =
-        eligibility.reason.startsWith("⚠️") || eligibility.reason.startsWith("❌")
-          ? eligibility.reason
-          : `❌ ${eligibility.reason}`;
-      return await interaction.reply({
-        content: errText,
-        flags: MessageFlags.Ephemeral,
-      });
+      return await interaction.editReply(
+        withoutEphemeral(buildErrorPayload("ยังไม่ผ่านเงื่อนไขการแลก", eligibility.reason))
+      );
     }
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
@@ -1456,7 +1472,7 @@ async function handleItemInteraction(interaction, supabase, client) {
       eligibility
     );
 
-    return await interaction.reply(withEphemeralV2(confirmPayload));
+    return await interaction.editReply(withoutEphemeral(confirmPayload));
   }
 
   // 2. ปุ่มกดยืนยันการแลกยศ
@@ -1471,7 +1487,7 @@ async function handleItemInteraction(interaction, supabase, client) {
     await interaction.deferUpdate();
 
     const itemId = customId.split(":")[1];
-    const item = await getGuildItemById(supabase, interaction.guildId, itemId);
+    const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
     if (!item || !item.is_active) {
       return await interaction.editReply({

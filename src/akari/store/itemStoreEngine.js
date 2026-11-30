@@ -22,11 +22,11 @@ function invalidateItemsCache(guildId) {
  * @param {boolean} onlyActive กรองเฉพาะไอเทมที่เปิดใช้งาน (is_active = true)
  * @returns {Promise<Array>}
  */
-async function getGuildItems(supabase, guildId, onlyActive = false) {
+async function getGuildItems(supabase, guildId, onlyActive = false, forceRefresh = false) {
   if (!guildId) return [];
 
   const now = Date.now();
-  if (itemsCache.has(guildId)) {
+  if (!forceRefresh && itemsCache.has(guildId)) {
     const cached = itemsCache.get(guildId);
     if (cached && now < cached.expiresAt && Array.isArray(cached.data)) {
       return onlyActive ? cached.data.filter((i) => i.is_active) : cached.data;
@@ -66,9 +66,9 @@ async function getGuildItems(supabase, guildId, onlyActive = false) {
 /**
  * ดึงข้อมูลไอเทมเดี่ยวตาม ID
  */
-async function getGuildItemById(supabase, guildId, itemId) {
+async function getGuildItemById(supabase, guildId, itemId, forceRefresh = false) {
   if (!guildId || !itemId) return null;
-  const items = await getGuildItems(supabase, guildId, false);
+  const items = await getGuildItems(supabase, guildId, false, forceRefresh);
   return items.find((i) => String(i.id) === String(itemId)) || null;
 }
 
@@ -431,19 +431,34 @@ async function executeRoleRedemption(client, supabase, guild, member, item) {
     }
   }
 
-  // 1.5 ตัดสต็อกสินค้าล่วงหน้าแบบ Atomic (ป้องกัน Oversell เมื่อมีผู้กดแลกชิ้นสุดท้ายพร้อมกัน)
+  // 1.5 ตัดสต็อกสินค้าล่วงหน้าแบบ Atomic (อ่าน stock ล่าสุดก่อนเพื่อกัน stale cache แล้วอัปเดตแบบ CAS)
   let stockDecremented = false;
   if (typeof item.stock === "number" && item.stock > 0 && supabase) {
     try {
-      const { data: stockRow, error: stockErr } = await supabase
+      const { data: latestItem, error: latestErr } = await supabase
         .from("tenant_store_items_v2")
-        .update({ stock: item.stock - 1, updated_at: new Date().toISOString() })
+        .select("stock, is_active")
         .eq("id", item.id)
-        .gt("stock", 0)
-        .select("stock")
+        .eq("guild_id", guildId)
         .maybeSingle();
 
-      if (stockErr) throw stockErr;
+      if (latestErr) throw latestErr;
+
+      let stockRow = null;
+      if (latestItem && latestItem.is_active && typeof latestItem.stock === "number" && latestItem.stock > 0) {
+        const { data: updatedStockRow, error: stockErr } = await supabase
+          .from("tenant_store_items_v2")
+          .update({ stock: latestItem.stock - 1, updated_at: new Date().toISOString() })
+          .eq("id", item.id)
+          .eq("stock", latestItem.stock)
+          .gt("stock", 0)
+          .select("stock")
+          .maybeSingle();
+
+        if (stockErr) throw stockErr;
+        stockRow = updatedStockRow;
+      }
+
       if (!stockRow) {
         // สต็อกเพิ่งถูกคนอื่นแย่งแลกหมด -> คืนแต้มกลับให้ผู้ใช้
         await supabase

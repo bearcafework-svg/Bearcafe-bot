@@ -36,7 +36,27 @@ ALTER TABLE IF EXISTS public.tenant_store_configs
   ADD COLUMN IF NOT EXISTS custom_layout_json JSONB DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
--- 4. เพิ่มคอลัมน์ที่ขาดหายบน tenant_store_items_v2 และ tenant_store_redemptions
+-- 4. สร้าง/เพิ่มคอลัมน์ที่ขาดหายบน tenant_store_items_v2 และ tenant_store_redemptions
+CREATE TABLE IF NOT EXISTS public.tenant_store_items_v2 (
+  id BIGSERIAL PRIMARY KEY,
+  guild_id VARCHAR(32) NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  points_cost INT NOT NULL DEFAULT 100,
+  reward_type VARCHAR(16) NOT NULL DEFAULT 'role',
+  role_id VARCHAR(32) NOT NULL,
+  stock INT NOT NULL DEFAULT -1,
+  emoji TEXT DEFAULT '🎁',
+  is_active BOOLEAN DEFAULT true,
+  wins_required INT NOT NULL DEFAULT 0,
+  required_role_id VARCHAR(32) DEFAULT NULL,
+  sort_order INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tenant_items_v2_guild ON public.tenant_store_items_v2 (guild_id, is_active);
+
 ALTER TABLE IF EXISTS public.tenant_store_items_v2
   ADD COLUMN IF NOT EXISTS wins_required INT NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS required_role_id VARCHAR(32) DEFAULT NULL,
@@ -150,3 +170,6 @@ BEGIN
     GRANT ALL ON public.akari_minigame_questions TO service_role;
   END IF;
 END $$;
+
+-- 8. รีโหลด Schema Cache ของ PostgREST ทันทีหลัง Migration
+NOTIFY pgrst, 'reload schema';

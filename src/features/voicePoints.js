@@ -136,138 +136,152 @@ function setupVoicePoints(client) {
   }
 
   // ── 2. แจกแต้มกิจกรรมเสียง (Direct Supabase Bypass) ──
-  async function awardVoicePoints(userId, durationSeconds, userCount, channelName, parentId, member = null, isRealtimeCycle = false) {
-    if (parentId === EXCLUDED_CATEGORY_ID) return;
+  async function awardVoicePoints(userId, durationSeconds, userCount, channelName, parentId, member = null, isRealtimeCycle = false, session = null) {
+    if (parentId === EXCLUDED_CATEGORY_ID) return 0;
 
     // 🚫 ตรวจสอบ role_blacklist (ข้ามสมาชิกที่ติด blacklist)
     if (member && member.roles?.cache) {
       const isBlacklisted = member.roles.cache.some((r) => roleBlacklist.includes(r.id));
       if (isBlacklisted) {
         console.log(`[voice-points] ⏭️ Skipped points for ${member.user?.tag || userId} (role_blacklist)`);
-        return;
+        return 0;
       }
     }
 
     if (supabase) {
       try {
         const rawEarned = calculateReward(durationSeconds, userCount);
-        if (rawEarned <= 0) return;
+        if (rawEarned <= 0) return 0;
 
         let actualEarned = 0;
         await withUserPointLock(userId, async () => {
-
-        const { data: row, error: fetchErr } = await supabase
-          .from("user_points")
-          .select("points, max_cap, daily_points, last_reset_date, overflow_points, overflow_expires_at")
-          .eq("discord_id", userId)
-          .maybeSingle();
-
-        if (fetchErr) {
-          console.error("[voice-points] fetch user_points error:", fetchErr.message);
-          return;
-        }
-
-        const current = row?.points ?? 0;
-        const maxCap = row?.max_cap ?? 750;
-        const dailyCap = getDailyCap(maxCap);
-        const overflowCap = getDailyCap(maxCap);
-        const today = getTodayBangkok();
-        const lastReset = row?.last_reset_date ?? "";
-        const needsReset = lastReset !== today;
-        const dailyPoints = needsReset ? 0 : (row?.daily_points ?? 0);
-
-        const now = Date.now();
-        const rawExpiresAt = row?.overflow_expires_at ? new Date(row.overflow_expires_at).getTime() : null;
-        let overflowPoints = (rawExpiresAt && now > rawExpiresAt) ? 0 : (row?.overflow_points ?? 0);
-        let overflowExpiresAt = (rawExpiresAt && now > rawExpiresAt) ? null : (row?.overflow_expires_at ?? null);
-
-        if (dailyPoints >= dailyCap) {
-          // แม้แต้มหลักเต็ม ยังเปิดโอกาสสุ่มดรอป Star Coin ในรอบเรียลไทม์ได้
-          if (isRealtimeCycle) {
-            try {
-              const { checkVoiceStarCoinDrop } = require("./starCoin");
-              if (typeof checkVoiceStarCoinDrop === "function") {
-                checkVoiceStarCoinDrop(client, supabase, userId, member?.guild);
-              }
-            } catch {}
+          const sessionEarned = session ? (session.sessionPointsEarned || 0) : 0;
+          const sessionRemaining = Math.max(0, MAX_EARNED - sessionEarned);
+          if (sessionRemaining <= 0) {
+            if (isRealtimeCycle) {
+              try {
+                const { checkVoiceStarCoinDrop } = require("./starCoin");
+                if (typeof checkVoiceStarCoinDrop === "function") {
+                  checkVoiceStarCoinDrop(client, supabase, userId, member?.guild);
+                }
+              } catch {}
+            }
+            return;
           }
-          return;
-        }
 
-        let adjusted = applyDiminishing(current, maxCap, rawEarned);
-        const dailyRemaining = Math.max(0, dailyCap - dailyPoints);
-        adjusted = Math.min(adjusted, dailyRemaining);
+          const { data: row, error: fetchErr } = await supabase
+            .from("user_points")
+            .select("points, max_cap, daily_points, last_reset_date, overflow_points, overflow_expires_at")
+            .eq("discord_id", userId)
+            .maybeSingle();
 
-        const spaceInWallet = Math.max(0, maxCap - current);
-        const toWallet = Math.min(adjusted, spaceInWallet);
-        const remainder = adjusted - toWallet;
+          if (fetchErr) {
+            console.error("[voice-points] fetch user_points error:", fetchErr.message);
+            return;
+          }
 
-        const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
-        const toOverflow = Math.min(remainder, spaceInOverflow);
+          const current = row?.points ?? 0;
+          const maxCap = row?.max_cap ?? 750;
+          const dailyCap = getDailyCap(maxCap);
+          const overflowCap = getDailyCap(maxCap);
+          const today = getTodayBangkok();
+          const lastReset = row?.last_reset_date ?? "";
+          const needsReset = lastReset !== today;
+          const dailyPoints = needsReset ? 0 : (row?.daily_points ?? 0);
 
-        const earned = toWallet + toOverflow;
-        if (earned <= 0) {
-          if (rawExpiresAt && now > rawExpiresAt) {
+          const now = Date.now();
+          const rawExpiresAt = row?.overflow_expires_at ? new Date(row.overflow_expires_at).getTime() : null;
+          let overflowPoints = (rawExpiresAt && now > rawExpiresAt) ? 0 : (row?.overflow_points ?? 0);
+          let overflowExpiresAt = (rawExpiresAt && now > rawExpiresAt) ? null : (row?.overflow_expires_at ?? null);
+
+          if (dailyPoints >= dailyCap) {
+            // แม้แต้มหลักเต็ม ยังเปิดโอกาสสุ่มดรอป Star Coin ในรอบเรียลไทม์ได้
+            if (isRealtimeCycle) {
+              try {
+                const { checkVoiceStarCoinDrop } = require("./starCoin");
+                if (typeof checkVoiceStarCoinDrop === "function") {
+                  checkVoiceStarCoinDrop(client, supabase, userId, member?.guild);
+                }
+              } catch {}
+            }
+            return;
+          }
+
+          let adjusted = applyDiminishing(current, maxCap, rawEarned);
+          const dailyRemaining = Math.max(0, dailyCap - dailyPoints);
+          adjusted = Math.min(adjusted, dailyRemaining, sessionRemaining);
+
+          const spaceInWallet = Math.max(0, maxCap - current);
+          const toWallet = Math.min(adjusted, spaceInWallet);
+          const remainder = adjusted - toWallet;
+
+          const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
+          const toOverflow = Math.min(remainder, spaceInOverflow);
+
+          const earned = toWallet + toOverflow;
+          if (earned <= 0) {
+            if (rawExpiresAt && now > rawExpiresAt) {
+              await supabase.from("user_points").update({
+                overflow_points: 0,
+                overflow_expires_at: null,
+                updated_at: new Date().toISOString()
+              }).eq("discord_id", userId);
+            }
+            if (isRealtimeCycle) {
+              try {
+                const { checkVoiceStarCoinDrop } = require("./starCoin");
+                if (typeof checkVoiceStarCoinDrop === "function") {
+                  checkVoiceStarCoinDrop(client, supabase, userId, member?.guild);
+                }
+              } catch {}
+            }
+            return;
+          }
+
+          actualEarned = earned;
+          if (session) {
+            session.sessionPointsEarned = sessionEarned + actualEarned;
+          }
+          const newPoints = current + toWallet;
+          const newDailyPoints = dailyPoints + actualEarned;
+          let newOverflowPoints = overflowPoints + toOverflow;
+          let newOverflowExpiresAt = overflowExpiresAt;
+
+          if (toOverflow > 0) {
+            if (overflowPoints === 0 || !overflowExpiresAt) {
+              newOverflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            }
+          }
+
+          if (row) {
             await supabase.from("user_points").update({
-              overflow_points: 0,
-              overflow_expires_at: null,
+              points: newPoints,
+              daily_points: newDailyPoints,
+              last_reset_date: today,
+              overflow_points: newOverflowPoints,
+              overflow_expires_at: newOverflowExpiresAt,
               updated_at: new Date().toISOString()
             }).eq("discord_id", userId);
+          } else {
+            await supabase.from("user_points").insert({
+              discord_id: userId,
+              points: newPoints,
+              max_cap: 750,
+              daily_points: newDailyPoints,
+              last_reset_date: today,
+              overflow_points: newOverflowPoints,
+              overflow_expires_at: newOverflowExpiresAt,
+              updated_at: new Date().toISOString()
+            });
           }
-          if (isRealtimeCycle) {
-            try {
-              const { checkVoiceStarCoinDrop } = require("./starCoin");
-              if (typeof checkVoiceStarCoinDrop === "function") {
-                checkVoiceStarCoinDrop(client, supabase, userId, member?.guild);
-              }
-            } catch {}
-          }
-          return;
-        }
 
-        actualEarned = earned;
-        const newPoints = current + toWallet;
-        const newDailyPoints = dailyPoints + actualEarned;
-        let newOverflowPoints = overflowPoints + toOverflow;
-        let newOverflowExpiresAt = overflowExpiresAt;
-
-        if (toOverflow > 0) {
-          if (overflowPoints === 0 || !overflowExpiresAt) {
-            newOverflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-          }
-        }
-
-        if (row) {
-          await supabase.from("user_points").update({
-            points: newPoints,
-            daily_points: newDailyPoints,
-            last_reset_date: today,
-            overflow_points: newOverflowPoints,
-            overflow_expires_at: newOverflowExpiresAt,
-            updated_at: new Date().toISOString()
-          }).eq("discord_id", userId);
-        } else {
-          await supabase.from("user_points").insert({
-            discord_id: userId,
-            points: newPoints,
-            max_cap: 750,
-            daily_points: newDailyPoints,
-            last_reset_date: today,
-            overflow_points: newOverflowPoints,
-            overflow_expires_at: newOverflowExpiresAt,
-            updated_at: new Date().toISOString()
-          });
-        }
-
-        console.log(`[voice-points] ${userId} +${actualEarned} pts (wallet: ${newPoints}/${maxCap}, overflow: ${newOverflowPoints}/${overflowCap})`);
+          console.log(`[voice-points] ${userId} +${actualEarned} pts (wallet: ${newPoints}/${maxCap}, overflow: ${newOverflowPoints}/${overflowCap}, session: ${session?.sessionPointsEarned ?? actualEarned}/${MAX_EARNED})`);
         });
 
         if (actualEarned > 0) {
-          // แจ้งเตือนลงห้อง Discord (สะสมแต้มไว้ใน Buffer ระหว่างอยู่ในห้อง)
-          await handleVoiceNotification(userId, actualEarned, channelName, isRealtimeCycle);
-
-          // 🌟 สุ่มดรอป Star Coin (Gacha Coin) เฉพาะรอบเรียลไทม์
+          // รอบเรียลไทม์: สะสมแต้มไว้ใน Buffer (ส่วนรอบออกห้องจะส่งแจ้งเตือนครั้งเดียวที่ voiceStateUpdate)
           if (isRealtimeCycle) {
+            await handleVoiceNotification(userId, actualEarned, channelName, true);
             try {
               const { checkVoiceStarCoinDrop } = require("./starCoin");
               if (typeof checkVoiceStarCoinDrop === "function") {
@@ -276,14 +290,15 @@ function setupVoicePoints(client) {
             } catch {}
           }
         }
-        return;
+        return actualEarned;
       } catch (err) {
         console.error("[voice-points] Direct award points error:", err.message);
+        return 0;
       }
     }
 
     // Fallback เข้า Edge Function เดิมหากไม่มี Supabase Client
-    if (!voicePointsUrl) return;
+    if (!voicePointsUrl) return 0;
     const eventId = `voice-${userId}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
     webhookQueue.push({
       event: "AWARD_VOICE_POINTS",
@@ -293,6 +308,7 @@ function setupVoicePoints(client) {
     processWebhookQueue().catch((err) => {
       console.error("[voice-points] webhook queue:", err.message);
     });
+    return 0;
   }
 
   // Fallback RAM buffer เมื่อตาราง user_notify_buffer ยังไม่มีใน Supabase (ป้องกัน 404 flood ใน Log)
@@ -309,53 +325,10 @@ function setupVoicePoints(client) {
     );
   }
 
-  async function handleVoiceNotification(userId, earned, channelName, isRealtimeCycle = false) {
-    try {
-      if (!supabase) return;
-      let buf = notifyBufferFallback.get(userId) || null;
-
-      if (!notifyBufferTableMissing) {
-        const { data, error: bufErr } = await supabase
-          .from("user_notify_buffer")
-          .select("pending_points, last_sent_at")
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (isMissingTableError(bufErr)) {
-          notifyBufferTableMissing = true;
-          console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
-        } else if (!bufErr) {
-          buf = data;
-        }
-      }
-
-      const now = new Date();
-      const pending = (buf?.pending_points ?? 0) + (earned || 0);
-
-      // 1. ระหว่างที่ยังอยู่ในห้องเสียง (รอบคำนวณเรียลไทม์): สะสมแต้มไว้ใน Buffer เท่านั้น ไม่ส่งแจ้งเตือน
-      if (isRealtimeCycle) {
-        if (earned > 0) {
-          const nextEntry = {
-            user_id: userId,
-            pending_points: pending,
-            last_sent_at: buf?.last_sent_at || now.toISOString(),
-          };
-          notifyBufferFallback.set(userId, nextEntry);
-          if (!notifyBufferTableMissing) {
-            const { error: upsertErr } = await supabase
-              .from("user_notify_buffer")
-              .upsert(nextEntry, { onConflict: "user_id" });
-            if (isMissingTableError(upsertErr)) {
-              notifyBufferTableMissing = true;
-              console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
-            }
-          }
-        }
-        return;
-      }
-
-      // 2. เมื่อออกจากห้องเสียง หรือย้ายห้อง: เคลียร์ยอดสะสมใน Buffer คืนค่า 0
-      const resetEntry = { user_id: userId, pending_points: 0, last_sent_at: now.toISOString() };
+  async function resetNotifyBuffer(userId) {
+    if (!supabase) return;
+    await withUserPointLock(userId, async () => {
+      const resetEntry = { user_id: userId, pending_points: 0, last_sent_at: new Date().toISOString() };
       notifyBufferFallback.set(userId, resetEntry);
       if (!notifyBufferTableMissing) {
         const { error: resetErr } = await supabase
@@ -363,12 +336,76 @@ function setupVoicePoints(client) {
           .upsert(resetEntry, { onConflict: "user_id" });
         if (isMissingTableError(resetErr)) {
           notifyBufferTableMissing = true;
-          console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
         }
       }
+    });
+  }
+
+  async function handleVoiceNotification(userId, earned, channelName, isRealtimeCycle = false) {
+    try {
+      if (!supabase) return;
+
+      const { shouldSend, pending } = await withUserPointLock(userId, async () => {
+        let buf = notifyBufferFallback.get(userId) || null;
+
+        if (!notifyBufferTableMissing) {
+          const { data, error: bufErr } = await supabase
+            .from("user_notify_buffer")
+            .select("pending_points, last_sent_at")
+            .eq("user_id", userId)
+            .maybeSingle();
+
+          if (isMissingTableError(bufErr)) {
+            notifyBufferTableMissing = true;
+            console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+          } else if (!bufErr) {
+            buf = data;
+          }
+        }
+
+        const now = new Date();
+        const totalPending = Math.min(MAX_EARNED, (buf?.pending_points ?? 0) + (earned || 0));
+
+        // 1. ระหว่างที่ยังอยู่ในห้องเสียง (รอบคำนวณเรียลไทม์): สะสมแต้มไว้ใน Buffer เท่านั้น ไม่ส่งแจ้งเตือน
+        if (isRealtimeCycle) {
+          if (earned > 0) {
+            const nextEntry = {
+              user_id: userId,
+              pending_points: totalPending,
+              last_sent_at: buf?.last_sent_at || now.toISOString(),
+            };
+            notifyBufferFallback.set(userId, nextEntry);
+            if (!notifyBufferTableMissing) {
+              const { error: upsertErr } = await supabase
+                .from("user_notify_buffer")
+                .upsert(nextEntry, { onConflict: "user_id" });
+              if (isMissingTableError(upsertErr)) {
+                notifyBufferTableMissing = true;
+                console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+              }
+            }
+          }
+          return { shouldSend: false, pending: totalPending };
+        }
+
+        // 2. เมื่อออกจากห้องเสียง หรือย้ายห้อง: เคลียร์ยอดสะสมใน Buffer คืนค่า 0
+        const resetEntry = { user_id: userId, pending_points: 0, last_sent_at: now.toISOString() };
+        notifyBufferFallback.set(userId, resetEntry);
+        if (!notifyBufferTableMissing) {
+          const { error: resetErr } = await supabase
+            .from("user_notify_buffer")
+            .upsert(resetEntry, { onConflict: "user_id" });
+          if (isMissingTableError(resetErr)) {
+            notifyBufferTableMissing = true;
+            console.warn("[voice-points] Table user_notify_buffer not found in Supabase; switching to RAM buffer to stop 404 logs.");
+          }
+        }
+
+        return { shouldSend: totalPending >= 1, pending: totalPending };
+      });
 
       // 3. เงื่อนไข: ต้องได้รับแต้มสะสมใน Session นั้นอย่างน้อย 1 แต้มขึ้นไป ถึงจะส่งการ์ดสรุปยอด
-      if (pending < 1) {
+      if (!shouldSend) {
         return;
       }
 
@@ -572,6 +609,7 @@ function setupVoicePoints(client) {
         channelId: voiceState.channelId,
         channelName: voiceState.channel?.name ?? null,
         parentId: voiceState.channel?.parentId ?? null,
+        sessionPointsEarned: 0,
       });
 
       statesToUpsert.push({
@@ -602,56 +640,63 @@ function setupVoicePoints(client) {
 
   // ── 3. ตรวจเช็กและแจกแต้ม/เหรียญแบบเรียลไทม์ทุก 15 นาที ──
   const REALTIME_INTERVAL_SECONDS = 15 * 60; // 900 วินาที
+  let isRealtimeRunning = false;
 
   async function processRealtimeVoiceRewards() {
-    if (!client.isReady()) return;
-    const now = Date.now();
+    if (!client.isReady() || isRealtimeRunning) return;
+    isRealtimeRunning = true;
+    try {
+      const now = Date.now();
 
-    for (const guild of client.guilds.cache.values()) {
-      if (isIgnoredGuild(guild.id)) continue;
+      for (const guild of client.guilds.cache.values()) {
+        if (isIgnoredGuild(guild.id)) continue;
 
-      for (const [memberId, voiceState] of guild.voiceStates.cache) {
-        if (!voiceState.channelId || voiceState.member?.user?.bot) continue;
+        for (const [memberId, voiceState] of guild.voiceStates.cache) {
+          if (!voiceState.channelId || voiceState.member?.user?.bot) continue;
 
-        const parentId = voiceState.channel?.parentId;
-        if (parentId && parentId === EXCLUDED_CATEGORY_ID) continue;
+          const parentId = voiceState.channel?.parentId;
+          if (parentId && parentId === EXCLUDED_CATEGORY_ID) continue;
 
-        // 🚫 ตรวจสอบ Anti-AFK: ไมค์แดง หูฟังแดง (ทั้งปิดเอง selfMute/selfDeaf และโดนเซิร์ฟเวอร์ปิด serverMute/serverDeaf)
-        const isMuted = Boolean(voiceState.selfMute || voiceState.serverMute || voiceState.mute);
-        const isDeaf = Boolean(voiceState.selfDeaf || voiceState.serverDeaf || voiceState.deaf);
+          // 🚫 ตรวจสอบ Anti-AFK: ไมค์แดง หูฟังแดง (ทั้งปิดเอง selfMute/selfDeaf และโดนเซิร์ฟเวอร์ปิด serverMute/serverDeaf)
+          const isMuted = Boolean(voiceState.selfMute || voiceState.serverMute || voiceState.mute);
+          const isDeaf = Boolean(voiceState.selfDeaf || voiceState.serverDeaf || voiceState.deaf);
 
-        let session = voiceJoinTimes.get(memberId);
-        if (!session) {
-          session = {
-            joinedAt: now,
-            lastRewardAt: now,
-            channelId: voiceState.channelId,
-            channelName: voiceState.channel?.name ?? null,
-            parentId: parentId ?? null,
-          };
-          voiceJoinTimes.set(memberId, session);
-          continue;
-        }
+          let session = voiceJoinTimes.get(memberId);
+          if (!session) {
+            session = {
+              joinedAt: now,
+              lastRewardAt: now,
+              channelId: voiceState.channelId,
+              channelName: voiceState.channel?.name ?? null,
+              parentId: parentId ?? null,
+              sessionPointsEarned: 0,
+            };
+            voiceJoinTimes.set(memberId, session);
+            continue;
+          }
 
-        // หากปิดไมค์หรือหูฟัง ให้เลื่อน lastRewardAt มารอเริ่มนับ 15 นาทีใหม่เมื่อเปิดไมค์/หูฟัง
-        if (isMuted || isDeaf) {
-          session.lastRewardAt = now;
-          continue;
-        }
+          // หากปิดไมค์หรือหูฟัง ให้เลื่อน lastRewardAt มารอเริ่มนับ 15 นาทีใหม่เมื่อเปิดไมค์/หูฟัง
+          if (isMuted || isDeaf) {
+            session.lastRewardAt = now;
+            continue;
+          }
 
-        const elapsedSinceLast = Math.floor((now - (session.lastRewardAt || session.joinedAt)) / 1000);
-        if (elapsedSinceLast >= REALTIME_INTERVAL_SECONDS) {
-          const userCount = getUserCountInChannel(guild, voiceState.channelId);
-          const channelName = voiceState.channel?.name ?? session.channelName ?? "ห้องพูดคุย";
-          const member = voiceState.member;
+          const elapsedSinceLast = Math.floor((now - (session.lastRewardAt || session.joinedAt)) / 1000);
+          if (elapsedSinceLast >= REALTIME_INTERVAL_SECONDS) {
+            const userCount = getUserCountInChannel(guild, voiceState.channelId);
+            const channelName = voiceState.channel?.name ?? session.channelName ?? "ห้องพูดคุย";
+            const member = voiceState.member;
 
-          // แจกแต้มสตรอว์เบอร์รี่และลุ้น Star Coin รอบเรียลไทม์
-          await awardVoicePoints(memberId, REALTIME_INTERVAL_SECONDS, userCount, channelName, parentId, member, true);
+            // แจกแต้มสตรอว์เบอร์รี่และลุ้น Star Coin รอบเรียลไทม์ (จำกัดรวมต่อห้องไม่เกิน 150)
+            await awardVoicePoints(memberId, REALTIME_INTERVAL_SECONDS, userCount, channelName, parentId, member, true, session);
 
-          // อัปเดตเวลารอบล่าสุด
-          session.lastRewardAt = now;
+            // อัปเดตเวลารอบล่าสุด
+            session.lastRewardAt = now;
+          }
         }
       }
+    } finally {
+      isRealtimeRunning = false;
     }
   }
 
@@ -687,26 +732,9 @@ function setupVoicePoints(client) {
     const isBot = newState.member?.user?.bot ?? oldState.member?.user?.bot ?? false;
     if (isBot) return;
 
+    // ดึงและอัปเดต voiceJoinTimes ทันทีแบบ Synchronous ก่อน await เพื่อป้องกัน Event ซ้อนอ่าน Session เดิมซ้ำ
+    const oldSession = oldState.channelId ? voiceJoinTimes.get(userId) : null;
     if (oldState.channelId) {
-      const session = voiceJoinTimes.get(userId);
-      const channelName = oldState.channel?.name ?? session?.channelName ?? "ห้องพูดคุย";
-      if (session) {
-        const remainingSeconds = Math.floor((Date.now() - (session.lastRewardAt || session.joinedAt)) / 1000);
-        const userCount = getUserCountInChannel(oldState.guild, oldState.channelId) + 1;
-        const parentId = oldState.channel?.parentId ?? session.parentId ?? null;
-        const member = oldState.member || newState.member;
-
-        const isMuted = Boolean(oldState.selfMute || oldState.serverMute || oldState.mute);
-        const isDeaf = Boolean(oldState.selfDeaf || oldState.serverDeaf || oldState.deaf);
-
-        // ถ้ามีเศษเวลาเกิน 10 นาที (CYCLE_SECONDS) และไมค์/หูฟังไม่แดง ให้คิดแต้มสตรอว์เบอร์รี่ส่วนที่เหลือ
-        if (remainingSeconds >= CYCLE_SECONDS && !isMuted && !isDeaf) {
-          await awardVoicePoints(userId, remainingSeconds, userCount, channelName, parentId, member, false);
-        }
-      }
-
-      // สรุปยอดแต้มที่สะสมมาทั้งหมดใน Session และส่งการ์ดแจ้งเตือนตอนออกจากห้อง (ถ้าได้รับแต้มสะสม >= 1)
-      await handleVoiceNotification(userId, 0, channelName, false);
       voiceJoinTimes.delete(userId);
     }
 
@@ -718,7 +746,34 @@ function setupVoicePoints(client) {
         channelId: newState.channelId,
         channelName: newState.channel?.name ?? null,
         parentId: newState.channel?.parentId ?? null,
+        sessionPointsEarned: 0,
       });
+    }
+
+    if (oldState.channelId) {
+      const channelName = oldState.channel?.name ?? oldSession?.channelName ?? "ห้องพูดคุย";
+      let finalEarned = 0;
+
+      if (oldSession) {
+        const remainingSeconds = Math.floor((Date.now() - (oldSession.lastRewardAt || oldSession.joinedAt)) / 1000);
+        const userCount = getUserCountInChannel(oldState.guild, oldState.channelId) + 1;
+        const parentId = oldState.channel?.parentId ?? oldSession.parentId ?? null;
+        const member = oldState.member || newState.member;
+
+        const isMuted = Boolean(oldState.selfMute || oldState.serverMute || oldState.mute);
+        const isDeaf = Boolean(oldState.selfDeaf || oldState.serverDeaf || oldState.deaf);
+
+        // ถ้ามีเศษเวลาเกิน 10 นาที (CYCLE_SECONDS) และไมค์/หูฟังไม่แดง ให้คิดแต้มสตรอว์เบอร์รี่ส่วนที่เหลือ
+        if (remainingSeconds >= CYCLE_SECONDS && !isMuted && !isDeaf) {
+          finalEarned = await awardVoicePoints(userId, remainingSeconds, userCount, channelName, parentId, member, false, oldSession);
+        }
+      }
+
+      // สรุปยอดแต้มที่สะสมมาทั้งหมดใน Session และส่งการ์ดแจ้งเตือนตอนออกจากห้องแค่ครั้งเดียว
+      await handleVoiceNotification(userId, finalEarned, channelName, false);
+    } else if (newState.channelId) {
+      // เพิ่งเข้าห้องใหม่ (ไม่ได้ย้ายมาจากห้องอื่น): ล้างยอดค้างใน Buffer เพื่อกันยอดเก่าค้างจากรอบก่อน/รีบอท
+      await resetNotifyBuffer(userId);
     }
 
     await syncVoiceState(

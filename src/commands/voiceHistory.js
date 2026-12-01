@@ -205,6 +205,71 @@ function calculateTotalDuration(logs, member) {
 }
 
 /**
+ * แปลงระยะเวลามิลลิวินาทีเป็นข้อความอ่านง่าย
+ * @param {number} ms
+ * @returns {string|null}
+ */
+function formatDurationMs(ms) {
+  if (typeof ms !== "number" || ms < 0) return null;
+  if (ms < 60000) {
+    const secs = Math.max(1, Math.floor(ms / 1000));
+    return `${secs} วินาที`;
+  }
+  const hours = Math.floor(ms / 3600000);
+  const minutes = Math.floor((ms % 3600000) / 60000);
+  if (hours > 0) {
+    return minutes > 0 ? `${hours} ชม. ${minutes} นาที` : `${hours} ชม.`;
+  }
+  return `${minutes} นาที`;
+}
+
+/**
+ * คำนวณระยะเวลาที่อยู่ในห้องแบบแยกรายการ (ทำก่อน filterLogsByPeriod เพื่อไม่ให้ช่วงเวลาข้ามกะขาดตอน)
+ * @param {Array} logs
+ * @param {GuildMember|null} member
+ * @returns {Array}
+ */
+function annotateLogsWithDuration(logs, member) {
+  const sorted = [...(logs || [])]
+    .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+    .map(log => ({ ...log }));
+
+  let activeSessionStart = null;
+  let lastActiveIndex = -1;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const log = sorted[i];
+    const ts = new Date(log.timestamp).getTime();
+
+    if (log.event_type === "join") {
+      activeSessionStart = ts;
+      lastActiveIndex = i;
+    } else if (log.event_type === "move") {
+      if (activeSessionStart !== null && ts >= activeSessionStart) {
+        log.durationMs = ts - activeSessionStart;
+      }
+      activeSessionStart = ts;
+      lastActiveIndex = i;
+    } else if (log.event_type === "leave") {
+      if (activeSessionStart !== null && ts >= activeSessionStart) {
+        log.durationMs = ts - activeSessionStart;
+      }
+      activeSessionStart = null;
+      lastActiveIndex = -1;
+    }
+  }
+
+  if (activeSessionStart !== null && lastActiveIndex >= 0 && member?.voice?.channel) {
+    const activeMs = Date.now() - activeSessionStart;
+    if (activeMs >= 0) {
+      sorted[lastActiveIndex].activeDurationMs = activeMs;
+    }
+  }
+
+  return sorted;
+}
+
+/**
  * รูปแบบแสดงรายละเอียดประวัติแต่ละแถว
  * @param {object} log 
  * @returns {string}
@@ -215,16 +280,23 @@ function formatLogLine(log) {
   const hh = String(thailandTime.getUTCHours()).padStart(2, '0');
   const mm = String(thailandTime.getUTCMinutes()).padStart(2, '0');
   const timeStr = `${hh}:${mm} น.`;
+  const durText = log.durationMs !== undefined ? formatDurationMs(log.durationMs) : null;
+  const activeDurText = log.activeDurationMs !== undefined ? formatDurationMs(log.activeDurationMs) : null;
 
   if (log.is_overnight) {
-    return `<:moderationvlow:1537404744983781406>⠀เข้าห้อง **\`${log.channel_name}\`** ${timeStr} *(สิงห้องต่อเนื่องตั้งแต่เมื่อวาน)*`;
+    const activeSuffix = activeDurText ? ` *(กำลังอยู่ในห้องมาแล้ว ${activeDurText})*` : "";
+    return `<:moderationvlow:1537404744983781406>⠀เข้าห้อง **\`${log.channel_name}\`** ${timeStr} *(สิงห้องต่อเนื่องตั้งแต่เมื่อวาน)*${activeSuffix}`;
   }
   if (log.event_type === "join") {
-    return `<:moderationvlow:1537404744983781406>⠀เข้าห้อง **\`${log.channel_name}\`** ${timeStr}`;
+    const activeSuffix = activeDurText ? ` *(กำลังอยู่ในห้องมาแล้ว ${activeDurText})*` : "";
+    return `<:moderationvlow:1537404744983781406>⠀เข้าห้อง **\`${log.channel_name}\`** ${timeStr}${activeSuffix}`;
   } else if (log.event_type === "move") {
-    return `<:moderationvmedium:1537404763233058908>⠀ย้ายห้อง → **\`${log.channel_name}\`** ${timeStr}`;
+    const durSuffix = durText ? ` *(อยู่ห้องเดิม ${durText})*` : "";
+    const activeSuffix = activeDurText ? ` *(กำลังอยู่ในห้องมาแล้ว ${activeDurText})*` : "";
+    return `<:moderationvmedium:1537404763233058908>⠀ย้ายห้อง → **\`${log.channel_name}\`** ${timeStr}${durSuffix}${activeSuffix}`;
   } else if (log.event_type === "leave") {
-    return `<:moderationvhighest:1537404779741847664>⠀ออกห้อง **\`${log.channel_name}\`** ${timeStr}`;
+    const durSuffix = durText ? ` *(อยู่ในห้อง ${durText})*` : "";
+    return `<:moderationvhighest:1537404779741847664>⠀ออกห้อง **\`${log.channel_name}\`** ${timeStr}${durSuffix}`;
   }
   return "";
 }
@@ -288,12 +360,13 @@ function buildVoiceHistoryPayload(targetUser, retrievedLogs, period, page, calle
 
   const { dateStr } = getTodayRangeUTC7();
 
-  // คำนวณระยะเวลารวมวันนี้
+  // คำนวณระยะเวลารวมวันนี้และระยะเวลาแยกรายการ
   const member = targetUser.member || null;
   const totalDuration = calculateTotalDuration(retrievedLogs, member);
+  const annotatedLogs = annotateLogsWithDuration(retrievedLogs, member);
 
   // กรอง log
-  const filteredLogs = filterLogsByPeriod(retrievedLogs, period);
+  const filteredLogs = filterLogsByPeriod(annotatedLogs, period);
 
   const ITEMS_PER_PAGE = 10;
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / ITEMS_PER_PAGE));

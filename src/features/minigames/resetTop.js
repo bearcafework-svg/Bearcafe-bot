@@ -635,40 +635,28 @@ async function buildTopLeaderboardPayload(guild, supabase, options = {}) {
     return `- ${emoji} <@0> — **<:15394trophy:1567879322537164820> __0__ <:strawberryv2:1520439075100688614> __0__**`;
   }
 
-  const top1to3Lines = [
-    formatRankLine(0, top10[0]),
-    formatRankLine(1, top10[1]),
-    formatRankLine(2, top10[2])
-  ].join("\n");
+  const top1to10Lines = Array.from({ length: 10 }, (_, idx) => formatRankLine(idx, top10[idx])).join("\n");
 
-  const top4to6Lines = [
-    formatRankLine(3, top10[3]),
-    formatRankLine(4, top10[4]),
-    formatRankLine(5, top10[5])
-  ].join("\n");
-
-  const top7to10Lines = [
-    formatRankLine(6, top10[6]),
-    formatRankLine(7, top10[7]),
-    formatRankLine(8, top10[8]),
-    formatRankLine(9, top10[9])
-  ].join("\n");
-
-  const monthName = activePeriod.monthName || "พฤศจิกายน";
+  const monthName = activePeriod.monthName || "ธันวาคม";
   const year = activePeriod.year || 2026;
-  const lastDay = activePeriod.lastDay || 30;
-  const nextMonthReportDate = activePeriod.nextMonthReportDate || "1 ธันวาคม 2026";
+  const lastDay = activePeriod.lastDay || 31;
+  const nextMonthReportDate = activePeriod.nextMonthReportDate || "1 มกราคม 2027";
 
-  const rulesContent = `## <:bee20000:1256669436350562355>︲__\` 𝖱𝖺𝗇𝗄 𝗍𝗁𝖾 𝗐𝗂𝗇𝗇𝖾𝗋𝗌 ₊ จัดอันดับประจำเดือน${monthName} 𓂃 \`__\n` +
+  const rulesContent = `## <:bee20000:1256669436350562355>︲__\` 𝖫𝖾𝖺𝖽𝖾𝗋𝖻𝗈𝖺𝗋𝖽 ₊ จัดอันดับหมีติดเกม! 𓂃 \`__\n` +
     `-# 1. **ระยะเวลากิจกรรม:** 1 ${monthName} ${year} – ${lastDay} ${monthName} ${year} เวลา 23:59 น.\n` +
     `-# 2. **มูลค่าของรางวัล:** มูลค่าที่ระบุเป็นเพียงมูลค่าประกอบการแสดงผล ไม่สามารถแลกเปลี่ยนหรือทดแทนเป็นเงินสดได้\n` +
     `-# 3. **การรับรางวัล:** ผู้ได้รับรางวัลต้องมารายงานตัวในวันที่ **${nextMonthReportDate}** ผ่านห้อง <#1524124116053917747> พร้อมแนบภาพหน้าจอจากห้อง <#1524123305471115287> เพื่อยืนยันสิทธิ์\n` +
     `-# 4. **ระยะเวลารับรางวัล:** ผู้ได้รับรางวัลมีเวลา **7 วันนับจากวันที่ ${nextMonthReportDate}** ในการยืนยันและรับรางวัล หากพ้นกำหนดจะถือว่าสละสิทธิ์\n` +
     `-# 5. **การยืนยันสิทธิ์:** ต้องแสดงหลักฐานให้ครบถ้วนตามที่กำหนด จึงจะสามารถรับรางวัลได้`;
 
-  const prize1Content = `## <:68492gift:1276130500410605609> : ห้องส่วนตัว 3 เดือน มูลค่า <:bankmoney:1567217849968234658> __117 บาท__\n${top1to3Lines}`;
-  const prize2Content = `## <:68492gift:1276130500410605609> : ยศตกแต่ง 5 ยศ มูลค่า <:bankmoney:1567217849968234658> __75 บาท__\n${top4to6Lines}`;
-  const prize3Content = `## <:68492gift:1276130500410605609> : บอทคุโบะพรีเมียมขั้น 1 <:22594lootbox:1538601553542512701> __4 รางวัล__\n${top7to10Lines}`;
+  const leaderboardContent = `## <:68492gift:1276130500410605609>︰รับสิทธิ์หมุนรางวัล __1 ครั้ง__\n${top1to10Lines}`;
+  const rewardsContent =
+    `## <a:61703throwingmoney:1432667865302958211>︰รายการของรางวัล\n` +
+    `1. ห้องส่วนตัว 1 เดือน มูลค่า <:bankmoney:1567217849968234658> **__39 บาท__**\n` +
+    `2. ยศพรีเมียม มูลค่า <:bankmoney:1567217849968234658> **__99 บาท__**\n` +
+    `3. ยศตกแต่ง 3 ยศ มูลค่า <:bankmoney:1567217849968234658> **__45 บาท__**\n` +
+    `4. เหรียญสุ่มรางวัล <:GachaCoin_bearcafe:1292889186403090482> **__30 เหรียญ__**\n` +
+    `5. แต้มกิจกรรม <:strawberryv2:1520439075100688614> **__3,000 แต้ม__**`;
 
   const resetTimestamp = lastResetAt ? Math.floor(lastResetAt / 1000) : Math.floor(Date.now() / 1000);
   const resetText = `<t:${resetTimestamp}:F>`;
@@ -700,7 +688,7 @@ async function buildTopLeaderboardPayload(guild, supabase, options = {}) {
           },
           {
             type: 10,
-            content: prize1Content
+            content: leaderboardContent
           },
           {
             type: 14,
@@ -709,16 +697,7 @@ async function buildTopLeaderboardPayload(guild, supabase, options = {}) {
           },
           {
             type: 10,
-            content: prize2Content
-          },
-          {
-            type: 14,
-            spacing: 1,
-            divider: true
-          },
-          {
-            type: 10,
-            content: prize3Content
+            content: rewardsContent
           },
           {
             type: 14,
@@ -737,10 +716,7 @@ async function buildTopLeaderboardPayload(guild, supabase, options = {}) {
               style: 1,
               type: 2,
               label: "อันดับของฉัน",
-              custom_id: "minigame_my_rank",
-              flow: {
-                actions: []
-              }
+              custom_id: "minigame_my_rank"
             }
           },
           {

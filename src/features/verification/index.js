@@ -14,7 +14,7 @@ const { createClient } = require("@supabase/supabase-js");
 const sharedConfig = require("../../sharedSettings.json");
 const { queueVerifiedMember } = require("./staffNotifier");
 const { blacklistPayload } = require("../shared/tarotComponents");
-const { safeShowModal, safeUpdate } = require("../../../utils/discordSafety");
+const { safeShowModal, safeUpdate, safeDeferReply } = require("../../../utils/discordSafety");
 
 // Supabase client initialization
 const supabase = createClient(
@@ -682,8 +682,8 @@ function setupVerification(client) {
 
       // ─── Button: ลงทะเบียน ──────────────────────────────────────────
       if (interaction.isButton() && interaction.customId === "p_323843380868026369") {
-        if (!interaction.deferred && !interaction.replied) {
-          await interaction.deferReply({ flags: 32768 | 64 }).catch(() => { });
+        if (!(await safeDeferReply(interaction, { flags: 32768 | 64 }))) {
+          return;
         }
 
         // Fetch fresh member details to bypass stale cache
@@ -698,21 +698,33 @@ function setupVerification(client) {
         const hasBlacklisted = member.roles.cache.some(r => BLOCKED_ROLES.includes(r.id));
         if (hasBlacklisted) {
           const payload = blacklistPayload(interaction.user.id);
-          payload.flags = 32768 | 64; // Ephemeral V2
-          return interaction.editReply(payload);
+          return interaction.editReply({
+            flags: 32768,
+            components: payload.components
+          }).catch(() => {});
         }
 
         // 2. Check banned words
         const bannedWord = await checkBannedName(member);
         if (bannedWord) {
           return interaction.editReply({
-            content: `❌ ชื่อของคุณมีคำไม่เหมาะสมที่ระบบไม่อนุญาตค่ะ (ตรวจพบคำว่า: **${bannedWord}**)\n\n**กรุณาเปลี่ยนชื่อใหม่ของคุณก่อนกดลงทะเบียนอีกครั้งนะคะ!**\n*หากพบว่าหลังจากเข้ากลุ่มมีการเปลี่ยนชื่อกลับไปเป็นชื่อที่ไม่ดีหรือแฝงคำไม่สุภาพ จะถูกลงโทษตามกฎของเซิร์ฟเวอร์ทันทีค่ะ*`,
-            flags: 64 // Ephemeral
-          });
+            flags: 32768,
+            components: [{
+              type: 17,
+              components: [{
+                type: 10,
+                content: `❌ ชื่อของคุณมีคำไม่เหมาะสมที่ระบบไม่อนุญาตค่ะ (ตรวจพบคำว่า: **${bannedWord}**)\n\n**กรุณาเปลี่ยนชื่อใหม่ของคุณก่อนกดลงทะเบียนอีกครั้งนะคะ!**\n*หากพบว่าหลังจากเข้ากลุ่มมีการเปลี่ยนชื่อกลับไปเป็นชื่อที่ไม่ดีหรือแฝงคำไม่สุภาพ จะถูกลงโทษตามกฎของเซิร์ฟเวอร์ทันทีค่ะ*`
+              }]
+            }]
+          }).catch(() => {});
         }
 
         // 3. Send registration options menu directly (ephemeral component v2)
-        await interaction.editReply(getRegPanelPayload());
+        const regPayload = getRegPanelPayload();
+        await interaction.editReply({
+          flags: 32768,
+          components: regPayload.components
+        }).catch(() => {});
       }
 
       // ─── Interaction: Select Menu Registration Method ─────────────────

@@ -75,10 +75,20 @@ async function getUserPoints(supabase, userId) {
 }
 
 /**
- * ปรับปรุงแต้มสะสมของผู้ใช้ (ใช้ Lock ป้องกัน Race Condition)
+ * ปรับปรุงแต้มสะสมของผู้ใช้ (กรณีเพิ่มแต้มจะผ่าน addPointsWithCap ติด Daily Cap และ Overflow Cap)
  */
-async function updateUserPoints(supabase, userId, delta) {
+async function updateUserPoints(supabase, userId, delta, member = null) {
   if (!supabase || !userId || delta === 0) return 0;
+  if (delta > 0) {
+    try {
+      const { addPointsWithCap } = require("../../utils/pointManager");
+      const res = await addPointsWithCap(supabase, member, userId, delta);
+      return res?.points ?? 0;
+    } catch (err) {
+      console.error("[gachapon] updateUserPoints error:", err.message);
+      return 0;
+    }
+  }
   return withUserPointLock(userId, async () => {
     try {
       const current = await getUserPoints(supabase, userId);

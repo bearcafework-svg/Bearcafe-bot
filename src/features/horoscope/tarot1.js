@@ -42,29 +42,46 @@ async function getUserRow(supabase, userId) {
   return data ?? { points: 0, tarot_point: 0, mission_claimed: false };
 }
 
-// ─── Helper: atomic upsert แต้ม ──────────────────────────────────────────────
-async function addPoints(supabase, userId, pointsDelta, tarotPointDelta = 0) {
-  const { data, error } = await supabase.rpc('add_tarot_points', {
-    p_discord_id: userId,
-    p_points_delta: pointsDelta,
-    p_tarot_delta: tarotPointDelta,
-  });
-  if (error) {
-    console.error('[tarot1] addPoints RPC error:', error.message);
-    // fallback non-atomic (กรณียังไม่ได้สร้าง RPC)
-    const row = await getUserRow(supabase, userId);
-    const newPoints = (row.points ?? 0) + pointsDelta;
-    const newTarotPoint = (row.tarot_point ?? 0) + tarotPointDelta;
-    await supabase.from('user_points').upsert(
-      { discord_id: userId, points: newPoints, tarot_point: newTarotPoint },
-      { onConflict: 'discord_id' }
-    );
+const { withUserPointLock, addPointsWithCap } = require('../../utils/pointManager');
+
+// ─── Helper: เพิ่มแต้มผ่าน addPointsWithCap (ติด Daily Cap + Overflow Cap) และอัปเดต tarot_point ───
+async function addPoints(supabase, userId, pointsDelta, tarotPointDelta = 0, member = null) {
+  return withUserPointLock(userId, async () => {
+    let newPoints = 0;
+    if (pointsDelta > 0) {
+      const pointRes = await addPointsWithCap(supabase, member, userId, pointsDelta);
+      newPoints = pointRes?.points ?? 0;
+    } else {
+      const row = await getUserRow(supabase, userId);
+      newPoints = row.points ?? 0;
+    }
+
+    let newTarotPoint = 0;
+    if (tarotPointDelta !== 0) {
+      const { data, error } = await supabase.rpc('add_tarot_points', {
+        p_discord_id: userId,
+        p_points_delta: 0,
+        p_tarot_delta: tarotPointDelta,
+      });
+      if (error) {
+        console.error('[tarot1] addTarotPoint RPC error:', error.message);
+        const row = await getUserRow(supabase, userId);
+        newTarotPoint = (row.tarot_point ?? 0) + tarotPointDelta;
+        await supabase.from('user_points').upsert(
+          { discord_id: userId, tarot_point: newTarotPoint },
+          { onConflict: 'discord_id' }
+        );
+      } else {
+        const rpcRow = data?.[0] ?? { new_tarot_point: 0 };
+        newTarotPoint = rpcRow.new_tarot_point ?? rpcRow.tarot_point ?? 0;
+      }
+    } else {
+      const row = await getUserRow(supabase, userId);
+      newTarotPoint = row.tarot_point ?? 0;
+    }
+
     return { newPoints, newTarotPoint };
-  }
-  const row = data?.[0] ?? { new_points: 0, new_tarot_point: 0 };
-  const newPoints = row.new_points ?? row.points ?? 0;
-  const newTarotPoint = row.new_tarot_point ?? row.tarot_point ?? 0;
-  return { newPoints, newTarotPoint };
+  });
 }
 
 // ─── Helper: Progress Bar ─────────────────────────────────────────────────────
@@ -234,14 +251,8 @@ function buildCombinedPayload(card, earnedPoints, tarotPoint, isComplete) {
 
 // ─── Setup ──────────────────────────────────────────────────────────–
 function setupTarot1(client) {
-
-  const supabaseUrl = process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL;
-  const supabaseKey = process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabase = createClient(
-    supabaseUrl,
-    supabaseKey,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require('../../services/supabaseClient');
+  const supabase = getSupabaseClient();
 
   // ── Listener: ข้อความ "ดูคำทำนาย" ────────────────────────────────────────
   client.on('messageCreate', async (message) => {

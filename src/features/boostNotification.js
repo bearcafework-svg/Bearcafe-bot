@@ -46,10 +46,7 @@ function extractBoostCount(content) {
 
 async function addPoints(supabase, member, userId, pointsDelta) {
   try {
-    const res = await addPointsWithCap(supabase, member, userId, pointsDelta, {
-      ignoreDailyCap: true,
-      allowOverflowExceedCap: true
-    });
+    const res = await addPointsWithCap(supabase, member, userId, pointsDelta);
     return res.points;
   } catch (err) {
     console.error("[boostNotification] addPoints error:", err.message);
@@ -58,13 +55,8 @@ async function addPoints(supabase, member, userId, pointsDelta) {
 }
 
 function setupBoostNotification(client) {
-  const supabaseUrl = process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL;
-  const supabaseKey = process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabase = createClient(
-    supabaseUrl,
-    supabaseKey,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require("../services/supabaseClient");
+  const supabase = getSupabaseClient();
 
   client.on("messageCreate", async (message) => {
     // Check if it's in a guild, not sent by a user bot (system messages are usually sent by Discord system/user/author)

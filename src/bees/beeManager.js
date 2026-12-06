@@ -97,14 +97,11 @@ const activeSessions = new Map();
 let autoSpawnTimer = null;
 let supabaseClient = null;
 
-// Helper: ดึง/สร้าง Supabase Client
+// Helper: ดึง Supabase Client ผ่าน Singleton (พร้อม Traffic Guard)
 function getSupabase() {
-  const url = process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseClient && url && key) {
-    supabaseClient = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-    });
+  if (!supabaseClient) {
+    const { getSupabaseClient } = require('../services/supabaseClient');
+    supabaseClient = getSupabaseClient();
   }
   return supabaseClient;
 }
@@ -416,31 +413,33 @@ async function getUserPoints(userId) {
   }
 }
 
-// ─── DB Helper: อัปเดตแต้มของผู้ใช้ ───────────────────────────────────────────
-async function updateUserPoints(userId, delta) {
+// ─── DB Helper: อัปเดตแต้มของผู้ใช้ (กรณีบวกแต้มจะผ่าน addPointsWithCap ติด Daily Cap) ───
+async function updateUserPoints(userId, delta, member = null) {
   const supabase = getSupabase();
-  if (!supabase) return 0;
-  try {
-    const { data, error } = await supabase.rpc('add_tarot_points', {
-      p_discord_id: userId,
-      p_points_delta: delta,
-      p_tarot_delta: 0
-    });
-    if (error) {
-      console.warn('[bees] RPC add_tarot_points failed, using upsert fallback:', error.message);
+  if (!supabase || !delta) return 0;
+  if (delta > 0) {
+    try {
+      const res = await sharedAddPointsWithCap(supabase, member, userId, delta);
+      return res?.points ?? 0;
+    } catch (e) {
+      console.error('[bees] updateUserPoints error:', e.message);
+      return 0;
+    }
+  }
+  return withUserPointLock(userId, async () => {
+    try {
       const current = await getUserPoints(userId);
-      const newPoints = current + delta;
+      const newPoints = Math.max(0, current + delta);
       await supabase.from('user_points').upsert(
-        { discord_id: userId, points: newPoints },
+        { discord_id: userId, points: newPoints, updated_at: new Date().toISOString() },
         { onConflict: 'discord_id' }
       );
       return newPoints;
+    } catch (e) {
+      console.error('[bees] updateUserPoints error:', e.message);
+      return 0;
     }
-    return data?.[0]?.new_points ?? 0;
-  } catch (e) {
-    console.error('[bees] updateUserPoints error:', e.message);
-    return 0;
-  }
+  });
 }
 
 const { withUserPointLock, addPointsWithCap: sharedAddPointsWithCap } = require('../utils/pointManager');
@@ -464,15 +463,12 @@ async function setUserPoints(userId, targetPoints) {
   });
 }
 
-// ─── DB Helper: เพิ่มแต้มพร้อมตรวจสอบเพดานแต้ม (Point Cap & Overflow) ────────────────────
+// ─── DB Helper: เพิ่มแต้มพร้อมตรวจสอบเพดานแต้ม (Daily Cap, Point Cap & Overflow Cap) ───
 async function addPointsWithCap(userId, delta, member = null) {
   const supabase = getSupabase();
   const maxPoints = getMaxPoints(member);
   if (!supabase) return { newPoints: 0, capped: false, maxPoints };
-  const res = await sharedAddPointsWithCap(supabase, member, userId, delta, {
-    ignoreDailyCap: true,
-    allowOverflowExceedCap: false
-  });
+  const res = await sharedAddPointsWithCap(supabase, member, userId, delta);
   return { newPoints: res.points, capped: res.toWallet < delta, maxPoints };
 }
 

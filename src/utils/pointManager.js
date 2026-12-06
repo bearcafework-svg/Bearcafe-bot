@@ -81,8 +81,10 @@ async function autoDrainOverflow(supabase, member, userId) {
       return { drained: 0, points: row?.points ?? 0, overflow: 0, overflowExpiresAt: null };
     }
 
-    const calculatedCap = member ? getMaxPoints(member) : 750;
-    const maxCap = member ? Math.max(calculatedCap, row.max_cap ?? 750) : (row.max_cap ?? calculatedCap);
+    const hasMemberRoles = Boolean(member && member.roles);
+    const calculatedCap = hasMemberRoles ? getMaxPoints(member) : 750;
+    const maxCap = hasMemberRoles ? calculatedCap : (row.max_cap ?? calculatedCap);
+    const overflowCap = getOverflowCap(maxCap, member);
 
     let currentPoints = row.points ?? 0;
     const cleaned = checkAndCleanExpiredOverflow(row);
@@ -90,16 +92,22 @@ async function autoDrainOverflow(supabase, member, userId) {
     let overflowExpiresAt = cleaned.overflowExpiresAt;
 
     let drained = 0;
-    let needsUpdate = false;
+    let needsUpdate = maxCap !== row.max_cap;
 
-    // 1. ตรวจสอบหากแต้มกระเป๋าหลักล้นเพดาน (Over-cap Rebalance) ให้โอนเข้าแต้มส่วนเกินอัตโนมัติ
+    // 1. ตรวจสอบหากแต้มกระเป๋าหลักล้นเพดาน (Over-cap Rebalance) ให้โอนเข้าแต้มส่วนเกินอัตโนมัติ (จำกัดไม่เกิน overflowCap)
     if (currentPoints > maxCap) {
       const excess = currentPoints - maxCap;
       currentPoints = maxCap;
-      overflowPoints += excess;
-      if (!overflowExpiresAt) {
+      overflowPoints = Math.min(overflowPoints + excess, overflowCap);
+      if (overflowPoints > 0 && !overflowExpiresAt) {
         overflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       }
+      needsUpdate = true;
+    }
+
+    // 1.5 ตัดยอดแต้มส่วนเกินที่ค้างเกินเพดานให้เหลือไม่เกิน overflowCap ทันที
+    if (overflowPoints > overflowCap) {
+      overflowPoints = overflowCap;
       needsUpdate = true;
     }
 
@@ -228,8 +236,9 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
       console.error('[pointManager] fetch error:', error.message);
     }
 
-    const calculatedCap = member ? getMaxPoints(member) : 750;
-    const maxCap = Math.max(calculatedCap, row?.max_cap ?? 750);
+    const hasMemberRoles = Boolean(member && member.roles);
+    const calculatedCap = hasMemberRoles ? getMaxPoints(member) : 750;
+    const maxCap = hasMemberRoles ? calculatedCap : (row?.max_cap ?? 750);
     const dailyCap = getDailyCap(maxCap, member);
     const overflowCap = getOverflowCap(maxCap, member);
 
@@ -242,18 +251,25 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
     let overflowPoints = cleaned.overflowPoints;
     let overflowExpiresAt = cleaned.overflowExpiresAt;
 
-    // หากแต้มกระเป๋าเดิมล้นเพดานอยู่แล้ว ให้ผลักส่วนเกินเข้า overflow ทันที
+    // หากแต้มกระเป๋าเดิมล้นเพดานอยู่แล้ว ให้ผลักส่วนเกินเข้า overflow ทันที (จำกัดไม่เกิน overflowCap)
     if (currentPoints > maxCap) {
       const excess = currentPoints - maxCap;
       currentPoints = maxCap;
-      overflowPoints += excess;
-      if (!overflowExpiresAt) {
+      overflowPoints = Math.min(overflowPoints + excess, overflowCap);
+      if (overflowPoints > 0 && !overflowExpiresAt) {
         overflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       }
     }
 
+    // ตัดยอดแต้มส่วนเกินที่ค้างเกินเพดานให้เหลือไม่เกิน overflowCap ทันที
+    let overflowClamped = false;
+    if (overflowPoints > overflowCap) {
+      overflowPoints = overflowCap;
+      overflowClamped = true;
+    }
+
     if (!ignoreDailyCap && dailyPoints >= dailyCap) {
-      if (cleaned.wasExpired || currentPoints !== (row?.points ?? 0)) {
+      if (cleaned.wasExpired || overflowClamped || currentPoints !== (row?.points ?? 0)) {
         await supabase.from('user_points').update({
           points: currentPoints,
           max_cap: maxCap,
@@ -284,12 +300,13 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
     const toWallet = Math.min(allowedToAdd, spaceInWallet);
     const remainder = allowedToAdd - toWallet;
 
-    const spaceInOverflow = options.allowOverflowExceedCap ? remainder : Math.max(0, overflowCap - overflowPoints);
+    // บังคับเพดาน overflowCap 100% ทุกกรณี ไม่มีข้อยกเว้น
+    const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
     const toOverflow = Math.min(remainder, spaceInOverflow);
 
     const actualEarned = toWallet + toOverflow;
 
-    if (actualEarned <= 0 && currentPoints === (row?.points ?? 0) && !cleaned.wasExpired) {
+    if (actualEarned <= 0 && currentPoints === (row?.points ?? 0) && !cleaned.wasExpired && !overflowClamped) {
       return {
         awarded: 0,
         toWallet: 0,

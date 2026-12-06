@@ -8,7 +8,7 @@ const { blacklistPayload } = require('../features/shared/tarotComponents');
 const FLAG_V2 = 32768; // MessageFlags.IsComponentsV2
 const FLAG_EPHEMERAL = 64; // MessageFlags.Ephemeral
 
-const { getTodayBangkok, getDailyCap, getOverflowCap, getDailyResetTimestamp, checkAndCleanExpiredOverflow, autoDrainOverflow, withUserPointLock } = require('../utils/pointManager');
+const { getTodayBangkok, getDailyCap, getOverflowCap, getDailyResetTimestamp, checkAndCleanExpiredOverflow, autoDrainOverflow, withUserPointLock, addPointsWithCap } = require('../utils/pointManager');
 
 const LIMITED_ROLE_ID = cfg?.limited_role?.role_id || '1383998275711012956';
 const LIMITED_BONUS_CAP = cfg?.limited_role?.bonus_max_cap ?? 15000;
@@ -719,45 +719,10 @@ function setupMyPoints(client) {
         const overflowCap = getOverflowCap(maxCap, interaction.member);
         if (codeData.reward_type === 'points' || codeData.reward_type === 'both') {
           pointsAdded = codeData.points ?? 0;
-          granted.pointsAdded = pointsAdded;
-
-          const { data: userRow } = await supabase
-            .from('user_points')
-            .select('points, max_cap, overflow_points, overflow_expires_at')
-            .eq('discord_id', userId)
-            .maybeSingle();
-
-          currentPoints = userRow?.points ?? 0;
-          const cleaned = checkAndCleanExpiredOverflow(userRow);
-          let overflowPoints = cleaned.overflowPoints;
-          let overflowExpiresAt = cleaned.overflowExpiresAt;
-
-          const spaceInWallet = Math.max(0, maxCap - currentPoints);
-          const toWallet = Math.min(pointsAdded, spaceInWallet);
-          const remainder = pointsAdded - toWallet;
-          const spaceInOverflow = Math.max(0, overflowCap - overflowPoints);
-          const toOverflow = Math.min(remainder, spaceInOverflow);
-
-          const newPoints = currentPoints + toWallet;
-          newOverflowPoints = overflowPoints + toOverflow;
-          let newOverflowExpiresAt = overflowExpiresAt;
-
-          if (toOverflow > 0) {
-            if (overflowPoints === 0 || !overflowExpiresAt) {
-              newOverflowExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-            }
-          }
-
-          await supabase.from('user_points').upsert({
-            discord_id: userId,
-            points: newPoints,
-            max_cap: maxCap,
-            overflow_points: newOverflowPoints,
-            overflow_expires_at: newOverflowExpiresAt,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'discord_id' });
-
-          currentPoints = newPoints;
+          const pointRes = await addPointsWithCap(supabase, interaction.member, userId, pointsAdded);
+          granted.pointsAdded = pointRes?.awarded ?? 0;
+          currentPoints = pointRes?.points ?? 0;
+          newOverflowPoints = pointRes?.overflowPoints ?? 0;
         }
 
         // จัดการยศ

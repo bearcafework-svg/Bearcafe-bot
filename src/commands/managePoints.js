@@ -4,7 +4,7 @@
 // การแสดงผล: Component 1 & 2 เป็น Ephemeral ส่วน Component 3 ส่งลงห้องปัจจุบันแบบสาธารณะ
 
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require("discord.js");
-const { createClient } = require("@supabase/supabase-js");
+const { getSupabaseClient } = require("../services/supabaseClient");
 const {
   registerCommand,
   registerSelectMenu,
@@ -45,29 +45,8 @@ const TYPE_MAP = {
   },
 };
 
-const SUPABASE_2_URL =
-  process.env.POINTS_SUPABASE_URL ||
-  process.env.HEALJAI_SUPABASE_URL ||
-  process.env.SUPABASE_URL ||
-  "https://fqzhcpzxdlnvhvlqspgc.supabase.co";
-
-const SUPABASE_2_KEY =
-  process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.HEALJAI_SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-let supabase2Instance = null;
 function getSupabase2Client() {
-  if (!supabase2Instance) {
-    supabase2Instance = createClient(SUPABASE_2_URL, SUPABASE_2_KEY, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-    });
-  }
-  return supabase2Instance;
+  return getSupabaseClient();
 }
 
 const ALLOWED_STAFF_ROLE_IDS = [
@@ -433,13 +412,16 @@ function setupManagePoints(client) {
           if (action === "add") {
             const pointRes = await addPointsWithCap(supabase, targetMember, targetUserId, amount, {
               ignoreDailyCap: true,
-              allowOverflowExceedCap: true,
             });
             newPoints = pointRes.points;
             newVal = newPoints;
-            changeText = `+${amount.toLocaleString("en-US")}`;
+            const awarded = pointRes.awarded ?? 0;
+            changeText = `+${awarded.toLocaleString("en-US")}`;
             if (pointRes.toOverflow > 0) {
               changeText += ` (เข้ากระเป๋า ${pointRes.toWallet.toLocaleString("en-US")}, เข้าแต้มส่วนเกิน ${pointRes.toOverflow.toLocaleString("en-US")})`;
+            }
+            if (awarded < amount) {
+              changeText += ` [เต็มเพดานแล้ว จากที่สั่ง +${amount.toLocaleString("en-US")}]`;
             }
           } else {
             newPoints = Math.max(0, currentPoints - amount);

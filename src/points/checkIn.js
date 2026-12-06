@@ -16,32 +16,6 @@ const { addPointsWithCap } = require('../utils/pointManager');
 const FLAG_V2 = MessageFlags.IsComponentsV2; // 32768
 const FLAG_EPHEMERAL = MessageFlags.Ephemeral; // 64
 
-// ─── Helper: atomic upsert แต้ม ──────────────────────────────────────────────
-async function addPoints(supabase, userId, pointsDelta) {
-  const { data, error } = await supabase.rpc('add_tarot_points', {
-    p_discord_id: userId,
-    p_points_delta: pointsDelta,
-    p_tarot_delta: 0,
-  });
-  if (error) {
-    console.error('[checkIn] addPoints RPC error:', error.message);
-    // Fallback if RPC fails
-    const { data: row } = await supabase
-      .from('user_points')
-      .select('points')
-      .eq('discord_id', userId)
-      .single();
-      
-    const newPoints = (row?.points ?? 0) + pointsDelta;
-    await supabase.from('user_points').upsert(
-      { discord_id: userId, points: newPoints },
-      { onConflict: 'discord_id' }
-    );
-    return newPoints;
-  }
-  return data?.[0]?.new_points ?? 0;
-}
-
 // ─── Random Reward ────────────────────────────────────────────────────────────
 function rollReward() {
   const totalWeight = cfg.tiers.reduce((sum, t) => sum + Math.max(0, Number(t.rate || 0)), 0);
@@ -141,11 +115,8 @@ function buildClaimPayload(tier, nextCooldownTimestamp, premiumRoleInfo) {
 
 // ─── Setup ────────────────────────────────────────────────────────────────
 function setupCheckIn(client) {
-  const supabase = createClient(
-    process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL,
-    process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require('../services/supabaseClient');
+  const supabase = getSupabaseClient();
 
   client.on('messageCreate', async (message) => {
     if (!message.guild) return;

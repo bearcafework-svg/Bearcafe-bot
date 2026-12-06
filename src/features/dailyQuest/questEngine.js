@@ -37,40 +37,41 @@ function getNextMidnightTimestamp() {
   return Math.floor((now.getTime() + diffMs) / 1000);
 }
 
-const { withUserPointLock } = require("../../utils/pointManager");
+const { withUserPointLock, addPointsWithCap } = require("../../utils/pointManager");
 
 /**
- * อัปเดตแต้มของผู้ใช้ (เพิ่ม/ลด) ผ่าน RPC หรือ table user_points
+ * อัปเดตแต้มของผู้ใช้ (เพิ่มผ่าน addPointsWithCap ที่ติด Daily Cap และ Overflow Cap)
  * @param {object} supabase
  * @param {string} userId
  * @param {number} delta
+ * @param {object|null} member
  * @returns {Promise<number>}
  */
-async function updateUserPoints(supabase, userId, delta) {
-  if (!supabase || !userId) return 0;
+async function updateUserPoints(supabase, userId, delta, member = null) {
+  if (!supabase || !userId || !delta) return 0;
+  if (delta > 0) {
+    try {
+      const res = await addPointsWithCap(supabase, member, userId, delta);
+      return res?.points ?? 0;
+    } catch (err) {
+      console.error("[dailyQuest] updateUserPoints error:", err.message);
+      return 0;
+    }
+  }
   return withUserPointLock(userId, async () => {
     try {
-      const { data, error } = await supabase.rpc("add_tarot_points", {
-        p_discord_id: userId,
-        p_points_delta: delta,
-        p_tarot_delta: 0
-      });
-      if (error) {
-        // Fallback: ดึงและ upsert ลง table user_points
-        const { data: userData } = await supabase
-          .from("user_points")
-          .select("points")
-          .eq("discord_id", userId)
-          .maybeSingle();
+      const { data: userData } = await supabase
+        .from("user_points")
+        .select("points")
+        .eq("discord_id", userId)
+        .maybeSingle();
 
-        const newPoints = (userData?.points || 0) + delta;
-        await supabase.from("user_points").upsert(
-          { discord_id: userId, points: newPoints },
-          { onConflict: "discord_id" }
-        );
-        return newPoints;
-      }
-      return data?.[0]?.new_points ?? 0;
+      const newPoints = Math.max(0, (userData?.points || 0) + delta);
+      await supabase.from("user_points").upsert(
+        { discord_id: userId, points: newPoints, updated_at: new Date().toISOString() },
+        { onConflict: "discord_id" }
+      );
+      return newPoints;
     } catch (err) {
       console.error("[dailyQuest] updateUserPoints error:", err.message);
       return 0;

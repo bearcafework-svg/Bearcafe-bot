@@ -193,8 +193,20 @@ function setupVoicePoints(client) {
           const rawExpiresAt = row?.overflow_expires_at ? new Date(row.overflow_expires_at).getTime() : null;
           let overflowPoints = (rawExpiresAt && now > rawExpiresAt) ? 0 : (row?.overflow_points ?? 0);
           let overflowExpiresAt = (rawExpiresAt && now > rawExpiresAt) ? null : (row?.overflow_expires_at ?? null);
+          let overflowClamped = false;
+          if (overflowPoints > overflowCap) {
+            overflowPoints = overflowCap;
+            overflowClamped = true;
+          }
 
           if (dailyPoints >= dailyCap) {
+            if (overflowClamped || (rawExpiresAt && now > rawExpiresAt)) {
+              await supabase.from("user_points").update({
+                overflow_points: overflowPoints,
+                overflow_expires_at: overflowExpiresAt,
+                updated_at: new Date().toISOString()
+              }).eq("discord_id", userId);
+            }
             // แม้แต้มหลักเต็ม ยังเปิดโอกาสสุ่มดรอป Star Coin ในรอบเรียลไทม์ได้
             if (isRealtimeCycle) {
               try {
@@ -220,10 +232,10 @@ function setupVoicePoints(client) {
 
           const earned = toWallet + toOverflow;
           if (earned <= 0) {
-            if (rawExpiresAt && now > rawExpiresAt) {
+            if (overflowClamped || (rawExpiresAt && now > rawExpiresAt)) {
               await supabase.from("user_points").update({
-                overflow_points: 0,
-                overflow_expires_at: null,
+                overflow_points: overflowPoints,
+                overflow_expires_at: overflowExpiresAt,
                 updated_at: new Date().toISOString()
               }).eq("discord_id", userId);
             }

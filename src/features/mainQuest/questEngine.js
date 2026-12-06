@@ -17,36 +17,41 @@ const {
 let lastBoardEditTimestamp = 0;
 let isAwardingInProgress = false;
 
+const { withUserPointLock, addPointsWithCap } = require("../../utils/pointManager");
+
 /**
- * เพิ่ม/หักแต้มสะสมของผู้ใช้ผ่าน Supabase RPC หรือ fallback table
+ * เพิ่ม/หักแต้มสะสมของผู้ใช้ (กรณีเพิ่มแต้มจะผ่าน addPointsWithCap ติด Daily Cap และ Overflow Cap)
  */
-async function updateUserPoints(supabase, userId, delta) {
-  if (!supabase || !userId) return 0;
-  try {
-    const { data, error } = await supabase.rpc("add_tarot_points", {
-      p_discord_id: userId,
-      p_points_delta: delta,
-      p_tarot_delta: 0
-    });
-    if (error) {
+async function updateUserPoints(supabase, userId, delta, member = null) {
+  if (!supabase || !userId || !delta) return 0;
+  if (delta > 0) {
+    try {
+      const res = await addPointsWithCap(supabase, member, userId, delta);
+      return res?.points ?? 0;
+    } catch (err) {
+      console.error("[mainQuest] updateUserPoints error:", err.message);
+      return 0;
+    }
+  }
+  return withUserPointLock(userId, async () => {
+    try {
       const { data: userData } = await supabase
         .from("user_points")
         .select("points")
         .eq("discord_id", userId)
         .maybeSingle();
 
-      const newPoints = (userData?.points || 0) + delta;
+      const newPoints = Math.max(0, (userData?.points || 0) + delta);
       await supabase.from("user_points").upsert(
-        { discord_id: userId, points: newPoints },
+        { discord_id: userId, points: newPoints, updated_at: new Date().toISOString() },
         { onConflict: "discord_id" }
       );
       return newPoints;
+    } catch (err) {
+      console.error("[mainQuest] updateUserPoints error:", err.message);
+      return 0;
     }
-    return data?.[0]?.new_points ?? 0;
-  } catch (err) {
-    console.error("[mainQuest] updateUserPoints error:", err.message);
-    return 0;
-  }
+  });
 }
 
 // ─────────────────────────────────────────────────────────────

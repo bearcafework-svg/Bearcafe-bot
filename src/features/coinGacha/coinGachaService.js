@@ -163,10 +163,7 @@ async function executeCoinRoll(user, member) {
 
           try {
             if (typeof addPointsWithCap === "function") {
-              await addPointsWithCap(sb, member, userId, compPoints, {
-                ignoreDailyCap: true,
-                allowOverflowExceedCap: true
-              });
+              await addPointsWithCap(sb, member, userId, compPoints);
             } else {
               const { data: cur } = await sb.from("user_points").select("points").eq("discord_id", userId).maybeSingle();
               const curPoints = (cur && cur.points) ? Number(cur.points) : 0;
@@ -193,10 +190,7 @@ async function executeCoinRoll(user, member) {
         const pts = Number(rollResult.points_reward);
         try {
           if (typeof addPointsWithCap === "function") {
-            await addPointsWithCap(sb, member, userId, pts, {
-              ignoreDailyCap: true,
-              allowOverflowExceedCap: true
-            });
+            await addPointsWithCap(sb, member, userId, pts);
           } else {
             const { data: cur } = await sb.from("user_points").select("points").eq("discord_id", userId).maybeSingle();
             const curPoints = (cur && cur.points) ? Number(cur.points) : 0;
@@ -365,10 +359,8 @@ async function claimFirstTimeBonus(executorMember, targetUser) {
     let newPoints = 500;
     try {
       if (typeof addPointsWithCap === "function") {
-        const pointRes = await addPointsWithCap(sb, executorMember, targetId, 500, {
-          ignoreDailyCap: true,
-          allowOverflowExceedCap: true
-        });
+        const targetMember = await executorMember?.guild?.members?.fetch(targetId).catch(() => null);
+        const pointRes = await addPointsWithCap(sb, targetMember, targetId, 500);
         newPoints = pointRes?.points ?? 500;
         await sb
           .from("user_points")

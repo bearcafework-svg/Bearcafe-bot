@@ -15,6 +15,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
+const ws = require('ws');
+if (!globalThis.WebSocket) {
+  globalThis.WebSocket = ws;
+}
 const { createClient } = require('@supabase/supabase-js');
 
 // 1. โหลดโมดูล PM2 (รองรับทั้งแบบติดตั้งในโปรเจกต์ และแบบ Global บน VPS)

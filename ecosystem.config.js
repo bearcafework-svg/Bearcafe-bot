@@ -42,6 +42,17 @@ module.exports = {
         NODE_ENV: "production",
         KUMA_HEALTH_PORT: 8002
       }
+    },
+    {
+      name: "bearcafe-monitor",
+      script: "scripts/telegram-monitor.js",
+      instances: 1,
+      autorestart: true,
+      watch: false,
+      max_memory_restart: "200M",
+      env: {
+        NODE_ENV: "production"
+      }
     }
   ]
 };

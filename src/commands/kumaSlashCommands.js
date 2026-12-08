@@ -5,9 +5,7 @@ const { PermissionFlagsBits, ChannelType } = require("discord.js");
 const { POINTS_SLASH_COMMANDS } = require("../akari/commands/pointsCommands");
 const { HELP_SLASH_COMMANDS } = require("../akari/commands/helpCommands");
 const { PREVIEW_SLASH_COMMANDS } = require("../akari/commands/previewCommands");
-const { SETTING_VOICE_SLASH_COMMAND } = require("../akari/commands/voiceCommands");
 const { SET_SLASH_COMMAND, WELCOME_ALLOWED_GUILD_ID } = require("../akari/services/memberWelcomeService");
-const { NOTIFY_SLASH_COMMAND } = require("../akari/services/discoveryNotifyService");
 
 const KUMA_GAME_NAMES = {
   1: "🎮︲เติมคำศัพท์-ไทย",
@@ -51,61 +49,12 @@ const KUMA_SLASH_COMMANDS = [
     default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
   },
 
-  // 3. /ผูกห้องเกม (set-game)
-  {
-    name: "ผูกห้องเกม",
-    description: "เลือกมินิเกมที่อยากเล่นไปผูกไว้ในห้องแชทที่ต้องการ",
-    dm_permission: false,
-    default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
-    options: [
-      {
-        name: "เกม",
-        description: "เลือกมินิเกมที่ต้องการผูกกับห้องนี้",
-        type: 4, // INTEGER
-        required: true,
-        choices: Object.entries(AKARI_GAME_NAMES)
-          .filter(([id]) => !TEMPORARY_DISABLED_GAME_IDS.includes(parseInt(id, 10)))
-          .map(([id, name]) => ({
-            name: name,
-            value: parseInt(id, 10),
-          })),
-      },
-      {
-        name: "ห้อง",
-        description: "เลือกห้องข้อความที่จะใช้เล่นมินิเกมนี้",
-        type: 7, // CHANNEL
-        channel_types: [ChannelType.GuildText],
-        required: true,
-      },
-    ],
-  },
-
-  // 4. /ถอดห้องเกม (remove-game)
-  {
-    name: "ถอดห้องเกม",
-    description: "ยกเลิกการผูกมินิเกมออกจากห้อง (ไม่ลบประวัติคะแนน)",
-    dm_permission: false,
-    default_member_permissions: PermissionFlagsBits.ManageChannels.toString(),
-    options: [
-      {
-        name: "เกม",
-        description: "เลือกมินิเกมที่ต้องการถอดออกจากห้อง",
-        type: 4, // INTEGER
-        required: true,
-        autocomplete: true,
-      },
-    ],
-  },
-
-  // 5. ระบบคะแนน (/แต้มของฉัน, /อันดับ, /จัดการแต้ม)
+  // 3. ระบบคะแนน (/แต้มของฉัน, /อันดับ, /จัดการแต้ม)
   ...POINTS_SLASH_COMMANDS.map((c) => ({ dm_permission: false, ...c })),
 
   // 6. /คู่มือ & /ดูตัวอย่างเกม
   ...HELP_SLASH_COMMANDS,
   ...PREVIEW_SLASH_COMMANDS,
-
-  // 6.5 /ตั้งค่าห้องเสียง (Voice Rooms Display Config)
-  SETTING_VOICE_SLASH_COMMAND,
 
   // 7. /ขอกำลังใจ (Healing Message)
   {
@@ -116,10 +65,7 @@ const KUMA_SLASH_COMMANDS = [
   // 8. /ตั้งค่า (ต้อนรับ / อำลา)
   { dm_permission: false, ...SET_SLASH_COMMAND },
 
-  // 9. /แจ้งเตือน (กดเข้าเซิร์ฟ / รีวิว จากเว็บ Bear Café)
-  { dm_permission: false, ...NOTIFY_SLASH_COMMAND },
-
-  // 10. /ไอเทม (เพิ่ม, แก้ไข, ข้อมูล, ลบ, ส่วนลด)
+  // 10. /ไอเทม (เพิ่ม, แก้ไข, ข้อมูล, ลบ, ห้องใบเสร็จ)
   {
     name: "ไอเทม",
     description: "จัดการไอเทมแลกยศในร้านค้าของเซิร์ฟเวอร์",
@@ -182,9 +128,18 @@ const KUMA_SLASH_COMMANDS = [
         ],
       },
       {
-        name: "ส่วนลด",
-        description: "ตั้งค่าส่วนลดราคาร้านค้าตามยศให้สมาชิก (เฉพาะ Premium)",
+        name: "ห้องใบเสร็จ",
+        description: "ตั้งค่าห้องส่งใบเสร็จเมื่อมีคนแลกไอเทม (ไม่เลือกห้อง = ปิดแจ้งเตือน)",
         type: 1, // SUB_COMMAND
+        options: [
+          {
+            name: "ห้อง",
+            description: "เลือกห้องข้อความสำหรับรับใบเสร็จ (เว้นว่างเพื่อปิดการส่งใบเสร็จ)",
+            type: 7, // CHANNEL
+            channel_types: [ChannelType.GuildText],
+            required: false,
+          },
+        ],
       },
     ],
   },

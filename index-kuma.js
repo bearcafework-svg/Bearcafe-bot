@@ -6,8 +6,8 @@
 require("dotenv").config();
 require("./src/services/supabaseEnvGuard");
 
+const http = require("http");
 const { Client, GatewayIntentBits, ActivityType, MessageFlags } = require("discord.js");
-const { createClient } = require("@supabase/supabase-js");
 const ws = require("ws");
 
 // Polyfill WebSocket สำหรับ Node.js < 22 เพื่อให้ @supabase/realtime-js ทำงานได้
@@ -21,6 +21,20 @@ const { setupServerActivitySync } = require("./src/akari/services/serverActivity
 const { setupWelcomeService } = require("./src/akari/services/welcomeService");
 const { setupTenantSync } = require("./src/akari/services/tenantSyncService");
 const { setupKumaPresence } = require("./src/akari/services/kumaPresenceService");
+const {
+  setupKumaAnalytics,
+  flushKumaAnalytics,
+  trackCommand,
+  trackError,
+} = require("./src/akari/services/kumaAnalyticsService");
+const {
+  handleSetupGamesV2,
+  handleSetupV2Interaction,
+  handleSettingGamesV2,
+  handleSettingV2Interaction,
+  handleSettingV2PointsModal,
+  handleRevealQuickInstall,
+} = require("./src/akari/commands/kumaMinigameFlowsV2");
 const {
   registerKumaCommands,
   handleSetupGames,
@@ -36,9 +50,6 @@ const {
   buildSettingGamesPayload,
   buildPremiumUpsellPayload,
   handleClearCategory,
-  handleSetGame,
-  handleRemoveGame,
-  handleRemoveGameAutocomplete,
   handleKumaAdmin,
   handleRevealAnswer,
   handleSettingStore,
@@ -63,18 +74,12 @@ const {
   handleManagePointsCommand,
 } = require("./src/akari/commands/pointsCommands");
 const {
-  handleSettingVoiceCommand,
-  handleVoiceCategorySelect,
-  handleVoiceCategoryClear,
-} = require("./src/akari/commands/voiceCommands");
-const {
   handleSetWelcCommand,
   handleSetGoodbyeCommand,
   handleWelcomeInteraction,
   setupMemberWelcomeListener,
 } = require("./src/akari/services/memberWelcomeService");
 const {
-  handleNotifyCommand,
   setupDiscoveryNotifyListener,
 } = require("./src/akari/services/discoveryNotifyService");
 const {
@@ -155,330 +160,244 @@ setupWelcomeService(client);
 // 6. ติดตั้งและลงทะเบียน Slash Commands สำหรับ Kuma Bot
 registerKumaCommands(client, { isDev });
 
-// 7. ดักฟัง Slash Commands และ Interactions
+// 7. Centralized Interaction Router (O(1) Command Map + Declarative Matchers)
+const autocompleteRoutes = new Map([
+  ["ไอเทม", (i) => handleItemAutocomplete(i, kumaSupabase)],
+  ["item", (i) => handleItemAutocomplete(i, kumaSupabase)],
+]);
+
+const slashCommandRoutes = new Map([
+  ["ติดตั้งเกม", (i) => handleSetupGamesV2(i, kumaSupabase)],
+  ["setup-games", (i) => handleSetupGamesV2(i, kumaSupabase)],
+  ["ตั้งค่าเกม", (i) => handleSettingGamesV2(i, kumaSupabase)],
+  ["setting-games", (i) => handleSettingGamesV2(i, kumaSupabase)],
+  ["ล้างหมวดหมู่", (i) => handleClearCategory(i, kumaSupabase)],
+  ["clear", (i) => handleClearCategory(i, kumaSupabase)],
+  ["แต้มของฉัน", (i) => handlePointsCommand(i, kumaSupabase)],
+  ["points", (i) => handlePointsCommand(i, kumaSupabase)],
+  ["จัดการแต้ม", (i) => handleManagePointsCommand(i, kumaSupabase)],
+  ["อันดับ", (i) => handleLeaderboardCommand(i, kumaSupabase)],
+  ["leaderboard", (i) => handleLeaderboardCommand(i, kumaSupabase)],
+  ["ดูเฉลย", (i) => handleRevealAnswer(i, kumaSupabase)],
+  ["reveal-answer", (i) => handleRevealAnswer(i, kumaSupabase)],
+  ["เปิด", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ร้านค้า" || sub === "market") return handleOpenMarketCommand(i, kumaSupabase);
+  }],
+  ["open", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ร้านค้า" || sub === "market") return handleOpenMarketCommand(i, kumaSupabase);
+  }],
+  ["รีเฟรช", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ร้านค้า" || sub === "market") return handleReloadMarketCommand(i, kumaSupabase);
+  }],
+  ["reload", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ร้านค้า" || sub === "market") return handleReloadMarketCommand(i, kumaSupabase);
+  }],
+  ["คู่มือ", (i) => handleHelpCommand(i, client)],
+  ["help", (i) => handleHelpCommand(i, client)],
+  ["ดูตัวอย่างเกม", (i) => handlePreviewCommand(i, kumaSupabase)],
+  ["preview", (i) => handlePreviewCommand(i, kumaSupabase)],
+  ["kuma-admin", (i) => handleKumaAdmin(i, kumaSupabase, client)],
+  ["ตั้งค่า", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ต้อนรับ" || sub === "welc") return handleSetWelcCommand(i, kumaSupabase);
+    if (sub === "อำลา" || sub === "goodbye") return handleSetGoodbyeCommand(i, kumaSupabase);
+  }],
+  ["set", (i) => {
+    const sub = i.options.getSubcommand(false);
+    if (sub === "ต้อนรับ" || sub === "welc") return handleSetWelcCommand(i, kumaSupabase);
+    if (sub === "อำลา" || sub === "goodbye") return handleSetGoodbyeCommand(i, kumaSupabase);
+  }],
+  ["ขอกำลังใจ", (i) => handleKumaHealingCommand(i, kumaSupabase, client)],
+  ["ไอเทม", (i) => handleItemCommand(i, kumaSupabase)],
+  ["item", (i) => handleItemCommand(i, kumaSupabase)],
+]);
+
+const buttonRoutes = [
+  { match: (id) => id.startsWith("kuma_setupv2_"), run: (i) => handleSetupV2Interaction(i, kumaSupabase, client) },
+  { match: (id) => id.startsWith("kuma_setv2_"), run: (i) => handleSettingV2Interaction(i, kumaSupabase, client) },
+  {
+    match: (id) =>
+      id === "p_364041959792185353" ||
+      id === "kuma_setup_games_confirm_reset" ||
+      id === "p_364036843668246533" ||
+      id === "kuma_setup_games_confirm_install" ||
+      id === "kuma_setup_games_btn_create_category",
+    run: (i) => handleSetupGamesButton(i, kumaSupabase, client),
+  },
+  { match: (id) => id === "kuma_healing_open_modal", run: (i) => handleKumaHealingButton(i, kumaSupabase) },
+  {
+    match: (id) =>
+      id === "kuma_view_leaderboard" ||
+      id === "akari_view_leaderboard" ||
+      id.startsWith("kuma_lb_") ||
+      id.startsWith("akari_lb_"),
+    run: (i) => handlePointsButtonInteraction(i, kumaSupabase),
+  },
+  {
+    match: (id) =>
+      id === "kuma_setting_currency_btn" ||
+      id === "akari_setting_currency_btn" ||
+      id === "p_363679947237101577",
+    run: (i) => handleSettingCurrencyButton(i, kumaSupabase),
+  },
+  {
+    match: (id) =>
+      id === "akari_setting_cooldown_btn" ||
+      id === "kuma_setting_cooldown_btn" ||
+      id === "p_365507190817034241",
+    run: (i) => handleSettingCooldownButton(i, kumaSupabase),
+  },
+  {
+    match: (id) =>
+      id === "kuma_setting_page_1" ||
+      id === "akari_setting_page_1" ||
+      id === "p_363685698273808409",
+    run: (i) => handleSettingPageSwitch(i, kumaSupabase, 1),
+  },
+  {
+    match: (id) =>
+      id === "kuma_setting_page_2" ||
+      id === "akari_setting_page_2" ||
+      id === "p_363681020102316052",
+    run: (i) => handleSettingPageSwitch(i, kumaSupabase, 2),
+  },
+  {
+    match: (id) =>
+      id === "akari_setting_promo_59" ||
+      id === "kuma_setting_promo_59" ||
+      id === "p_364041142276194304" ||
+      id === "p_363685459928289303" ||
+      id === "p_363685276989526038",
+    run: (i) => handleSettingPromoButton(i),
+  },
+  {
+    match: (id) => id.startsWith("kuma_preview_btn") || id.startsWith("akari_preview_btn"),
+    run: (i) => handlePreviewButtonInteraction(i),
+  },
+  {
+    match: (id) => id.startsWith("kuma_store_") || id.startsWith("akari_store_") || id.startsWith("store_"),
+    run: (i) => handleStoreButtonInteraction(i, kumaSupabase, client),
+  },
+  { match: (id) => id.startsWith("item_"), run: (i) => handleItemInteraction(i, kumaSupabase, client) },
+];
+
+const modalRoutes = [
+  { match: (id) => id === "kuma_healing_modal_submit", run: (i) => handleKumaHealingModalSubmit(i, kumaSupabase) },
+  {
+    match: (id) => id.startsWith("kuma_currency_modal_submit") || id.startsWith("akari_currency_modal_submit"),
+    run: (i) => handleSettingCurrencyModalSubmit(i, kumaSupabase),
+  },
+  {
+    match: (id) => id.startsWith("kuma_points_modal_submit:") || id.startsWith("akari_points_modal_submit:"),
+    run: (i) => handleSettingPointsModalSubmit(i, kumaSupabase),
+  },
+  {
+    match: (id) => id.startsWith("akari_cooldown_modal_submit:") || id.startsWith("kuma_cooldown_modal_submit:"),
+    run: (i) => handleSettingCooldownModalSubmit(i, kumaSupabase),
+  },
+  {
+    match: (id) => id.startsWith("kuma_store_") || id.startsWith("akari_store_") || id.startsWith("store_"),
+    run: (i) => handleStoreModalSubmit(i, kumaSupabase),
+  },
+  { match: (id) => id.startsWith("kuma_setv2_points_modal:"), run: (i) => handleSettingV2PointsModal(i, kumaSupabase) },
+  { match: (id) => id.startsWith("item_"), run: (i) => handleItemModalSubmit(i, kumaSupabase) },
+];
+
+const selectMenuRoutes = [
+  { match: (id) => id.startsWith("kuma_setupv2_"), run: (i) => handleSetupV2Interaction(i, kumaSupabase, client) },
+  { match: (id) => id.startsWith("kuma_setv2_"), run: (i) => handleSettingV2Interaction(i, kumaSupabase, client) },
+  { match: (id) => id === "kuma_reveal_quick_install", run: (i) => handleRevealQuickInstall(i, kumaSupabase, client) },
+  {
+    match: (id) =>
+      id === "p_364022146659258369" ||
+      id === "kuma_setup_games_select_game" ||
+      id === "p_364035091917180932" ||
+      id === "kuma_setup_games_select_category",
+    run: (i) => handleSetupGamesSelect(i, kumaSupabase, client),
+  },
+  {
+    match: (id) => id.startsWith("kuma_setting_bind_channel:") || id.startsWith("akari_setting_bind_channel:"),
+    run: (i) => handleSettingBindChannel(i, kumaSupabase, client),
+  },
+  {
+    match: (id) => id.startsWith("item_") || id === "p_370842049311674369",
+    run: (i) => handleItemInteraction(i, kumaSupabase, client),
+  },
+  {
+    match: (id) =>
+      id.startsWith("kuma_store_") ||
+      id.startsWith("akari_store_") ||
+      id.startsWith("store_") ||
+      id === "p_361750733613174785",
+    run: (i) => handleStoreSelectMenus(i, kumaSupabase),
+  },
+  {
+    match: (id) =>
+      id === "kuma_setting_toggle_menu" ||
+      id === "akari_setting_toggle_menu" ||
+      id === "kuma_setting_toggle_premium_menu" ||
+      id === "akari_setting_toggle_premium_menu" ||
+      id === "p_363685568665620504",
+    run: (i) => handleSettingToggle(i, kumaSupabase),
+  },
+  {
+    match: (id) => id === "kuma_setting_reset_menu" || id === "akari_setting_reset_menu",
+    run: (i) => handleSettingReset(i, kumaSupabase, client),
+  },
+  {
+    match: (id) =>
+      id === "kuma_setting_points_menu" ||
+      id === "akari_setting_points_menu" ||
+      id === "p_363683368786726927",
+    run: (i) => handleSettingPointsSelect(i, kumaSupabase),
+  },
+];
+
 client.on("interactionCreate", async (interaction) => {
   try {
     if (interaction.isAutocomplete()) {
-      if (interaction.commandName === "ถอดห้องเกม" || interaction.commandName === "remove-game") {
-        return await handleRemoveGameAutocomplete(interaction, kumaSupabase);
-      }
-      if (interaction.commandName === "ไอเทม" || interaction.commandName === "item") {
-        return await handleItemAutocomplete(interaction, kumaSupabase);
-      }
+      const handler = autocompleteRoutes.get(interaction.commandName);
+      if (handler) return await handler(interaction);
       return;
     }
 
     if (interaction.isChatInputCommand()) {
-      const cmd = interaction.commandName;
-      if (cmd === "ติดตั้งเกม" || cmd === "setup-games") {
-        return await handleSetupGames(interaction, kumaSupabase, client);
-      }
-      if (cmd === "ตั้งค่าเกม" || cmd === "setting-games") {
-        return await handleSettingGames(interaction, kumaSupabase);
-      }
-      if (cmd === "ล้างหมวดหมู่" || cmd === "clear") {
-        return await handleClearCategory(interaction, kumaSupabase);
-      }
-      if (cmd === "ผูกห้องเกม" || cmd === "set-game") {
-        return await handleSetGame(interaction, kumaSupabase, client);
-      }
-      if (cmd === "ถอดห้องเกม" || cmd === "remove-game") {
-        return await handleRemoveGame(interaction, kumaSupabase);
-      }
-      if (cmd === "แต้มของฉัน" || cmd === "points") {
-        return await handlePointsCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "จัดการแต้ม") {
-        return await handleManagePointsCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "อันดับ" || cmd === "leaderboard") {
-        return await handleLeaderboardCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "ดูเฉลย" || cmd === "reveal-answer") {
-        return await handleRevealAnswer(interaction, kumaSupabase);
-      }
-      if (cmd === "เปิด" || cmd === "open") {
-        const sub = interaction.options.getSubcommand(false);
-        if (sub === "ร้านค้า" || sub === "market") {
-          return await handleOpenMarketCommand(interaction, kumaSupabase);
-        }
-      }
-      if (cmd === "รีเฟรช" || cmd === "reload") {
-        const sub = interaction.options.getSubcommand(false);
-        if (sub === "ร้านค้า" || sub === "market") {
-          return await handleReloadMarketCommand(interaction, kumaSupabase);
-        }
-      }
-      if (cmd === "คู่มือ" || cmd === "help") {
-        return await handleHelpCommand(interaction, client);
-      }
-      if (cmd === "ดูตัวอย่างเกม" || cmd === "preview") {
-        return await handlePreviewCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "kuma-admin") {
-        return await handleKumaAdmin(interaction, kumaSupabase, client);
-      }
-      if (cmd === "ตั้งค่าห้องเสียง" || cmd === "setting-voice") {
-        return await handleSettingVoiceCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "ตั้งค่า" || cmd === "set") {
-        const sub = interaction.options.getSubcommand(false);
-        if (sub === "ต้อนรับ" || sub === "welc") {
-          return await handleSetWelcCommand(interaction, kumaSupabase);
-        }
-        if (sub === "อำลา" || sub === "goodbye") {
-          return await handleSetGoodbyeCommand(interaction, kumaSupabase);
-        }
-      }
-      if (cmd === "แจ้งเตือน" || cmd === "notify") {
-        return await handleNotifyCommand(interaction, kumaSupabase);
-      }
-      if (cmd === "ขอกำลังใจ") {
-        return await handleKumaHealingCommand(interaction, kumaSupabase, client);
-      }
-      if (cmd === "ไอเทม" || cmd === "item") {
-        return await handleItemCommand(interaction, kumaSupabase);
-      }
+      trackCommand(interaction.commandName, interaction.guild, interaction.user?.id);
+      const handler = slashCommandRoutes.get(interaction.commandName);
+      if (handler) return await handler(interaction);
+      return;
     }
 
     // Welcome System Interactions (Buttons, Modals, Select Menus)
     const handledWelc = await handleWelcomeInteraction(interaction, kumaSupabase);
     if (handledWelc) return;
 
-    // Button Interactions
+    const cid = interaction.customId || "";
+
     if (interaction.isButton()) {
-      if (
-        interaction.customId === "p_364041959792185353" ||
-        interaction.customId === "kuma_setup_games_confirm_reset" ||
-        interaction.customId === "p_364036843668246533" ||
-        interaction.customId === "kuma_setup_games_confirm_install" ||
-        interaction.customId === "kuma_setup_games_btn_create_category"
-      ) {
-        return await handleSetupGamesButton(interaction, kumaSupabase, client);
-      }
-      if (interaction.customId === "kuma_healing_open_modal") {
-        return await handleKumaHealingButton(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_view_leaderboard" ||
-        interaction.customId === "akari_view_leaderboard" ||
-        interaction.customId.startsWith("kuma_lb_") ||
-        interaction.customId.startsWith("akari_lb_")
-      ) {
-        return await handlePointsButtonInteraction(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_currency_btn" ||
-        interaction.customId === "akari_setting_currency_btn" ||
-        interaction.customId === "p_363679947237101577"
-      ) {
-        return await handleSettingCurrencyButton(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "akari_setting_cooldown_btn" ||
-        interaction.customId === "kuma_setting_cooldown_btn" ||
-        interaction.customId === "p_365507190817034241"
-      ) {
-        return await handleSettingCooldownButton(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_page_1" ||
-        interaction.customId === "akari_setting_page_1" ||
-        interaction.customId === "p_363685698273808409"
-      ) {
-        return await handleSettingPageSwitch(interaction, kumaSupabase, 1);
-      }
-      if (
-        interaction.customId === "kuma_setting_page_2" ||
-        interaction.customId === "akari_setting_page_2" ||
-        interaction.customId === "p_363681020102316052"
-      ) {
-        return await handleSettingPageSwitch(interaction, kumaSupabase, 2);
-      }
-      if (
-        interaction.customId === "akari_setting_promo_59" ||
-        interaction.customId === "kuma_setting_promo_59" ||
-        interaction.customId === "p_364041142276194304" ||
-        interaction.customId === "p_363685459928289303" ||
-        interaction.customId === "p_363685276989526038"
-      ) {
-        return await handleSettingPromoButton(interaction);
-      }
-      if (
-        interaction.customId.startsWith("kuma_preview_btn") ||
-        interaction.customId.startsWith("akari_preview_btn")
-      ) {
-        return await handlePreviewButtonInteraction(interaction);
-      }
-      if (
-        interaction.customId.startsWith("kuma_store_") ||
-        interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_")
-      ) {
-        return await handleStoreButtonInteraction(interaction, kumaSupabase, client);
-      }
-      if (interaction.customId.startsWith("item_")) {
-        return await handleItemInteraction(interaction, kumaSupabase, client);
-      }
-      if (interaction.customId === "kuma_voice_category_clear") {
-        return await handleVoiceCategoryClear(interaction, kumaSupabase);
-      }
+      const route = buttonRoutes.find((r) => r.match(cid));
+      if (route) return await route.run(interaction);
+      return;
     }
 
-    // Modal Submissions
     if (interaction.isModalSubmit()) {
-      if (interaction.customId === "kuma_healing_modal_submit") {
-        return await handleKumaHealingModalSubmit(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("kuma_currency_modal_submit") ||
-        interaction.customId.startsWith("akari_currency_modal_submit")
-      ) {
-        return await handleSettingCurrencyModalSubmit(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("kuma_points_modal_submit:") ||
-        interaction.customId.startsWith("akari_points_modal_submit:")
-      ) {
-        return await handleSettingPointsModalSubmit(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("akari_cooldown_modal_submit:") ||
-        interaction.customId.startsWith("kuma_cooldown_modal_submit:")
-      ) {
-        return await handleSettingCooldownModalSubmit(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("kuma_store_") ||
-        interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_")
-      ) {
-        return await handleStoreModalSubmit(interaction, kumaSupabase);
-      }
-      if (interaction.customId.startsWith("item_")) {
-        return await handleItemModalSubmit(interaction, kumaSupabase);
-      }
+      const route = modalRoutes.find((r) => r.match(cid));
+      if (route) return await route.run(interaction);
+      return;
     }
 
-    // Select Menus (String, Role, Channel)
-    if (
+    const isSelect =
       (typeof interaction.isAnySelectMenu === "function" && interaction.isAnySelectMenu()) ||
-      Boolean(interaction.isChannelSelectMenu && interaction.isChannelSelectMenu())
-    ) {
-      if (
-        interaction.customId === "p_364022146659258369" ||
-        interaction.customId === "kuma_setup_games_select_game" ||
-        interaction.customId === "p_364035091917180932" ||
-        interaction.customId === "kuma_setup_games_select_category"
-      ) {
-        return await handleSetupGamesSelect(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId.startsWith("kuma_setting_bind_channel:") ||
-        interaction.customId.startsWith("akari_setting_bind_channel:")
-      ) {
-        return await handleSettingBindChannel(interaction, kumaSupabase, client);
-      }
-      if (interaction.customId === "kuma_voice_category_select") {
-        return await handleVoiceCategorySelect(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("item_") ||
-        interaction.customId === "p_370842049311674369"
-      ) {
-        return await handleItemInteraction(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId.startsWith("kuma_store_") ||
-        interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_") ||
-        interaction.customId === "p_361750733613174785"
-      ) {
-        return await handleStoreSelectMenus(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_toggle_menu" ||
-        interaction.customId === "akari_setting_toggle_menu" ||
-        interaction.customId === "kuma_setting_toggle_premium_menu" ||
-        interaction.customId === "akari_setting_toggle_premium_menu" ||
-        interaction.customId === "p_363685568665620504"
-      ) {
-        return await handleSettingToggle(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_reset_menu" ||
-        interaction.customId === "akari_setting_reset_menu"
-      ) {
-        return await handleSettingReset(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId === "kuma_setting_points_menu" ||
-        interaction.customId === "akari_setting_points_menu" ||
-        interaction.customId === "p_363683368786726927"
-      ) {
-        return await handleSettingPointsSelect(interaction, kumaSupabase);
-      }
-    } else if (interaction.isStringSelectMenu()) {
-      if (
-        interaction.customId === "p_364022146659258369" ||
-        interaction.customId === "kuma_setup_games_select_game" ||
-        interaction.customId === "p_364035091917180932" ||
-        interaction.customId === "kuma_setup_games_select_category"
-      ) {
-        return await handleSetupGamesSelect(interaction, kumaSupabase, client);
-      }
-      if (interaction.customId === "kuma_voice_category_select") {
-        return await handleVoiceCategorySelect(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId.startsWith("item_") ||
-        interaction.customId === "p_370842049311674369"
-      ) {
-        return await handleItemInteraction(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId.startsWith("kuma_store_") ||
-        interaction.customId.startsWith("akari_store_") ||
-        interaction.customId.startsWith("store_") ||
-        interaction.customId === "p_361750733613174785"
-      ) {
-        return await handleStoreSelectMenus(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_toggle_menu" ||
-        interaction.customId === "akari_setting_toggle_menu" ||
-        interaction.customId === "kuma_setting_toggle_premium_menu" ||
-        interaction.customId === "akari_setting_toggle_premium_menu" ||
-        interaction.customId === "p_363685568665620504"
-      ) {
-        return await handleSettingToggle(interaction, kumaSupabase);
-      }
-      if (
-        interaction.customId === "kuma_setting_reset_menu" ||
-        interaction.customId === "akari_setting_reset_menu"
-      ) {
-        return await handleSettingReset(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId === "kuma_setting_points_menu" ||
-        interaction.customId === "akari_setting_points_menu" ||
-        interaction.customId === "p_363683368786726927"
-      ) {
-        return await handleSettingPointsSelect(interaction, kumaSupabase);
-      }
-    } else if (Boolean(interaction.isChannelSelectMenu && interaction.isChannelSelectMenu())) {
-      if (
-        interaction.customId === "p_364035091917180932" ||
-        interaction.customId === "kuma_setup_games_select_category"
-      ) {
-        return await handleSetupGamesSelect(interaction, kumaSupabase, client);
-      }
-      if (
-        interaction.customId.startsWith("kuma_setting_bind_channel:") ||
-        interaction.customId.startsWith("akari_setting_bind_channel:")
-      ) {
-        return await handleSettingBindChannel(interaction, kumaSupabase, client);
-      }
+      (typeof interaction.isStringSelectMenu === "function" && interaction.isStringSelectMenu()) ||
+      (typeof interaction.isChannelSelectMenu === "function" && interaction.isChannelSelectMenu());
+
+    if (isSelect) {
+      const route = selectMenuRoutes.find((r) => r.match(cid));
+      if (route) return await route.run(interaction);
     }
   } catch (error) {
     if ([10008, 10062, 10003, 40060].includes(error?.code) || [10008, 10062, 10003, 40060].includes(error?.rawError?.code)) {
@@ -501,6 +420,7 @@ client.on("interactionCreate", async (interaction) => {
       );
     }
 
+    trackError("interaction_error");
     const errText = isOversized
       ? "⚠️ **ไม่สามารถแสดงผลหน้าต่างตั้งค่าได้ชั่วคราว**\n> เนื่องจากข้อมูลในเซิร์ฟเวอร์ (เช่น หมวดหมู่หรือช่องแชท) มีจำนวนมากเกินขีดจำกัดที่ Discord กำหนด กรุณาลองใหม่อีกครั้ง หรือติดต่อผู้ดูแลระบบบอทครับ"
       : `❌ เกิดข้อผิดพลาดในการทำคำสั่ง: ${error.message}`;
@@ -544,6 +464,11 @@ client.once("clientReady", () => {
 
   // 7.3 เริ่มระบบแจ้งเตือนจากเว็บไซต์ Bear Café (Approval DM, Join Click, Review)
   setupDiscoveryNotifyListener(client, kumaSupabase);
+
+  // 7.4 เริ่มระบบเก็บสถิติการใช้งาน Kuma Bot (RAM Buffer + Batch Flush 5 นาที)
+  if (kumaSupabase) {
+    setupKumaAnalytics(client, kumaSupabase);
+  }
 });
 
 // 7.3 Client Error Handling & Process Resilience
@@ -555,12 +480,46 @@ process.on("uncaughtException", (err) => {
   console.error("❌ [KumaBot] Uncaught Exception:", err);
 });
 
-// 8. Login เข้า Discord Gateway
+// 8. Lightweight Healthcheck Server สำหรับ Kuma Bot (พอร์ตแยกจากบอทหลัก)
+const kumaHealthPort = Number(process.env.KUMA_HEALTH_PORT || 8002);
+const kumaHealthServer = http.createServer((req, res) => {
+  if (req.url === "/health") {
+    const isReady = typeof client.isReady === "function" ? client.isReady() : Boolean(client.user);
+    res.writeHead(isReady ? 200 : 503, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        ok: isReady,
+        bot: "kuma",
+        guilds: client.guilds?.cache?.size || 0,
+        ping: Math.round(client.ws?.ping ?? -1),
+        dbConnected: Boolean(kumaSupabase),
+        uptimeSec: Math.floor(process.uptime()),
+      })
+    );
+    return;
+  }
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end("Kuma bot is running");
+});
+
+kumaHealthServer.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.warn(`[KumaBot:Health] Port ${kumaHealthPort} is already in use. Skipping health server.`);
+  } else {
+    console.error("[KumaBot:Health] Server error:", err.message);
+  }
+});
+
+kumaHealthServer.listen(kumaHealthPort, "0.0.0.0", () => {
+  console.log(`🩺 [KumaBot] Health server listening on port ${kumaHealthPort}`);
+});
+
+// 9. Login เข้า Discord Gateway
 client.login(botToken).catch((err) => {
   console.error("❌ [KumaBot] Login failed:", err.message);
 });
 
-// 9. Graceful Shutdown (บันทึกคะแนนค้างท่อลง DB และตัด Gateway สวยงามเมื่อรีสตาร์ต)
+// 10. Graceful Shutdown (บันทึกคะแนนค้างท่อลง DB, คืนพอร์ต และตัด Gateway สวยงามเมื่อรีสตาร์ต)
 let isShuttingDown = false;
 async function gracefulShutdown(signal) {
   if (isShuttingDown) return;
@@ -568,10 +527,14 @@ async function gracefulShutdown(signal) {
   console.log(`\n🛑 [KumaBot] ได้รับสัญญาณ ${signal} กำลังบันทึกข้อมูลและปิดระบบอย่างปลอดภัย...`);
 
   try {
+    if (kumaHealthServer && kumaHealthServer.listening) {
+      await new Promise((resolve) => kumaHealthServer.close(resolve));
+    }
     if (kumaSupabase) {
-      console.log("💾 [KumaBot] กำลัง Flush คะแนนที่ค้างใน RAM ทั้งหมดลง Supabase...");
+      console.log("💾 [KumaBot] กำลัง Flush คะแนนและสถิติที่ค้างใน RAM ทั้งหมดลง Supabase...");
       await flushAllTenantPoints(kumaSupabase);
-      console.log("✅ [KumaBot] Flush คะแนนสำเร็จเรียบร้อย");
+      await flushKumaAnalytics();
+      console.log("✅ [KumaBot] Flush คะแนนและสถิติสำเร็จเรียบร้อย");
     }
     console.log("🔌 [KumaBot] กำลังตัดการเชื่อมต่อ Discord Client...");
     await client.destroy();

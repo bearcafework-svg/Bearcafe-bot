@@ -54,7 +54,6 @@ const {
   handlePreviewCommand,
   handlePreviewButtonInteraction,
 } = require("./previewCommands");
-const { SETTING_VOICE_SLASH_COMMAND } = require("./voiceCommands");
 const {
   WELCOME_ALLOWED_GUILD_ID,
   SET_SLASH_COMMAND,
@@ -577,7 +576,7 @@ function buildSetupGamesWarningPayload() {
                 flow: {
                   actions: [],
                 },
-                custom_id: "p_364041959792185353",
+                custom_id: "kuma_setup_games_confirm_reset",
                 label: "ยืนยัน",
               },
             ],
@@ -702,7 +701,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
                   type: 3,
                   options: gameOptions,
                   flows: {},
-                  custom_id: "p_364022146659258369",
+                  custom_id: "kuma_setup_games_select_game",
                   min_values: 0,
                   max_values: 5,
                   placeholder: `✏️︲เลือกเกม... (${selectedCount}/5)`,
@@ -738,7 +737,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
               components: [
                 {
                   type: 8, // ChannelSelectMenu (Discord native category picker)
-                  custom_id: "p_364035091917180932",
+                  custom_id: "kuma_setup_games_select_category",
                   channel_types: [ChannelType.GuildCategory],
                   min_values: 1,
                   max_values: 1,
@@ -774,7 +773,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
                   flow: {
                     actions: [],
                   },
-                  custom_id: "p_364036843668246533",
+                  custom_id: "kuma_setup_games_confirm_install",
                   label: "ยืนยัน",
                   disabled: selectedCount === 0,
                 },
@@ -844,7 +843,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
                 type: 3,
                 options: gameOptions,
                 flows: {},
-                custom_id: "p_364022146659258369",
+                custom_id: "kuma_setup_games_select_game",
                 min_values: 0,
                 max_values: 13,
                 placeholder: `✏️︲เลือกเกม... (${selectedCount}/13)`,
@@ -880,7 +879,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
             components: [
               {
                 type: 8, // ChannelSelectMenu (Discord native category picker)
-                custom_id: "p_364035091917180932",
+                custom_id: "kuma_setup_games_select_category",
                 channel_types: [ChannelType.GuildCategory],
                 min_values: 1,
                 max_values: 1,
@@ -916,7 +915,7 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
                 flow: {
                   actions: [],
                 },
-                custom_id: "p_364036843668246533",
+                custom_id: "kuma_setup_games_confirm_install",
                 label: "ยืนยัน",
                 disabled: selectedCount === 0,
               },
@@ -931,17 +930,22 @@ function buildSetupGamesMainPayload(guild, isPremium, selectedGameValues = new S
 /**
  * สร้าง Component V2 หลังติดตั้งมินิเกมเสร็จสิ้น
  */
-function buildPostSetupPayload(categoryName, createdChannels, isPremium) {
+function buildPostSetupPayload(categoryName, createdChannels, isPremium, failedChannels = []) {
   const channelListText = createdChannels
     .map((ch) => `  - ${ch.emoji} **\` ${ch.gameTitle} \`** — <#${ch.id}> *(พร้อมเล่น)*`)
     .join("\n");
+
+  const failedText =
+    Array.isArray(failedChannels) && failedChannels.length > 0
+      ? `\n\n> ⚠️ **สร้างห้องไม่สำเร็จ (${failedChannels.length} เกม):** ${failedChannels.join(", ")}\n> กรุณาตรวจสอบสิทธิ์ \`Manage Channels\` / \`View Channel\` ในหมวดหมู่ หรือใช้คำสั่ง \`/ตั้งค่าเกม\` เพื่อผูกห้องเองค่ะ`
+      : "";
 
   const actionButtons = [];
   if (!isPremium) {
     actionButtons.push({
       type: 2,
       style: 3,
-      custom_id: "p_364041142276194304",
+      custom_id: "kuma_setting_promo_59",
       label: "︲ปลดล็อค 13 เกมเพียง 59 บาท",
       emoji: {
         id: "1372837492205555812",
@@ -1003,7 +1007,7 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium) {
             type: 10,
             content:
               "2. **` 🎮 รายการช่องมินิเกมที่เปิดใช้งาน ` *!***\n" +
-              `${channelListText}\n\n` +
+              `${channelListText}${failedText}\n\n` +
               "> 💡 **วิธีเล่น:** สมาชิกทุกคนสามารถเข้าไปยังห้องเกมด้านบน และพิมพ์คำตอบหรือกดปุ่มเพื่อร่วมสนุกและสะสมแต้มได้ทันที!",
           },
           {
@@ -1015,10 +1019,9 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium) {
             type: 10,
             content:
               "3. **` 🛠️ คำสั่งที่เกี่ยวข้อง ` *!***\n" +
-              "  - `/setting-games` — แผงควบคุมเปิด/ปิดมินิเกม รีเซ็ตโจทย์ และปรับแต่งแต้ม\n" +
-              "  - `/set-game` — ผูกหรือย้ายมินิเกมไปยังห้องที่ต้องการแบบกำหนดเอง\n" +
-              "  - `/points` — ตรวจสอบคะแนนสะสมและสถิติของตนเองหรือเพื่อน\n" +
-              "  - `/leaderboard` — ตรวจสอบกระดานจัดอันดับผู้เล่นคะแนนสูงสุดในเซิร์ฟเวอร์",
+              "  - `/ตั้งค่าเกม` — แผงควบคุมเปิด/ปิดมินิเกม ผูก/ถอดห้องเกม รีเซ็ตโจทย์ และปรับแต่งแต้ม\n" +
+              "  - `/แต้มของฉัน` — ตรวจสอบคะแนนสะสมและสถิติของตนเองหรือเพื่อน\n" +
+              "  - `/อันดับ` — ตรวจสอบกระดานจัดอันดับผู้เล่นคะแนนสูงสุดในเซิร์ฟเวอร์",
           },
           {
             type: 14,
@@ -1306,6 +1309,11 @@ async function handleSetupGamesButton(interaction, supabase, client) {
           console.error("[SetupGames] Category creation error:", catErr.message);
           return interaction.editReply(buildBotMissingPermissionPayload("สร้างหมวดหมู่ช่อง (Manage Channels) ในเซิร์ฟเวอร์"));
         }
+      } else {
+        const catPerms = targetCategory.permissionsFor(botMember);
+        if (!catPerms?.has(PermissionFlagsBits.ManageChannels) && !catPerms?.has(PermissionFlagsBits.Administrator)) {
+          return interaction.editReply(buildBotMissingPermissionPayload(`จัดการช่อง (Manage Channels) ในหมวดหมู่ ${targetCategory.name}`));
+        }
       }
     }
 
@@ -1410,7 +1418,7 @@ async function handleSetupGamesButton(interaction, supabase, client) {
 
     // 4. ส่งข้อความ Component v2 แจ้งเตือนติดตั้งสำเร็จแทนอย่างปลอดภัย
     const finalCategoryName = targetCategory ? targetCategory.name : DEFAULT_GAMES_CATEGORY_NAME;
-    const postPayload = buildPostSetupPayload(finalCategoryName, createdChannels, session.isPremium);
+    const postPayload = buildPostSetupPayload(finalCategoryName, createdChannels, session.isPremium, failedChannels);
 
     const targetChannel =
       interaction.channel ||
@@ -2209,7 +2217,10 @@ async function handleSettingPageSwitch(interaction, supabase, targetPage = 1) {
  * แสดงการ์ดสิทธิพิเศษพรีเมียม 59 บาท เมื่อกดปุ่มปลดล็อค
  */
 async function handleSettingPromoButton(interaction) {
-  return interaction.reply(buildPremiumUpsellPayload());
+  const { buildPremiumUpsellV2 } = require("./kumaMinigameFlowsV2");
+  const { trackPremiumView } = require("../services/kumaAnalyticsService");
+  trackPremiumView("setting_promo_btn", interaction.guild, interaction.user?.id);
+  return interaction.reply(buildPremiumUpsellV2());
 }
 
 /**
@@ -2356,7 +2367,9 @@ async function handleSettingCurrencyModalSubmit(interaction, supabase) {
       try {
         const originalMsg = await interaction.channel.messages.fetch(msgId).catch(() => null);
         if (originalMsg) {
-          const updatedPayload = await buildSettingGamesPayload(interaction.guild, supabase);
+          const { fetchGuildMinigameState, buildSettingHomePayload } = require("./kumaMinigameFlowsV2");
+          const state = await fetchGuildMinigameState(interaction.guild, supabase);
+          const updatedPayload = buildSettingHomePayload(interaction.guild, state);
           await originalMsg.edit(updatedPayload).catch(() => { });
         }
       } catch (err) { }
@@ -2535,7 +2548,9 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
       try {
         const originalMsg = await interaction.channel.messages.fetch(msgId).catch(() => null);
         if (originalMsg) {
-          const updatedPayload = await buildSettingGamesPayload(interaction.guild, supabase, 2);
+          const { fetchGuildMinigameState, buildSettingBehaviorPayload } = require("./kumaMinigameFlowsV2");
+          const state = await fetchGuildMinigameState(interaction.guild, supabase);
+          const updatedPayload = buildSettingBehaviorPayload(interaction.guild, state);
           await originalMsg.edit(updatedPayload).catch(() => { });
         }
       } catch (err) { }
@@ -3499,7 +3514,9 @@ async function handleSettingPointsModalSubmit(interaction, supabase) {
       try {
         const originalMsg = await interaction.channel.messages.fetch(msgId).catch(() => null);
         if (originalMsg) {
-          const updatedPayload = await buildSettingGamesPayload(interaction.guild, supabase, 2);
+          const { fetchGuildMinigameState, buildSettingBehaviorPayload } = require("./kumaMinigameFlowsV2");
+          const state = await fetchGuildMinigameState(interaction.guild, supabase);
+          const updatedPayload = buildSettingBehaviorPayload(interaction.guild, state);
           await originalMsg.edit(updatedPayload).catch(() => { });
         }
       } catch (err) { }
@@ -4264,23 +4281,9 @@ async function handleRevealAnswer(interaction, supabase) {
   }
 
   if (!session) {
-    return interaction.reply({
-      flags: FLAG_V2 | MessageFlags.Ephemeral,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content:
-                "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ไม่พบมินิเกมที่กำลังเล่น 𓂃 `__\n" +
-                `> ห้องนี้ (<#${channelId}>) ยังไม่มีมินิเกมที่เปิดเล่นอยู่ในขณะนี้ครับ\n` +
-                "> 💡 คุณสามารถเปิดมินิเกมได้ด้วยคำสั่ง `/ผูกห้องเกม` หรือ `/ติดตั้งเกม`",
-            },
-          ],
-        },
-      ],
-    });
+    const { buildRevealNoGamePayload } = require("./kumaMinigameFlowsV2");
+    const noGamePayload = await buildRevealNoGamePayload(interaction.guild, supabase);
+    return interaction.reply(noGamePayload);
   }
 
   const gameId = session.gameId;
@@ -4291,22 +4294,22 @@ async function handleRevealAnswer(interaction, supabase) {
 
   let extraLines = "";
   if (gameId === 1 || gameId === 2) {
-    extraLines = `\n> 🔤 **โจทย์ที่กำลังแสดง (Mask):** \`${questionText}\``;
+    extraLines = `\n🔤 โจทย์ที่กำลังแสดง (Mask): ${questionText}`;
   } else if (gameId === 4) {
     const hints = session.questionData?.hints || session.questionObj?.hints;
     if (hints && Array.isArray(hints)) {
-      extraLines = `\n> 💡 **คำใบ้:**\n> 1. ${hints[0] || '-'}\n> 2. ${hints[1] || '-'}\n> 3. ${hints[2] || '-'}`;
+      extraLines = `\n💡 คำใบ้:\n1. ${hints[0] || '-'}\n2. ${hints[1] || '-'}\n3. ${hints[2] || '-'}`;
     }
   } else if (gameId === 8 || gameId === 9 || gameId === 10 || gameId === 15 || gameId === 16) {
     const options = session.questionData?.options || session.questionObj?.options;
     if (options && Array.isArray(options)) {
-      extraLines = `\n> 🔘 **ตัวเลือก:** ${options.join(', ')}`;
+      extraLines = `\n🔘 ตัวเลือก: ${options.join(', ')}`;
     }
   } else if (gameId === 12) {
-    extraLines = `\n> ⚖️ **โจทย์:** ${questionText}\n> 🎯 **เฉลย:** ${displayAnswer === 'จริง' || displayAnswer === 'true' ? '✅ จริง (True)' : '❌ เท็จ (False)'}`;
+    extraLines = `\n⚖️ โจทย์: ${questionText}\n🎯 เฉลย: ${displayAnswer === 'จริง' || displayAnswer === 'true' ? '✅ จริง (True)' : '❌ เท็จ (False)'}`;
   } else if (gameId === 13) {
     const template = session.questionData?.englishTemplate || session.questionObj?.englishTemplate || '-';
-    extraLines = `\n> 🧩 **โจทย์ภาษาไทย:** ${questionText}\n> 📝 **ประโยคที่ถูกต้อง:** \`${template}\``;
+    extraLines = `\n🧩 โจทย์ภาษาไทย: ${questionText}\n📝 ประโยคที่ถูกต้อง: ${template}`;
   }
 
   return interaction.reply({
@@ -4322,7 +4325,7 @@ async function handleRevealAnswer(interaction, supabase) {
               `> 🎮 **มินิเกม:** **${gameName}**\n` +
               `> 🏷️ **หมวดหมู่:** \`${category}\`\n` +
               `> 🎯 **คำตอบที่ถูกต้อง (เฉลย):**\n` +
-              `\`\`\`text\n${displayAnswer}\n\`\`\`${extraLines}\n` +
+              `\`\`\`text\n${displayAnswer}${extraLines}\n\`\`\`\n` +
               `> 🤫 *ข้อความนี้แสดงเฉพาะคุณ (Ephemeral) ไม่รบกวนหรือสปอยล์ผู้เล่นคนอื่นในห้องครับ*`,
           },
         ],
@@ -4353,9 +4356,6 @@ module.exports = {
   buildSettingGamesPayload,
   buildPremiumUpsellPayload,
   handleClearCategory,
-  handleSetGame,
-  handleRemoveGame,
-  handleRemoveGameAutocomplete,
   handleKumaAdmin,
   handleAkariAdmin: handleKumaAdmin,
   isKumaAdmin,

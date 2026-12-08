@@ -286,8 +286,8 @@ async function checkAndSendBroadcasts(client) {
 }
 
 function setupBroadcastScheduler(client) {
-  if (!supabaseUrl || !supabaseKey) {
-    console.log("[broadcastScheduler] Skip check: Supabase environment variables not set.");
+  if (!supabase) {
+    console.log("[broadcastScheduler] Skip check: Supabase client not initialized.");
     return;
   }
 

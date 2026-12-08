@@ -1,0 +1,62 @@
+// [ร้านค้า -> เลือกไอเทม] การ์ดยืนยันก่อนแลกไอเทม แสดงแต้มปัจจุบันและแต้มคงเหลือหลังแลก (src/akari/store/itemStorePayloads.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:shoppingcart:1567249451477901465>︲__` 𝖱𝖾𝖽𝖾𝖾𝗆 ₊ ยืนยันการแลกยศ 𓂃 `__\n-# ลองเช็กข้อมูลให้เรียบร้อยก่อนกดยืนยัน ระบบจะหักแต้มและมอบยศทันทีครับ"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **__{item.name}__**\n  - บทบาทยศที่จะได้รับ︰<@&{item.role_id}>\n  - ตอนนี้คุณมีแต้ม︰<:strawberryv2:1548976664090779650> **__2,000__**\n  - ค่าใช้จ่าย︰<:strawberryv2:1548976664090779650> **__-100__**"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{avatarURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "ยืนยันการแลกยศ",
+              "custom_id": "item_redeem_confirm:{item.id}",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "ยกเลิก",
+              "custom_id": "item_redeem_cancel",
+              "flow": {
+                "actions": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

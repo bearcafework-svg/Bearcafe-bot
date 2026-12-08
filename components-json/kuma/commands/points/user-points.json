@@ -1,0 +1,26 @@
+// [คำสั่ง /แต้มของฉัน และปุ่ม อันดับของฉัน] การ์ดแสดงแต้มสะสม อันดับ และสถิติชนะของผู้เล่น (src/akari/commands/pointsCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <a:bearface:1578424936374992998>︲__` 𝖴𝗌𝖾𝗋 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ ข้อมูลคะแนนผู้เล่น 𓂃 `__\n- <@{targetUser.id}> ปัจจุบันอันดับ **__{rankDisplay}__**\n  - สถิติชนะมินิเกม︰<:15394trophy:1567879322537164820> **__{wins}__** ครั้ง\n  - แต้มสะสมปัจจุบัน︰{currencyEmoji} **__{points}__** แต้ม"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{avatarUrl}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

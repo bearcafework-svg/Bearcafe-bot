@@ -13,14 +13,8 @@ const { safeRespond } = require("../../../utils/discordSafety");
 
 // ── Main Setup ──────────────────────────────────────────────────────────
 function setupAdReward(client) {
-  let supabase = null;
-  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    supabase = createClient(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-    );
-  }
+  const { getSupabaseClient } = require("../../services/supabaseClient");
+  const supabase = getSupabaseClient();
 
   // ── A. Message Event (b!box) ──────────────────────────────────────────────
   client.on("messageCreate", async (message) => {

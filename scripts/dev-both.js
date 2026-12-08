@@ -13,8 +13,8 @@ const mainBot = spawn("npx", ["nodemon", "--config", "nodemon.main.json", "index
   env: { ...process.env },
 });
 
-// 2. รัน Kuma Public Bot (index-akari.js)
-const kumaBot = spawn("npx", ["nodemon", "--config", "nodemon.kuma.json", "index-akari.js"], {
+// 2. รัน Kuma Public Bot (index-kuma.js)
+const kumaBot = spawn("npx", ["nodemon", "--config", "nodemon.kuma.json", "index-kuma.js"], {
   stdio: "inherit",
   shell: true,
   env: { ...process.env },

@@ -16,7 +16,7 @@ const GIFT_EMOJI_ID = "1276130500410605609";
 const DEV_STAR_EMOJI_ID = "1212856675053346897";
 
 const BANNER_URL =
-  "https://media.discordapp.net/attachments/1566075967334518915/1566423425004732538/MainbannerKuma.png?ex=6ae87cff&is=6ae72b7f&hm=d9f7133a1e1df4ac1066753ab5c406c6d4711c907eb1948fefc71013bef259c7&=&format=webp&quality=lossless";
+  "https://cdn.discordapp.com/attachments/1565840974737973428/1579484854075129988/kumaonDiscord.png?ex=6b180166&is=6b16afe6&hm=62a954c16afd5254a301dc0f4431de10d8800606058d5d28b6ea9914b508807b&";
 const BOT_INVITE_URL = "https://discord.com/oauth2/authorize?client_id=1538896195253178409";
 const DEVELOPER_CONTACT_URL = "https://discord.gg/EHHybsbHxD";
 

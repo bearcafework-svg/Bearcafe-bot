@@ -1,0 +1,52 @@
+// [การ์ดโจทย์มินิเกม] เกม #5 ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ) (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ) 𓂃 `__\n# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาอังกฤษให้ถูกต้อง"
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "︲รางวัล: 10 แต้ม",
+              "emoji": {
+                "id": "1520439075100688614",
+                "name": "strawberryv2",
+                "animated": false
+              },
+              "custom_id": "p_376502287813578755",
+              "disabled": true,
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲เชิญบอทฟรี",
+              "emoji": {
+                "id": "1578903645888708818",
+                "name": "19097stary",
+                "animated": true
+              },
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
+              "custom_id": "p_376500787632672777"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

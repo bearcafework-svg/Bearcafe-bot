@@ -1,18 +1,10 @@
 // src/services/broadcastScheduler.js
-const { createClient } = require("@supabase/supabase-js");
+const { getSupabaseClient } = require("./supabaseClient");
 const { isSupabaseQuotaError, shouldLogThrottledError } = require("../../utils/errorThrottler");
 const chatActivityBridge = require("../shared/chatActivityBridge");
 if (!global.WebSocket) global.WebSocket = require("ws");
 
-const supabaseUrl = process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL;
-const supabaseKey = process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-let supabase = null;
-if (supabaseUrl && supabaseKey) {
-  supabase = createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
+const supabase = getSupabaseClient();
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // Check every 5 minutes to optimize bandwidth & Supabase Egress
 const SCHEDULE_CONFIG_ID = "00000000-0000-0000-0000-000000000001";

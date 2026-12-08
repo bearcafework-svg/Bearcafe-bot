@@ -1,0 +1,49 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขสกุลเงิน] แจ้งเตือนเมื่อไม่มีสิทธิ์ตั้งค่าสกุลเงิน (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "Tips ʕ≧ᴥ≦ʔ วิธีนำอีโมจิน่ารัก ๆ มาใช้งานเป็นสกุลแต้ม*"
+        },
+        {
+          "type": 14,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "1. เลือกอีโมจิที่ต้องการ ต้องเป็นอีโมจิภายในเซิร์ฟเวอร์ที่บอทอยู่เท่านั้น\n2. พิมพ์ลงในช่องข้อความ แต่อย่าพึ่งส่ง\n3. เติม \\ ข้างหน้าอีโมจิ ในภาพจะเป็นตัวอย่างจากคอมพิวเตอร์\n4. หลังจากนั้นกดส่งลงแชทแล้วคัดลอกไปใส่ในฟอร์ม"
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1524704267015819274/1551127179327176815/pop1.png?ex=6b150942&is=6b13b7c2&hm=9c9fd3234a2469ecf7f70cf646a0616ffc8d663c11a99bc86bab18829ba90c70&format=webp&quality=lossless"
+              },
+              "description": null
+            },
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1524704267015819274/1551127179667050606/pop2.png?ex=6b150942&is=6b13b7c2&hm=f8835bd0ceec1020d8353c84fed34aa167a9a0727c623c31c69ffb6cbdaef1d9&format=webp&quality=lossless"
+              }
+            },
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1524704267015819274/1551127179964850207/pop3.png?ex=6b150942&is=6b13b7c2&hm=aa663da22ab9ccfb0c3aaa195f1bbddaa259d7577a73ef24c36eb72154c1457f&"
+              }
+            },
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1524704267015819274/1551127180308648017/pop4.png?ex=6b150942&is=6b13b7c2&hm=f89e7e7f45f0829ff86a2a251688f63a440fa81f88bdbef5596da4c75b42ca14&"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

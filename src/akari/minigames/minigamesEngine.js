@@ -20,6 +20,12 @@ const {
   generateHint,
 } = require('../../features/minigames/questionBank');
 const { createTextImageBuffer, createSentenceBuilderImageBuffer } = require('../../features/minigames/canvasGenerator');
+const { trackGameWin, trackGameWrong } = require('../services/kumaAnalyticsService');
+const {
+  GAME_TYPES,
+  GAME_TYPE_MAP,
+  TRANSITION_MIN_MS,
+} = require('../../shared/minigames/concurrencyGuard');
 const {
   safeDeferReply,
   safeRespond,
@@ -46,39 +52,9 @@ const GIFT_EMOJI = {
   animated: false,
 };
 
-// ─── Hybrid Anti-Multiplatform Concurrency Guard ───────────────────
-const GAME_TYPES = {
-  BUTTON: 'BUTTON',
-  TEXT: 'TEXT',
-  AUDIO: 'AUDIO',
-};
-
-const GAME_TYPE_MAP = {
-  1: GAME_TYPES.TEXT,
-  2: GAME_TYPES.TEXT,
-  3: GAME_TYPES.TEXT,
-  4: GAME_TYPES.TEXT,
-  5: GAME_TYPES.AUDIO,
-  6: GAME_TYPES.TEXT,
-  7: GAME_TYPES.TEXT,
-  8: GAME_TYPES.BUTTON,
-  9: GAME_TYPES.BUTTON,
-  10: GAME_TYPES.BUTTON,
-  11: GAME_TYPES.AUDIO,
-  12: GAME_TYPES.BUTTON,
-  13: GAME_TYPES.BUTTON,
-  15: GAME_TYPES.BUTTON,
-  16: GAME_TYPES.BUTTON,
-};
-
+// ─── Hybrid Anti-Multiplatform Concurrency Guard (นำเข้าจาก src/shared/minigames/concurrencyGuard.js) ───
 // State สำหรับเก็บคำที่ผู้เล่นกดไปแล้วในมินิเกมเรียงประโยค (Game 13)
 const userSentenceProgress = new Map();
-
-const TRANSITION_MIN_MS = {
-  [GAME_TYPES.BUTTON]: 1200, // ขั้นต่ำ 1.2 วินาทีสำหรับสลับเข้าเล่นเกมปุ่ม
-  [GAME_TYPES.TEXT]: 2000,   // ขั้นต่ำ 2.0 วินาทีสำหรับสลับเข้าเล่นเกมพิมพ์
-  [GAME_TYPES.AUDIO]: 3000,  // ขั้นต่ำ 3.0 วินาทีสำหรับสลับเข้าเล่นเกมเสียง
-};
 
 // เก็บประวัติการเล่นล่าสุดของผู้ใช้ (userId -> { channelId, gameId, timestamp })
 const userLastMinigameAction = new Map();
@@ -182,7 +158,21 @@ function logKumaInteractionError(context, err, interaction = null) {
   const code = err.code ?? err.rawError?.code;
   if (code === 10062 || code === 40060 || code === 10008) return;
   const ctx = interaction ? ` ${formatInteractionContext(interaction)}` : '';
-  console.error(`[kuma-minigames] ${context}${ctx}:`, err.message || err);
+  const msg = String(err.message || err || '');
+  const status = err.status ?? err.httpStatus ?? err.rawError?.status;
+  const isTransient =
+    (typeof status === 'number' && status >= 500 && status < 600) ||
+    err.name === 'AbortError' ||
+    err.code === 'ABORT_ERR' ||
+    msg.includes('Service Unavailable') ||
+    msg.includes('Bad Gateway') ||
+    msg.includes('Gateway Timeout') ||
+    msg.includes('This operation was aborted');
+  if (isTransient) {
+    console.warn(`[kuma-minigames] ${context} (Transient)${ctx}:`, msg);
+    return;
+  }
+  console.error(`[kuma-minigames] ${context}${ctx}:`, msg);
 }
 const logAkariInteractionError = logKumaInteractionError;
 
@@ -467,16 +457,25 @@ async function getTenantSettings(supabase, guildId) {
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('tenant_minigame_settings')
-      .select('game_id, enabled, points_per_win')
+      .select('game_id, enabled, points_per_win, points_per_win_max')
       .eq('guild_id', guildId);
+
+    if (error && /points_per_win_max/i.test(error.message || '')) {
+      const retry = await supabase
+        .from('tenant_minigame_settings')
+        .select('game_id, enabled, points_per_win')
+        .eq('guild_id', guildId);
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.warn(`[kuma-minigames] fetch settings error for guild ${guildId}:`, error.message);
       const defaults = {};
       for (const i of ALL_MINIGAME_IDS) {
-        defaults[i] = { enabled: true, points_per_win: 10 };
+        defaults[i] = { enabled: true, points_per_win: 10, points_per_win_max: 15 };
       }
       guildSettingsCache.set(guildId, defaults);
       return defaults;
@@ -484,14 +483,20 @@ async function getTenantSettings(supabase, guildId) {
 
     const map = {};
     for (const i of ALL_MINIGAME_IDS) {
-      map[i] = { enabled: true, points_per_win: 10 };
+      map[i] = { enabled: true, points_per_win: 10, points_per_win_max: 15 };
     }
 
     if (data && Array.isArray(data)) {
       for (const row of data) {
+        const minPts = row.points_per_win != null ? Number(row.points_per_win) : 10;
+        const maxPts =
+          row.points_per_win_max != null && Number(row.points_per_win_max) >= minPts
+            ? Number(row.points_per_win_max)
+            : Math.max(minPts, 15);
         map[row.game_id] = {
           enabled: row.enabled !== false,
-          points_per_win: row.points_per_win != null ? row.points_per_win : 10,
+          points_per_win: minPts,
+          points_per_win_max: maxPts,
         };
       }
     }
@@ -1329,12 +1334,20 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
   }
 
   const isPremium = access.plan === 'premium';
-  // ค่าเริ่มต้นแต้มมินิเกมของทุกเซิร์ฟเป็น 10 ยกเว้นเซิร์ฟพรีเมียมให้ปรับแต่งได้ (ถ้ายังไม่ตั้งก็ให้ใช้ 10 เช่นกัน)
+  // ค่าเริ่มต้นแต้มมินิเกม: Standard = 10 คงที่, Premium = สุ่มช่วง Min-Max (ค่าเริ่มต้น 10-15)
   let pointsPerWin = 10;
   if (isPremium) {
-    if (typeof gameSettings.points_per_win === 'number' && gameSettings.points_per_win > 0) {
-      pointsPerWin = gameSettings.points_per_win;
-    }
+    const minPts =
+      typeof gameSettings.points_per_win === 'number' && gameSettings.points_per_win > 0
+        ? gameSettings.points_per_win
+        : 10;
+    const maxPts =
+      typeof gameSettings.points_per_win_max === 'number' && gameSettings.points_per_win_max >= minPts
+        ? gameSettings.points_per_win_max
+        : minPts;
+    pointsPerWin = maxPts > minPts
+      ? Math.floor(Math.random() * (maxPts - minPts + 1)) + minPts
+      : minPts;
   } else {
     pointsPerWin = 10;
   }
@@ -1781,6 +1794,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
         const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
         bufferTenantPoints(guildId, userId, -penalty, 0);
+        trackGameWrong(session.gameId, message.guild, userId);
 
         let currencyEmoji = '<:strawberryv2:1548976664090779650>';
         try {
@@ -1826,6 +1840,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
         const pointsPerWin = session.questionData?.rewardPoints || 10;
         bufferTenantPoints(guildId, message.author.id, pointsPerWin, 1);
+        trackGameWin(session.gameId, message.guild, message.author.id);
 
         // 2. สำหรับเกมฟังเสียง (เกม 5 และ 11): ลบการ์ด Component V2 ทิ้ง (เหลือข้อความไฟล์เสียง MP3 ไว้) แบบเดียวกับบอทหลัก
         if ((session.gameId === 5 || session.gameId === 11) && session.messageId) {
@@ -2062,6 +2077,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
           const isPremium = planInfo.isPremium;
           const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
           bufferTenantPoints(guildId, user.id, -penalty, 0);
+          trackGameWrong(targetGameId, interaction.guild, user.id);
 
           let currencyEmoji = '<:strawberryv2:1548976664090779650>';
           try {
@@ -2184,6 +2200,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
         const isPremium = planInfo.isPremium;
         const pointsPerWin = questionData.rewardPoints || 10;
         bufferTenantPoints(guildId, user.id, pointsPerWin, 1);
+        trackGameWin(targetGameId, interaction.guild, user.id);
 
         const winnerDisplayName = interaction.member?.displayName || user.username;
         const winnerPayload = buildKumaWinnerPayload(
@@ -2335,6 +2352,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
           const penalty = isPremium ? (Math.floor(Math.random() * 11) + 5) : 10;
           bufferTenantPoints(guildId, user.id, -penalty, 0);
+          trackGameWrong(session.gameId, interaction.guild, user.id);
 
           let currencyEmoji = '<:strawberryv2:1548976664090779650>';
           try {
@@ -2374,6 +2392,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
       try {
         const pointsPerWin = session.questionData?.rewardPoints || 10;
         bufferTenantPoints(guildId, user.id, pointsPerWin, 1);
+        trackGameWin(session.gameId, interaction.guild, user.id);
 
         const winnerDisplayName = interaction.member?.displayName || user.username;
         const winnerPayload = buildKumaWinnerPayload(
@@ -2385,17 +2404,26 @@ function setupKumaMinigames(client, supabase, options = {}) {
         );
 
         let updated = false;
+        let updateErr = null;
         try {
           await withTransientRetry(() => interaction.update(winnerPayload));
           updated = true;
         } catch (updErr) {
-          logKumaInteractionError('choice winner interaction.update failed', updErr, interaction);
+          updateErr = updErr;
         }
         if (!updated && session.messageId && channel) {
           const fallbackMsg = await channel.messages.fetch(session.messageId).catch(() => null);
           if (fallbackMsg) {
-            await fallbackMsg.edit(winnerPayload).catch((e) => logKumaInteractionError('choice winner fallback edit failed', e, interaction));
+            await fallbackMsg
+              .edit(winnerPayload)
+              .then(() => {
+                updated = true;
+              })
+              .catch((e) => logKumaInteractionError('choice winner fallback edit failed', e, interaction));
           }
+        }
+        if (!updated && updateErr) {
+          logKumaInteractionError('choice winner interaction.update failed', updateErr, interaction);
         }
 
         activeTenantSessions.delete(sessionKey);

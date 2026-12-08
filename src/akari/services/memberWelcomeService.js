@@ -503,7 +503,7 @@ function buildVariablesHelpPayload(page = 1) {
               {
                 style: 2,
                 type: 2,
-                custom_id: "welc_vars_page:1",
+                custom_id: "kuma_welcome_vars_page:1",
                 emoji: {
                   name: "⬅️",
                 },
@@ -512,7 +512,7 @@ function buildVariablesHelpPayload(page = 1) {
               {
                 style: 2,
                 type: 2,
-                custom_id: "welc_vars_page:2",
+                custom_id: "kuma_welcome_vars_page:2",
                 emoji: {
                   name: "➡️",
                 },
@@ -842,7 +842,12 @@ async function handleWelcomeInteraction(interaction, supabase) {
   }
 
   // 4. ปุ่มสลับหน้าตัวแปร (Pagination ⬅️ / ➡️) - ห้ามส่ง Ephemeral (64) เข้า update()
-  if (interaction.isButton() && (customId.startsWith("welc_vars_page:") || customId.startsWith("goodbye_vars_page:"))) {
+  if (
+    interaction.isButton() &&
+    (customId.startsWith("kuma_welcome_vars_page:") ||
+      customId.startsWith("welc_vars_page:") ||
+      customId.startsWith("goodbye_vars_page:"))
+  ) {
     const pageNum = parseInt(customId.split(":")[1], 10) || 1;
     const payload = buildVariablesHelpPayload(pageNum);
     await interaction.update({ ...payload, flags: FLAG_V2 });

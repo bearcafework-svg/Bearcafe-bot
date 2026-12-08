@@ -1,0 +1,54 @@
+// [คำสั่ง /ขอกำลังใจ] การ์ดสุ่มแสดงข้อความให้กำลังใจพร้อมปุ่มเพิ่มข้อความ (src/akari/commands/healingCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <a:28457gameoverheart:1372833851092504637>︲__` 𝖬𝖾𝗌𝗌𝖺𝖿𝖾 𝟦 𝗎 ₊ ข้อความนี้ของเธอ 𓂃 `__\n### {selectedMsg.message}\n-# - เจ้าของข้อความ: **__${authorUsername}__** <:cuteplant:1152834055528783872>\n\n"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{avatarUrl}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "label": "︲เพิ่มข้อความของคุณเอง!",
+              "emoji": {
+                "id": "1518217054711189644",
+                "name": "27073hispeechbubble",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "kuma_healing_open_modal"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

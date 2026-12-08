@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> เปิด/ปิดเกม] การ์ดแจ้งผลเมื่อสลับสถานะเปิดหรือปิดมินิเกมสำเร็จ (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "`{gameName}` พร้อมใช้งานแล้วครับ!\n"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 4,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376393410166132737",
+              "label": "︲เปลี่ยนใจปิดเกม",
+              "emoji": {
+                "id": "1578786667072987286",
+                "name": "glasstilted",
+                "animated": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

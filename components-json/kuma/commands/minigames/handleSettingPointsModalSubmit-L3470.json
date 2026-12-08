@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขแต้ม] แจ้งเตือนเมื่อจำนวนแต้มที่กรอกไม่ถูกต้อง (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "1 ถึง 100,000 นะครับ!"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376389010689363969",
+              "label": "︲แก้ไขเวลาอีกครั้ง"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

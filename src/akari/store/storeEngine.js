@@ -151,20 +151,16 @@ async function saveTenantStoreConfig(supabase, guildId, updates) {
       if (updated.banner_url !== undefined) {
         payloadToUpsert.banner_url = updated.banner_url;
       }
-      if (Array.isArray(updated.role_discounts)) {
-        payloadToUpsert.role_discounts = updated.role_discounts;
-      }
 
       const { error } = await supabase
         .from("tenant_store_configs")
         .upsert(payloadToUpsert, { onConflict: "guild_id" });
 
       if (error) {
-        // หากคอลัมน์ banner_url หรือ role_discounts ยังไม่ได้รัน migration บน Supabase ให้ fallback บันทึกคอลัมน์หลักก่อน
-        if (error.message && (error.message.includes("banner_url") || error.message.includes("role_discounts"))) {
-          console.warn(`[kuma-store] ⚠️ New columns not migrated yet on Supabase, saving core columns:`, error.message);
+        // หากคอลัมน์ banner_url ยังไม่ได้รัน migration บน Supabase ให้ fallback บันทึกคอลัมน์หลักก่อน
+        if (error.message && error.message.includes("banner_url")) {
+          console.warn(`[kuma-store] ⚠️ banner_url not migrated yet on Supabase, saving core columns:`, error.message);
           delete payloadToUpsert.banner_url;
-          delete payloadToUpsert.role_discounts;
           try {
             await supabase.from("tenant_store_configs").upsert(payloadToUpsert, { onConflict: "guild_id" });
           } catch (fbErr) {

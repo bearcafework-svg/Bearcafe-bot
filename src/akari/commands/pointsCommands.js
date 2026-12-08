@@ -20,10 +20,16 @@ const {
   formatInteractionContext,
 } = require("../../../utils/discordSafety");
 
-const FLAG_V2 = MessageFlags.IsComponentsV2 || 32768;
+const {
+  FLAG_V2,
+  KUMA_EMOJIS,
+  KUMA_ASSETS,
+  KUMA_EMOJI_OBJECTS,
+  buildKumaNoticeCard,
+} = require("../config/kumaDesignSystem");
 
-const DEFAULT_CURRENCY_EMOJI = "<:strawberryv2:1548976664090779650>";
-const BEE_HEADER_EMOJI = "<:bee20000:1256669436350562355>";
+const DEFAULT_CURRENCY_EMOJI = KUMA_EMOJIS.STRAWBERRY;
+const BEE_HEADER_EMOJI = KUMA_EMOJIS.BEAR_FACE;
 
 const TOP_EMOJIS = {
   1: "<a:top_one:1150848398774247564>",
@@ -56,17 +62,15 @@ function buildUserPointsPayload(targetUser, scoreData, currencyEmoji) {
     targetUser.displayAvatarURL({ extension: "png", size: 256, forceStatic: false }) ||
     targetUser.defaultAvatarURL;
 
-  const username = targetUser.username || "Unknown";
   const rank = scoreData.rank ?? "-";
   const totalPlayers = scoreData.totalPlayers || 0;
   const points = Number(scoreData.points || 0);
   const wins = Number(scoreData.wins || 0);
 
-  const rankEmoji = getRankEmojiForPoints(rank);
   const rankDisplay =
     rank === "-"
-      ? "ยังไม่มีอันดับ *(ยังไม่เคยได้รับแต้ม)*"
-      : `**#${rank}** (จากทั้งหมด ${totalPlayers.toLocaleString()} คน)`;
+      ? "ยังไม่มีอันดับ"
+      : `#${rank} (จาก ${totalPlayers.toLocaleString()} คน)`;
 
   return {
     flags: FLAG_V2,
@@ -80,11 +84,10 @@ function buildUserPointsPayload(targetUser, scoreData, currencyEmoji) {
               {
                 type: 10,
                 content:
-                  `## ${BEE_HEADER_EMOJI}︲__\` 𝖴𝗌𝖾𝗋 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ ข้อมูลคะแนนผู้เล่น 𓂃 \`__\n` +
-                  `> 👤⠀**ผู้เล่น:** <@${targetUser.id}> (\`${username}\`)\n` +
-                  `> ${rankEmoji}⠀**อันดับเซิร์ฟเวอร์:** ${rankDisplay}\n\n` +
-                  `> ${currencyEmoji}⠀**แต้มสะสมปัจจุบัน:** **${points.toLocaleString()}** แต้ม\n` +
-                  `> 🎮⠀**สถิติชนะมินิเกม:** **${wins.toLocaleString()}** ครั้ง`,
+                  `## ${KUMA_EMOJIS.BEAR_FACE}︲__\` 𝖴𝗌𝖾𝗋 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ ข้อมูลคะแนนผู้เล่น 𓂃 \`__\n` +
+                  `- <@${targetUser.id}> ปัจจุบันอันดับ **__${rankDisplay}__**\n` +
+                  `  - สถิติชนะมินิเกม︰${KUMA_EMOJIS.TROPHY} **__${wins.toLocaleString()}__** ครั้ง\n` +
+                  `  - แต้มสะสมปัจจุบัน︰${currencyEmoji} **__${points.toLocaleString()}__** แต้ม`,
               },
             ],
             accessory: {
@@ -94,24 +97,6 @@ function buildUserPointsPayload(targetUser, scoreData, currencyEmoji) {
               },
             },
           },
-          {
-            type: 14,
-            spacing: 2,
-          },
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                custom_id: "kuma_view_leaderboard",
-                label: "︲กระดานจัดอันดับ",
-                emoji: {
-                  name: "🏆",
-                },
-              },
-            ],
-          },
         ],
       },
     ],
@@ -119,29 +104,22 @@ function buildUserPointsPayload(targetUser, scoreData, currencyEmoji) {
 }
 
 /**
- * สร้าง Component V2 สำหรับหน้ากระดานจัดอันดับ (/leaderboard)
+ * สร้าง Component V2 สำหรับหน้ากระดานจัดอันดับ (/อันดับ)
  */
 function buildLeaderboardPayload(guild, leaderboardList, sortBy = "points", currencyEmoji) {
-  const isWinsMode = sortBy === "wins";
-  const sortModeText = isWinsMode ? "จำนวนชนะสูงสุด" : "แต้มสะสมสูงสุด";
-
-  // ดึงรูปโปรไฟล์เซิร์ฟเวอร์ (Guild Icon URL) หากไม่มีให้ใช้ default Discord avatar
-  const serverIconUrl = guild?.iconURL({ dynamic: true, size: 256 }) || "https://cdn.discordapp.com/embed/avatars/0.png";
+  const nowTs = Math.floor(Date.now() / 1000);
 
   let listContent = "";
   if (!leaderboardList || leaderboardList.length === 0) {
-    listContent = "> *ยังไม่มีข้อมูลคะแนนในเซิร์ฟเวอร์นี้ มาร่วมเล่นมินิเกมสะสมแต้มเป็นคนแรกกันเถอะ! ✨*";
+    listContent = "- *ยังไม่มีข้อมูลคะแนนในเซิร์ฟเวอร์นี้ มาร่วมเล่นมินิเกมสะสมแต้มเป็นคนแรกกันเถอะ!*";
   } else {
+    // แสดงเฉพาะจำนวนคนที่มีข้อมูลจริงในฐานข้อมูล (ไม่สร้างบรรทัดว่างเผื่อ)
     const lines = leaderboardList.map((row, index) => {
       const position = index + 1;
       const emoji = TOP_EMOJIS[position] || `**#${position}**`;
       const pts = Number(row.points || 0).toLocaleString();
       const wins = Number(row.wins || 0).toLocaleString();
-
-      if (isWinsMode) {
-        return `${emoji}⠀<@${row.user_id}> — **${wins}** ครั้ง / \`${pts} แต้ม\``;
-      }
-      return `${emoji}⠀<@${row.user_id}> — **${pts}** ${currencyEmoji} / \`${wins} ชนะ\``;
+      return `${emoji}︰<@${row.user_id}> — ${KUMA_EMOJIS.TROPHY} **__${wins}__** ${currencyEmoji} **__${pts}__**`;
     });
     listContent = lines.join("\n");
   }
@@ -153,26 +131,25 @@ function buildLeaderboardPayload(guild, leaderboardList, sortBy = "points", curr
         type: 17,
         components: [
           {
-            type: 9,
-            components: [
+            type: 12,
+            items: [
               {
-                type: 10,
-                content:
-                  `## ${BEE_HEADER_EMOJI}︲__\` 𝖫𝖾𝖺𝖽𝖾𝗋𝖻𝗈𝖺𝗋𝖽 ₊ กระดานจัดอันดับมินิเกม 𓂃 \`__\n` +
-                  `-# จัดอันดับประจำเซิร์ฟเวอร์ • โหมด: **${sortModeText}**`,
+                media: {
+                  url: KUMA_ASSETS.LEADERBOARD_BANNER_URL,
+                },
               },
             ],
-            accessory: {
-              type: 11,
-              media: {
-                url: serverIconUrl,
-              },
-            },
+          },
+          {
+            type: 10,
+            content:
+              `## ${KUMA_EMOJIS.BEAR_FACE}︲__\` 𝖫𝖾𝖺𝖽𝖾𝗋𝖻𝗈𝖺𝗋𝖽 ₊ กระดานจัดอันดับมินิเกม 𓂃 \`__\n` +
+              `-# ข้อมูลอันดับล่าสุด — <t:${nowTs}:F>`,
           },
           {
             type: 14,
-            spacing: 1,
-            divider: false,
+            spacing: 2,
+            divider: true,
           },
           {
             type: 10,
@@ -180,32 +157,22 @@ function buildLeaderboardPayload(guild, leaderboardList, sortBy = "points", curr
           },
           {
             type: 14,
-            spacing: 2,
+            spacing: 1,
+            divider: false,
           },
           {
             type: 1,
             components: [
               {
                 type: 2,
-                style: isWinsMode ? 2 : 1, // Primary if points active
-                custom_id: "kuma_lb_by_points",
-                label: "︲เรียงตามแต้ม",
-                emoji: {
-                  name: "💰",
-                },
-              },
-              {
-                type: 2,
-                style: isWinsMode ? 1 : 2, // Primary if wins active
-                custom_id: "kuma_lb_by_wins",
-                label: "︲เรียงตามจำนวนชนะ",
-                emoji: {
-                  name: "🎮",
-                },
-              },
-              {
-                type: 2,
                 style: 2,
+                custom_id: "kuma_lb_by_points",
+                label: "︲อันดับของฉัน",
+                emoji: { ...KUMA_EMOJI_OBJECTS.TROPHY },
+              },
+              {
+                type: 2,
+                style: 1,
                 custom_id: "kuma_lb_refresh",
                 label: "︲รีเฟรช",
                 emoji: {
@@ -252,20 +219,15 @@ async function handlePointsCommand(interaction, supabase) {
     await safeEditReply(interaction, payload);
   } catch (err) {
     console.error(`[kuma-points] handlePointsCommand error ${formatInteractionContext(interaction)}:`, err.message);
-    await safeRespond(interaction, {
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content: `## <:68440x:1358584606911369226>︲__\` Error ₊ เกิดข้อผิดพลาด 𓂃 \`__\n> ไม่สามารถดึงข้อมูลคะแนนได้: ${err.message}`,
-            },
-          ],
-        },
-      ],
-    });
+    await safeRespond(
+      interaction,
+      buildKumaNoticeCard({
+        variant: "warning",
+        title: `คุมะไม่สามารถดึงข้อมูลคะแนนได้ครับ เพราะ ${err.message}`,
+        withSupportButton: true,
+        ephemeral: true,
+      })
+    );
   }
 }
 
@@ -290,20 +252,14 @@ async function handleLeaderboardCommand(interaction, supabase, sortBy = "points"
     await safeEditReply(interaction, payload);
   } catch (err) {
     console.error(`[kuma-points] handleLeaderboardCommand error ${formatInteractionContext(interaction)}:`, err.message);
-    await safeRespond(interaction, {
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content: `## <:68440x:1358584606911369226>︲__\` Error ₊ เกิดข้อผิดพลาด 𓂃 \`__\n> ไม่สามารถดึงกระดานจัดอันดับได้: ${err.message}`,
-            },
-          ],
-        },
-      ],
-    });
+    await safeRespond(
+      interaction,
+      buildKumaNoticeCard({
+        variant: "warning",
+        title: `ไม่สามารถดึงกระดานจัดอันดับได้ เนื่องจาก ${err.message}`,
+        ephemeral: true,
+      })
+    );
   }
 }
 
@@ -344,9 +300,40 @@ async function handlePointsButtonInteraction(interaction, supabase) {
     return updateLeaderboardFromButton(interaction, supabase, "points", false, "kuma_view_leaderboard");
   }
 
-  // 2. ปุ่มสลับเรียงตามแต้ม
+  // 2. ปุ่ม "อันดับของฉัน" บนกระดานจัดอันดับ -> แสดงการ์ดแต้มของผู้กดแบบ Ephemeral
   if (normalizedId === "kuma_lb_by_points") {
-    return updateLeaderboardFromButton(interaction, supabase, "points", false, "kuma_lb_by_points");
+    const deferred = await safeDeferReply(interaction, { flags: FLAG_V2, ephemeral: true });
+    if (!deferred) return;
+
+    const guildId = interaction.guildId;
+    try {
+      if (typeof flushTenantPoints === "function" && supabase) {
+        await flushTenantPoints(supabase, guildId, interaction.user.id, 0, 0).catch(() => {});
+      }
+      const [scoreData, storeConfig] = await Promise.all([
+        getUserTenantRank(supabase, guildId, interaction.user.id),
+        getTenantStoreConfig(supabase, guildId),
+      ]);
+      const currencyEmoji = storeConfig?.currency_emoji || DEFAULT_CURRENCY_EMOJI;
+      const payload = buildUserPointsPayload(interaction.user, scoreData, currencyEmoji);
+      return await safeEditReply(interaction, payload);
+    } catch (err) {
+      console.error(`[kuma-points] kuma_lb_by_points error ${formatInteractionContext(interaction)}:`, err.message);
+      return await safeRespond(interaction, {
+        flags: FLAG_V2 | MessageFlags.Ephemeral,
+        components: [
+          {
+            type: 17,
+            components: [
+              {
+                type: 10,
+                content: `**<:warning_1:1562067612135981217>︰\`คุมะไม่สามารถดึงข้อมูลคะแนนได้ครับ เพราะ ${err.message}\`**`,
+              },
+            ],
+          },
+        ],
+      });
+    }
   }
 
   // 3. ปุ่มสลับเรียงตามจำนวนชนะ
@@ -389,22 +376,15 @@ async function handleManagePointsCommand(interaction, supabase) {
     interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
 
   if (!hasPerm) {
-    return interaction.reply({
-      flags: FLAG_V2 | MessageFlags.Ephemeral,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content:
-                "## <:68440x:1358584606911369226>︲__` 𝖭𝗈 𝖯𝖾𝗋𝗆𝗂𝗌𝗌𝗂𝗈𝗇 ₊ ไม่มีสิทธิ์ใช้งาน 𓂃 `__\n" +
-                "> เฉพาะ **เจ้าของเซิร์ฟเวอร์** หรือผู้ที่มีสิทธิ์ **Manage Server / Administrator** เท่านั้นที่สามารถใช้ `/จัดการแต้ม` ได้ค่ะ",
-            },
-          ],
-        },
-      ],
-    });
+    return interaction.reply(
+      buildKumaNoticeCard({
+        variant: "warning",
+        title: "คำสั่งนี้คุมะจะให้เฉพาะแอดมินเท่านั้นที่ใช้ได้ครับ",
+        description: "**/จัดการแต้ม** — ผู้ที่มีสิทธิ์ Manage Server, Administrator",
+        withSupportButton: true,
+        ephemeral: true,
+      })
+    );
   }
 
   const targetUser =
@@ -442,20 +422,15 @@ async function handleManagePointsCommand(interaction, supabase) {
   if (!deferred) return;
 
   if (!supabase) {
-    return safeEditReply(interaction, {
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content: "## <:68440x:1358584606911369226>︲__` Error ₊ ฐานข้อมูลไม่พร้อมใช้งาน 𓂃 `__\n> ไม่สามารถเชื่อมต่อฐานข้อมูลได้ในขณะนี้ค่ะ",
-            },
-          ],
-        },
-      ],
-    });
+    return safeEditReply(
+      interaction,
+      buildKumaNoticeCard({
+        variant: "warning",
+        title: "คุมะไม่สามารถเชื่อมต่อฐานข้อมูลได้ตอนนี้ ลองใหม่อีกครั้งนะครับ",
+        withSupportButton: true,
+        ephemeral: false,
+      })
+    );
   }
 
   const guildId = interaction.guildId;
@@ -531,13 +506,7 @@ async function handleManagePointsCommand(interaction, supabase) {
               components: [
                 {
                   type: 10,
-                  content:
-                    `## ${BEE_HEADER_EMOJI}︲__\` 𝖬𝖺𝗇𝖺𝗀𝖾 𝖯𝗈𝗂𝗇𝗍𝗌 ₊ จัดการแต้มสำเร็จ 𓂃 \`__\n` +
-                    `> 👤⠀**สมาชิก:** <@${targetUser.id}> (\`${targetUser.username}\`)\n` +
-                    `> 🛠️⠀**รายการ:** ${actionLabel} ${currencyEmoji}\n\n` +
-                    `> 📉⠀**แต้มเดิม:** ${currentPoints.toLocaleString()} ${currencyEmoji}\n` +
-                    `> ✨⠀**แต้มใหม่:** **${newPoints.toLocaleString()}** ${currencyEmoji}\n` +
-                    `> 🛡️⠀**ดำเนินการโดย:** <@${interaction.user.id}>`,
+                  content: "## <a:bearface:1578424936374992998>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ จัดการแต้มสำเร็จ 𓂃 `__",
                 },
               ],
               accessory: {
@@ -545,26 +514,35 @@ async function handleManagePointsCommand(interaction, supabase) {
                 media: { url: avatarUrl },
               },
             },
+            {
+              type: 14,
+              spacing: 2,
+              divider: true,
+            },
+            {
+              type: 10,
+              content:
+                `- **\`👤 สมาชิก\`**︰<@${targetUser.id}> (\`${targetUser.username}\`)\n` +
+                `- **\`🏷️ รายการ\`**︰${actionLabel} ${currencyEmoji}\n` +
+                `- **\`📊 ยอดเดิม\`**︰${currentPoints.toLocaleString()} ${currencyEmoji}\n` +
+                `- **\`✨ ยอดคงเหลือใหม่\`**︰**${newPoints.toLocaleString()}** ${currencyEmoji}\n` +
+                `- **\`👑 ผู้ทำรายการ\`**︰<@${interaction.user.id}>`,
+            },
           ],
         },
       ],
     });
   } catch (err) {
     console.error(`[kuma-points] handleManagePointsCommand error ${formatInteractionContext(interaction)}:`, err.message);
-    await safeEditReply(interaction, {
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content: `## <:68440x:1358584606911369226>︲__\` Error ₊ จัดการแต้มไม่สำเร็จ 𓂃 \`__\n> เกิดข้อผิดพลาด: ${err.message}`,
-            },
-          ],
-        },
-      ],
-    });
+    await safeEditReply(
+      interaction,
+      buildKumaNoticeCard({
+        variant: "warning",
+        title: `คุมะจัดการแต้มให้ไม่ได้ครับ เกิดข้อผิดพลาด: ${err.message}`,
+        withSupportButton: true,
+        ephemeral: false,
+      })
+    );
   }
 }
 

@@ -1,0 +1,15 @@
+// [คำสั่ง /ดูเฉลย] การ์ดแสดงคำเฉลยของโจทย์ปัจจุบันแบบ Ephemeral (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:glasstilted:1578786667072987286>︲__` 𝖲𝗉𝗈𝗂𝗅𝖾𝗋 ₊ เฉลยมินิเกมห้องนี้ 𓂃 `__\n- ชื่อเกม︰**`{gameName}`**\n- คำตอบที่ถูกต้อง (เฉลย)︰\n```text\n{displayAnswer}{extraLines}\n```"
+        }
+      ]
+    }
+  ]
+}

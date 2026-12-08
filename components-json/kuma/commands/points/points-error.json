@@ -1,0 +1,32 @@
+// [คำสั่ง /แต้มของฉัน] การ์ดแจ้งเตือนเมื่อดึงข้อมูลคะแนนไม่สำเร็จ (src/akari/commands/pointsCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <:warning_1:1562067612135981217>︰`คุมะไม่สามารถดึงข้อมูลคะแนนได้ครับ เพราะ {err.message}`\n"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "︲ติตต่อผู้พัฒนา",
+            "emoji": {
+              "id": "1566469689188556821",
+              "name": "discordclyde",
+              "animated": false
+            },
+            "url": "https://discord.gg/EHHybsbHxD",
+            "custom_id": "p_376335316585287683"
+          }
+        }
+      ]
+    }
+  ]
+}

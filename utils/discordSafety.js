@@ -14,11 +14,16 @@ function isTransientDiscordError(error) {
   const status = error.status ?? error.httpStatus ?? error.rawError?.status;
   if (typeof status === "number" && status >= 500 && status < 600) return true;
 
-  const netCodes = ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ECONNREFUSED"];
-  if (netCodes.includes(error.code)) return true;
+  const netCodes = ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ECONNREFUSED", "ABORT_ERR"];
+  if (netCodes.includes(error.code) || error.name === "AbortError") return true;
 
   const msg = String(error.message || "");
-  return msg.includes("Service Unavailable") || msg.includes("Bad Gateway") || msg.includes("Gateway Timeout");
+  return (
+    msg.includes("Service Unavailable") ||
+    msg.includes("Bad Gateway") ||
+    msg.includes("Gateway Timeout") ||
+    msg.includes("This operation was aborted")
+  );
 }
 
 function formatInteractionContext(interaction) {
@@ -37,7 +42,7 @@ function logDiscordSafetyError(label, interaction, error, ignoredCodes = [INTERA
   const ctx = formatInteractionContext(interaction);
   if (isTransientDiscordError(error)) {
     const status = error.status ?? error.code ?? "5xx";
-    console.error(`[discordSafety] ${label} (Transient ${status}) ${ctx}: ${error.message}`);
+    console.warn(`[discordSafety] ${label} (Transient ${status}) ${ctx}: ${error.message}`);
     return;
   }
 

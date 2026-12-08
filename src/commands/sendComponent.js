@@ -98,12 +98,8 @@ function setupSendComponent(client) {
         }
         case "top_donate": {
           const { buildTopDonateComponents } = require("../features/donate");
-          const { createClient } = require("@supabase/supabase-js");
-          const supabase = createClient(
-            process.env.SUPABASE_URL,
-            process.env.SUPABASE_SERVICE_ROLE_KEY,
-            { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-          );
+          const { getSupabaseClient } = require("../services/supabaseClient");
+          const supabase = getSupabaseClient();
           const components = await buildTopDonateComponents(targetChannel.guild, supabase);
           payload = {
             flags: 32768,
@@ -134,12 +130,8 @@ function setupSendComponent(client) {
           }
           const { getBangkokTodayDate, getNextMidnightTimestamp, getOrInitDailyQuestSet } = require("../features/dailyQuest/questEngine");
           const { buildDailyQuestAnnouncementPayload } = require("../features/dailyQuest/questPayloads");
-          const { createClient } = require("@supabase/supabase-js");
-          const supabase = createClient(
-            process.env.SUPABASE_URL,
-            process.env.SUPABASE_SERVICE_ROLE_KEY,
-            { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-          );
+          const { getSupabaseClient } = require("../services/supabaseClient");
+          const supabase = getSupabaseClient();
           const todayDate = getBangkokTodayDate();
           const nextMidnightTs = getNextMidnightTimestamp();
           const quests = await getOrInitDailyQuestSet(todayDate, supabase);
@@ -166,12 +158,8 @@ function setupSendComponent(client) {
             });
           }
           const { buildTopLeaderboardPayload } = require("../features/minigames/resetTop");
-          const { createClient } = require("@supabase/supabase-js");
-          const supabase = createClient(
-            process.env.SUPABASE_URL,
-            process.env.SUPABASE_SERVICE_ROLE_KEY,
-            { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-          );
+          const { getSupabaseClient } = require("../services/supabaseClient");
+          const supabase = getSupabaseClient();
 
           const { payload: topPayload, attachment } = await buildTopLeaderboardPayload(targetChannel.guild, supabase);
           await targetChannel.send({ ...topPayload, files: attachment ? [attachment] : [] });

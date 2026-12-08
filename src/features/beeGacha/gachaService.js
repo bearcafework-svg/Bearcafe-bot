@@ -12,8 +12,9 @@ let isQuotaRestricted = false;
 
 function getSupabase() {
   if (isQuotaRestricted) return null;
-  if (!supabaseClient && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (!supabaseClient) {
+    const { getSupabaseClient } = require('../../services/supabaseClient');
+    supabaseClient = getSupabaseClient();
   }
   return supabaseClient;
 }

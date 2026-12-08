@@ -2,7 +2,7 @@
 // src/akari/commands/itemCommands.js
 // ระบบจัดการคำสั่ง /item และปฏิสัมพันธ์ร้านค้าแลกยศของบอท Kuma
 // รองรับ:
-// - /item create (Wizard 4/6 ขั้นตอน), /item edit, /item info, /item delete, /item discount
+// - /item create (Wizard 4/6 ขั้นตอน), /item edit, /item info, /item delete
 // - /open market [channel] [banner], /reload market
 // - Autocomplete ค้นหาไอเทม
 // - Modal ป้อนข้อมูล & แก้ไข
@@ -26,12 +26,13 @@ const {
   deleteGuildItem,
   checkItemRedemptionEligibility,
   executeRoleRedemption,
-  getStoreDiscounts,
-  saveStoreDiscounts,
 } = require("../store/itemStoreEngine");
 
 const { getTenantStoreConfig, saveTenantStoreConfig } = require("../store/storeEngine");
-const { getTenantPlan } = require("../minigames/minigamesEngine");
+const { trackStoreRedeem, trackPremiumView } = require("../services/kumaAnalyticsService");
+const { buildPremiumUpsellV2 } = require("./kumaMinigameFlowsV2");
+const { getTenantPlan, getUserTenantRank, flushTenantPoints } = require("../minigames/minigamesEngine");
+const { buildUserPointsPayload } = require("./pointsCommands");
 
 const {
   buildMarketPayloads,
@@ -47,7 +48,6 @@ const {
   buildItemCreateWizardPayload,
   buildItemCreateSuccessPayload,
   buildItemRoleSelectPayload,
-  buildStoreDiscountDashboardPayload,
 } = require("../store/itemStorePayloads");
 
 const FLAG_V2 = MessageFlags.IsComponentsV2 || 32768;
@@ -170,16 +170,15 @@ async function handleItemCommand(interaction, supabase) {
     const existingItems = await getGuildItems(supabase, interaction.guildId, false);
 
     if (existingItems.length >= maxQuota) {
+      if (!planInfo.isPremium) {
+        trackPremiumView("store_create_quota_limit", interaction.guild, interaction.user?.id);
+        return interaction.editReply(withoutEphemeral(buildPremiumUpsellV2()));
+      }
       return interaction.editReply(
         withoutEphemeral(
           buildErrorPayload(
             "โควตาไอเทมเต็มแล้ว",
-            `เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)\n` +
-              `> ⚪ **แผนปกติ (Standard):** จำกัด **10 ชิ้น**\n` +
-              `> 👑 **แผนพรีเมียม (Premium):** เพิ่มได้สูงสุด **30 ชิ้น**` +
-              (!planInfo.isPremium
-                ? `\n\n💡 *หากต้องการเพิ่มไอเทมในร้านค้ามากกว่านี้ สามารถติดต่อทีมงานเพื่ออัปเกรดเป็นเซิร์ฟเวอร์ Premium ได้ครับ*`
-                : "")
+            `เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)`
           )
         )
       );
@@ -337,34 +336,56 @@ async function handleItemCommand(interaction, supabase) {
     return await interaction.editReply(withoutEphemeral(payload));
   }
 
-  // 5. /ไอเทม ส่วนลด (discount - เฉพาะ Premium)
-  if (subcommand === "ส่วนลด" || subcommand === "discount") {
+  // 5. /ไอเทม ห้องใบเสร็จ [ห้อง]
+  if (subcommand === "ห้องใบเสร็จ") {
     if (!hasManageGuild(interaction)) {
       return interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` ขึ้นไปจึงจะสามารถจัดการส่วนลดร้านค้าได้ครับ",
+        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` ขึ้นไปจึงจะสามารถตั้งค่าห้องใบเสร็จได้ครับ",
         flags: MessageFlags.Ephemeral,
       });
     }
 
     await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
 
-    const planInfo = await getTenantPlan(interaction.guildId, supabase);
-    if (!planInfo.isPremium) {
-      return interaction.editReply(
+    const targetChannel = interaction.options.getChannel("ห้อง") || interaction.options.getChannel("channel");
+    if (!targetChannel) {
+      await saveTenantStoreConfig(supabase, interaction.guildId, { log_channel_id: null });
+      return await interaction.editReply(
         withoutEphemeral(
-          buildErrorPayload(
-            "ฟีเจอร์พรีเมียม (Role Discount)",
-            "ระบบส่วนลดราคาร้านค้าตามยศ (Global Store Discount) เปิดให้ใช้งานเฉพาะเซิร์ฟเวอร์ **Premium** เท่านั้นครับ 👑\n" +
-              "> สมาชิกที่มียศพิเศษ เช่น Booster หรือ VIP จะได้รับส่วนลดแต้มอัตโนมัติเมื่อแลกไอเทมในร้านค้า"
+          buildSuccessPayload(
+            "ปิดการส่งใบเสร็จร้านค้าแล้ว",
+            "ระบบจะไม่ส่งใบเสร็จแจ้งเตือนเมื่อมีคนแลกไอเทม หากต้องการเปิดใหม่ให้ระบุห้องใน `/ไอเทม ห้องใบเสร็จ ห้อง:<เลือกห้อง>` ครับ"
           )
         )
       );
     }
 
-    const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
-    const discounts = Array.isArray(storeConfig?.role_discounts) ? storeConfig.role_discounts : [];
-    const payload = buildStoreDiscountDashboardPayload(interaction.guild, discounts);
-    return await interaction.editReply(withoutEphemeral(payload));
+    const me = await getBotMember(interaction.guild);
+    const perms = me && typeof targetChannel.permissionsFor === "function" ? targetChannel.permissionsFor(me) : null;
+    if (
+      !perms ||
+      !perms.has(PermissionFlagsBits.ViewChannel) ||
+      !perms.has(PermissionFlagsBits.SendMessages)
+    ) {
+      return await interaction.editReply(
+        withoutEphemeral(
+          buildErrorPayload(
+            "บอทไม่มีสิทธิ์ส่งข้อความ",
+            `บอทไม่มีสิทธิ์ \`View Channel\` หรือ \`Send Messages\` ในห้อง <#${targetChannel.id}> ครับ`
+          )
+        )
+      );
+    }
+
+    await saveTenantStoreConfig(supabase, interaction.guildId, { log_channel_id: targetChannel.id });
+    return await interaction.editReply(
+      withoutEphemeral(
+        buildSuccessPayload(
+          "ตั้งค่าห้องใบเสร็จสำเร็จ!",
+          `เมื่อมีสมาชิกแลกไอเทมในร้านค้า บอทจะส่งใบเสร็จแจ้งเตือนไปยังห้อง <#${targetChannel.id}> อัตโนมัติครับ`
+        )
+      )
+    );
   }
 }
 
@@ -393,7 +414,7 @@ async function syncMarketMessages(guild, supabase) {
     }
     if (existingMessages.length === 0) return;
 
-    const items = await getGuildItems(supabase, guild.id, true);
+    const items = await getGuildItems(supabase, guild.id, true, true);
     const payloads = buildMarketPayloads(
       guild,
       items,
@@ -668,6 +689,45 @@ async function handleItemModalSubmit(interaction, supabase) {
 
   const customId = interaction.customId;
 
+  // 0.5 Submit Modal Wizard รวม: กำหนดราคา + สต็อกในหน้าเดียว
+  if (customId.startsWith("item_wiz_price_stock_modal:")) {
+    const sessionId = customId.split(":")[1];
+    const session = itemWizardSessions.get(sessionId);
+
+    if (!session) {
+      return await interaction.reply(
+        withEphemeralV2(
+          buildErrorPayload("เซสชันหมดอายุ", "ขั้นตอนการตั้งค่าหมดอายุแล้ว กรุณาเริ่มใช้คำสั่ง /ไอเทม เพิ่ม ใหม่ครับ")
+        )
+      );
+    }
+    if (interaction.user.id !== session.userId) {
+      return await interaction.reply({
+        content: "❌ เฉพาะแอดมินที่สร้างรายการนี้เท่านั้นที่สามารถดำเนินการได้ครับ",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim();
+    const points = parseInt(pointsRaw, 10);
+    if (isNaN(points) || points <= 0) {
+      return await interaction.reply(
+        withEphemeralV2(
+          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มตั้งแต่ 1 ขึ้นไปครับ")
+        )
+      );
+    }
+
+    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim();
+    const stockNum = parseInt(stockRaw, 10);
+    session.points = points;
+    session.stock = !stockRaw || isNaN(stockNum) || stockNum <= 0 ? -1 : stockNum;
+
+    const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
+    const updatedPayload = buildItemCreateWizardPayload(1, session, storeConfig?.currency_emoji, session.isPremium);
+    return await interaction.update(withoutEphemeral(updatedPayload));
+  }
+
   // 1. Submit Modal Wizard: กำหนดราคาไอเทม (Step 1 -> 2)
   if (customId.startsWith("item_wiz_price_modal:")) {
     const sessionId = customId.split(":")[1];
@@ -766,36 +826,6 @@ async function handleItemModalSubmit(interaction, supabase) {
     const step6Payload = buildItemCreateWizardPayload(6, session, storeConfig?.currency_emoji, true);
 
     return await interaction.update(withoutEphemeral(step6Payload));
-  }
-
-  // 2.6 Submit Modal กำหนดเปอร์เซ็นต์ส่วนลด (/item discount)
-  if (customId.startsWith("item_discount_modal:")) {
-    const roleId = customId.split(":")[1];
-    if (!roleId || roleId === interaction.guildId) {
-      return await interaction.reply({
-        content: "❌ ไม่สามารถตั้งส่วนลดให้กับ `@everyone` ได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const percentRaw = interaction.fields.getTextInputValue("discount_percent")?.trim();
-    const percent = parseInt(percentRaw, 10);
-
-    if (isNaN(percent) || percent < 1 || percent > 99) {
-      return await interaction.reply({
-        content: "❌ กรุณาระบุเปอร์เซ็นต์ส่วนลดเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 99 ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const discounts = await getStoreDiscounts(supabase, interaction.guildId);
-    const filtered = discounts.filter((d) => d.role_id !== roleId);
-    filtered.push({ role_id: roleId, percent });
-
-    await saveStoreDiscounts(supabase, interaction.guildId, filtered);
-    const updatedDashboard = buildStoreDiscountDashboardPayload(interaction.guild, filtered);
-
-    return await interaction.reply(withEphemeralV2(updatedDashboard));
   }
 
   // 3. Submit Modal แก้ไขไอเทม (ฟอร์มเดี่ยวเดิม)
@@ -942,6 +972,60 @@ async function handleItemInteraction(interaction, supabase, client) {
   const customId = interaction.customId;
 
   // ── WIZARD /item create INTERACTIONS ───────────────────────────────────────
+  // W0. กดปุ่ม 'กำหนดราคา & สต็อก' (Modal รวม 2 ช่อง)
+  if (interaction.isButton() && customId.startsWith("item_wiz_price_stock:")) {
+    if (!hasManageGuild(interaction)) {
+      return await interaction.reply({
+        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` ขึ้นไปจึงจะสามารถจัดการไอเทมได้ครับ",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+    const sessionId = customId.split(":")[1];
+    const session = itemWizardSessions.get(sessionId);
+
+    if (!session) {
+      return await interaction.reply(
+        withEphemeralV2(
+          buildErrorPayload("เซสชันหมดอายุ", "ขั้นตอนการตั้งค่าหมดอายุแล้ว กรุณาเริ่มใช้คำสั่ง /ไอเทม เพิ่ม ใหม่ครับ")
+        )
+      );
+    }
+    if (interaction.user.id !== session.userId) {
+      return await interaction.reply({
+        content: "❌ เฉพาะแอดมินที่สร้างรายการนี้เท่านั้นที่สามารถดำเนินการได้ครับ",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId(`item_wiz_price_stock_modal:${sessionId}`)
+      .setTitle("กำหนดราคาและจำนวนจำกัด");
+
+    const pointsInput = new TextInputBuilder()
+      .setCustomId("item_points")
+      .setLabel("ราคาไอเทม (จำนวนแต้มที่ต้องใช้)")
+      .setStyle(TextInputStyle.Short)
+      .setPlaceholder("กรอกตัวเลข 1 ขึ้นไป เช่น 150")
+      .setValue(session.points ? String(session.points) : "")
+      .setRequired(true)
+      .setMaxLength(10);
+
+    const stockInput = new TextInputBuilder()
+      .setCustomId("item_stock")
+      .setLabel("จำกัดการแลก (0 หรือเว้นว่าง = ไม่จำกัด)")
+      .setStyle(TextInputStyle.Short)
+      .setPlaceholder("เช่น 10 หรือ 0 (ไม่จำกัด)")
+      .setValue(session.stock && session.stock > 0 ? String(session.stock) : "0")
+      .setRequired(false)
+      .setMaxLength(8);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(pointsInput),
+      new ActionRowBuilder().addComponents(stockInput)
+    );
+    return await interaction.showModal(modal);
+  }
+
   // W1. กดปุ่ม 'ราคาไอเทม' (Step 1 -> Modal)
   if (interaction.isButton() && customId.startsWith("item_wiz_price:")) {
     if (!hasManageGuild(interaction)) {
@@ -1357,10 +1441,13 @@ async function handleItemInteraction(interaction, supabase, client) {
       });
     }
 
-    if (!session.name || !session.points || !session.roleId || session.stock === null) {
+    if (!session.name || !session.points || !session.roleId) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ครบถ้วน", "กรุณาระบุข้อมูลให้ครบถ้วนก่อนกดยืนยันครับ"))
+        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ครบถ้วน", "กรุณากำหนดราคาและเลือกยศก่อนกดยืนยันครับ"))
       );
+    }
+    if (session.stock === null || session.stock === undefined) {
+      session.stock = -1;
     }
 
     // ตรวจสอบโควตา Standard 10 / Premium 30 อีกครั้งก่อนบันทึกจริง
@@ -1370,13 +1457,18 @@ async function handleItemInteraction(interaction, supabase, client) {
 
     if (existingItems.length >= maxQuota) {
       itemWizardSessions.delete(sessionId);
-      return await interaction.reply({
-        content:
-          `❌ **เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)**\n` +
-          `> ⚪ **แผนปกติ (Standard):** จำกัด **10 ชิ้น**\n` +
-          `> 👑 **แผนพรีเมียม (Premium):** เพิ่มได้สูงสุด **30 ชิ้น**`,
-        flags: MessageFlags.Ephemeral,
-      });
+      if (!planInfo.isPremium) {
+        trackPremiumView("store_confirm_quota_limit", interaction.guild, interaction.user?.id);
+        return await interaction.reply(buildPremiumUpsellV2());
+      }
+      return await interaction.reply(
+        withEphemeralV2(
+          buildErrorPayload(
+            "โควตาไอเทมเต็มแล้ว",
+            `เซิร์ฟเวอร์ของคุณมีไอเทมครบตามโควตาสูงสุดแล้ว (${existingItems.length}/${maxQuota} ชิ้น)`
+          )
+        )
+      );
     }
 
     const result = await createGuildItem(supabase, interaction.guildId, {
@@ -1409,7 +1501,30 @@ async function handleItemInteraction(interaction, supabase, client) {
     );
 
     itemWizardSessions.delete(sessionId);
-    return await interaction.update(withoutEphemeral(successPayload));
+    await interaction.update(withoutEphemeral(successPayload));
+    syncMarketMessages(interaction.guild, supabase).catch(() => {});
+    return;
+  }
+
+  // 0. ปุ่มเช็กแต้มของฉันบนการ์ดหน้าร้านค้า
+  if (interaction.isButton() && customId === "item_store_check_points") {
+    await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
+
+    if (typeof flushTenantPoints === "function" && supabase) {
+      await flushTenantPoints(supabase, interaction.guildId, interaction.user.id, 0, 0).catch(() => {});
+    }
+
+    const [scoreData, storeConfig] = await Promise.all([
+      getUserTenantRank(supabase, interaction.guildId, interaction.user.id),
+      getTenantStoreConfig(supabase, interaction.guildId),
+    ]);
+
+    const payload = buildUserPointsPayload(
+      interaction.user,
+      scoreData,
+      storeConfig?.currency_emoji || "<:strawberryv2:1548976664090779650>"
+    );
+    return await interaction.editReply(withoutEphemeral(payload));
   }
 
   // 1. ผู้ใช้เลือกยศจาก Dropdown หน้าร้านค้า (/เปิด ร้านค้า)
@@ -1463,6 +1578,21 @@ async function handleItemInteraction(interaction, supabase, client) {
     }
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
+
+    // หาก message หน้าร้านนี้ยังไม่ถูกบันทึกไว้ใน market_message_ids (เช่น เปิดร้านก่อนรัน migration) ให้บันทึกอัตโนมัติ
+    if (
+      interaction.message?.id &&
+      interaction.channelId &&
+      (storeConfig?.market_channel_id !== interaction.channelId ||
+        !Array.isArray(storeConfig?.market_message_ids) ||
+        !storeConfig.market_message_ids.includes(interaction.message.id))
+    ) {
+      await saveTenantStoreConfig(supabase, interaction.guildId, {
+        market_channel_id: interaction.channelId,
+        market_message_ids: [interaction.message.id],
+      }).catch(() => {});
+    }
+
     const confirmPayload = buildItemRedeemConfirmPayload(
       interaction.guild,
       interaction.member,
@@ -1565,9 +1695,10 @@ async function handleItemInteraction(interaction, supabase, client) {
     );
 
     await interaction.editReply(withoutEphemeral(successPayload));
+    trackStoreRedeem(interaction.guild, interaction.user?.id, item?.name);
 
     // Realtime Auto-Update สต็อกคงเหลือบนการ์ดหน้าร้านทันที!
-    syncMarketMessages(interaction.guild, supabase).catch(() => {});
+    await syncMarketMessages(interaction.guild, supabase);
     return;
   }
 
@@ -2117,156 +2248,6 @@ async function handleItemInteraction(interaction, supabase, client) {
             {
               type: 10,
               content: "## ❌︲__` ยกเลิกการลบไอเทม 𓂃 `__\n> ยกเลิกการลบไอเทมเรียบร้อยแล้วครับ",
-            },
-          ],
-        },
-      ],
-    });
-  }
-
-  // ── STORE DISCOUNT INTERACTIONS (/item discount - Premium) ───────────────────
-  // D1. ปุ่มเพิ่มส่วนลดยศ -> เปิด RoleSelectMenu (Ephemeral)
-  if (interaction.isButton() && customId === "item_discount_add_btn") {
-    if (!hasManageGuild(interaction)) {
-      return await interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` จึงจะสามารถตั้งค่าส่วนลดร้านค้าได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    return await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      components: [
-        {
-          type: 1,
-          components: [
-            {
-              type: 6, // RoleSelectMenu
-              custom_id: "item_discount_role_select",
-              placeholder: "เลือกยศที่ต้องการมอบส่วนลดแต้มร้านค้า...",
-              min_values: 1,
-              max_values: 1,
-            },
-          ],
-        },
-      ],
-    });
-  }
-
-  // D2. เลือกยศเพื่อกำหนดส่วนลด -> แสดง Modal กรอกเปอร์เซ็นต์
-  if (interaction.isRoleSelectMenu() && customId === "item_discount_role_select") {
-    if (!hasManageGuild(interaction)) {
-      return await interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` จึงจะสามารถตั้งค่าส่วนลดร้านค้าได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-    const roleId = interaction.values[0];
-    if (roleId === interaction.guild.id) {
-      return await interaction.reply({
-        content: "❌ ไม่สามารถตั้งค่าส่วนลดให้กับยศ `@everyone` ได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-    const role = interaction.guild.roles.cache.get(roleId);
-    const roleName = role ? role.name : "ยศนี้";
-
-    const modal = new ModalBuilder()
-      .setCustomId(`item_discount_modal:${roleId}`)
-      .setTitle(`ส่วนลดยศ: @${roleName.slice(0, 30)}`);
-
-    const percentInput = new TextInputBuilder()
-      .setCustomId("discount_percent")
-      .setLabel("เปอร์เซ็นต์ส่วนลด (1 - 99%)")
-      .setStyle(TextInputStyle.Short)
-      .setPlaceholder("ระบุตัวเลข เช่น 10 (ลด 10%), 20 (ลด 20%)")
-      .setRequired(true)
-      .setMinLength(1)
-      .setMaxLength(2);
-
-    modal.addComponents(new ActionRowBuilder().addComponents(percentInput));
-    return await interaction.showModal(modal);
-  }
-
-  // D3. ปุ่มลบส่วนลดยศ -> แสดง SelectMenu ยศที่มีส่วนลด (Ephemeral)
-  if (interaction.isButton() && customId === "item_discount_del_btn") {
-    if (!hasManageGuild(interaction)) {
-      return await interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` จึงจะสามารถจัดการส่วนลดร้านค้าได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const discounts = await getStoreDiscounts(supabase, interaction.guildId);
-    if (!discounts || discounts.length === 0) {
-      return await interaction.reply({
-        content: "ℹ️ ขณะนี้ยังไม่มีรายการส่วนลดยศในระบบที่สามารถลบได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const options = discounts.slice(0, 25).map((d) => {
-      const role = interaction.guild.roles.cache.get(d.role_id);
-      const roleName = role ? `@${role.name}` : `ยศ ID: ${d.role_id}`;
-      return {
-        label: roleName.slice(0, 100),
-        value: d.role_id,
-        description: `ได้รับส่วนลด ${d.percent}%`,
-      };
-    });
-
-    return await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      components: [
-        {
-          type: 1,
-          components: [
-            {
-              type: 3, // StringSelectMenu
-              custom_id: "item_discount_del_select",
-              placeholder: "เลือกยศที่ต้องการลบส่วนลด...",
-              options,
-            },
-          ],
-        },
-      ],
-    });
-  }
-
-  // D4. เลือกยศที่จะลบส่วนลดจาก SelectMenu
-  if (interaction.isStringSelectMenu() && customId === "item_discount_del_select") {
-    if (!hasManageGuild(interaction)) {
-      return await interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` จึงจะสามารถจัดการส่วนลดร้านค้าได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-    const roleId = interaction.values[0];
-    const discounts = await getStoreDiscounts(supabase, interaction.guildId);
-    const updated = discounts.filter((d) => d.role_id !== roleId);
-    await saveStoreDiscounts(supabase, interaction.guildId, updated);
-
-    const updatedDashboard = buildStoreDiscountDashboardPayload(interaction.guild, updated);
-    return await interaction.update(withoutEphemeral(updatedDashboard));
-  }
-
-  // D5. ปุ่มปิดหน้าต่างแดชบอร์ดส่วนลด
-  if (interaction.isButton() && customId === "item_discount_close_btn") {
-    if (!hasManageGuild(interaction)) {
-      return await interaction.reply({
-        content: "❌ คุณต้องมีสิทธิ์ `Manage Server` จึงจะสามารถดำเนินการนี้ได้ครับ",
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-    return await interaction.update({
-      flags: FLAG_V2,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content: "## 🏷️︲__` ปิดหน้าต่างจัดการส่วนลด 𓂃 `__\n> ปิดหน้าต่างเรียบร้อยแล้วครับ หากต้องการจัดการใหม่สามารถพิมพ์ `/ไอเทม ส่วนลด` ได้ตลอดเวลาครับ",
             },
           ],
         },

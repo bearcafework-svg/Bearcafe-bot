@@ -1,0 +1,66 @@
+// [คำสั่ง /ไอเทม ข้อมูล] การ์ดแสดงรายละเอียดและสถิติการแลกของไอเทม (src/akari/store/itemStorePayloads.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:shoppingcart:1567249451477901465>︲__` 𝖨𝗍𝖾𝗆 𝗂𝗇𝖿𝗈 ₊ ข้อมูลไอเทม 𓂃 `__"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "### ข้อมูลไอเทม #1\n**`[🏷️]`** ​ ชื่อไอเทม︰**{item.name}**\n**`[💰]`** ​ ราคาไอเทม︰<:strawberryv2:1548976664090779650> **100**\n**`[👑]`** ​ ยศที่จะได้รับ︰<@&{item.role_id}>\n**`[👥]`** ​ จำกัดการแลก︰👥 **10 คน**\n**`[📊]`** ​ สถิติการแลก︰มีคนแลกไปแล้ว **0** ครั้ง\n**`[⚙️]`** ​ สถานะในไอเทม︰🟢 เปิดให้แลกอยู่"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "custom_id": "item_info_quick_edit:{item.id}",
+              "label": "︲แก้ไขข้อมูล",
+              "flow": {
+                "actions": []
+              },
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              }
+            },
+            {
+              "style": 4,
+              "type": 2,
+              "custom_id": "item_info_toggle_active:{item.id}",
+              "label": "ปิดการแลกชั่วคราว",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 4,
+              "type": 2,
+              "custom_id": "item_info_quick_delete:{item.id}",
+              "label": "ลบไอเทม",
+              "flow": {
+                "actions": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

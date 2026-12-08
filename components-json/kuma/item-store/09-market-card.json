@@ -1,0 +1,85 @@
+// [คำสั่ง /เปิด ร้านค้า และ /รีเฟรช ร้านค้า] การ์ดหน้าร้านค้าแสดงรายการไอเทมทั้งหมดพร้อม Dropdown แลกยศ (src/akari/store/itemStorePayloads.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{bannerUrl}"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "## <a:shoppingcart:1567249451477901465>︲__` 𝖬𝖺𝗋𝗄𝖾𝗍 𝖨𝗍𝖾𝗆 ₊ ร้านค้าไอเทม 𓂃 `__\n-# ยินดีต้อนร้อนเข้าสู่ร้านค้าของ **{guild.name}** ที่นี่เรามีไอเทมมากมายให้เธอได้เลือกซื้อ มากถึง **__1 ชิ้น__**"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 10,
+          "content": "- **__{item.name}__**\n  - ราคาไอเทม︰<:strawberryv2:1548976664090779650> **__100__**\n  - ยศที่จะได้รับ︰<@&{item.role_id}>\n  - ไอเทมคงเหลือ︰<a:508077ballotbox:1578814796298723348> **__10 ชิ้น__**"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "custom_id": "item_store_check_points",
+              "label": "︲เช็กแต้มของฉัน",
+              "emoji": {
+                "name": "strawberryv2",
+                "id": "1548976664090779650",
+                "animated": false
+              }
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "item_store_select_redeem",
+              "placeholder": "🎁︲เลือกไอเทมที่ต้องการแลก",
+              "min_values": 1,
+              "max_values": 1,
+              "options": [
+                {
+                  "label": "{item.name}",
+                  "value": "{item.id}",
+                  "description": "100 แต้ม — เหลือ 10 ชิ้น",
+                  "emoji": {
+                    "name": "strawberryv2",
+                    "id": "1548976664090779650",
+                    "animated": false
+                  }
+                }
+              ],
+              "flows": {}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

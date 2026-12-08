@@ -229,11 +229,8 @@ async function handleColorChange(interaction, targetColorValue, supabase) {
 }
 
 function setupColorRoles(client) {
-  const supabase = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require("../services/supabaseClient");
+  const supabase = getSupabaseClient();
 
   // เริ่มต้นระบบเปลี่ยนสียศแบบไล่สี (Gradient) อัตโนมัติทุก 1 ชม.
   setupRoleColorRotator(client);

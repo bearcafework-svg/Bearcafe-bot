@@ -1,0 +1,66 @@
+// [Event: guildCreate] การ์ดต้อนรับเมื่อมีคนเชิญบอทคุมะเข้าเซิร์ฟเวอร์ใหม่ (src/akari/services/welcomeService.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1565840974737973428/1579484854075129988/kumaonDiscord.png?ex=6b180166&is=6b16afe6&hm=62a954c16afd5254a301dc0f4431de10d8800606058d5d28b6ea9914b508807b&"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖳𝗁𝖺𝗇𝗄 𝗒𝗈𝗎 ₊ ขอบคุณที่เชิญผมมานะครับ! 𓂃 `__\n-# {mentionText} ผมชื่อคุมะ บอทมินิเกมอัตโนมัติ เพิ่มสีสันและความคึกคักให้กับเซิร์ฟเวอร์ของเธอ เล่นสนุกตลอด 24 ชั่วโมง โดยไม่ต้องคอยคุมห้องเอง! <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "- **` 📌 ขั้นตอนเริ่มต้นใช้งาน `** *!*\n  - *เพียงพิมพ์คำสั่ง **/ติดตั้งเกม** บอทก็จะเริ่มต้นสร้างห้องสำหรับเล่นเกมให้เธอทันที!*\n\n- **` 🟢 ห้องอัปเดตข้อมูล `** *!*\n  - *พิมพ์ **/รับข่าวสาร** เพื่อให้คุมะคอยส่งอัปเดตให้เธอก่อนใคร!*\n"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "url": "https://discord.gg/EHHybsbHxD",
+              "label": "︲ติดตามข่าวสาร",
+              "emoji": {
+                "id": "1566469689188556821",
+                "name": "discordclyde",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)",
+              "emoji": {
+                "id": "1569807842242728026",
+                "name": "391906fire",
+                "animated": true
+              },
+              "url": "https://bearcafe4commu.vercel.app/",
+              "custom_id": "p_377075889822765058"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

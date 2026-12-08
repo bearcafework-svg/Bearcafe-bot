@@ -1,0 +1,67 @@
+// [คำสั่ง /ตั้งค่าห้องเสียง] แผงเลือกหมวดหมู่ห้องเสียงเพื่อซิงค์ขึ้นหน้าเว็บ Bear Cafe (src/akari/commands/voiceCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖵𝗈𝗂𝖼𝖾 𝖲𝗒𝗇𝖼 ₊ ตั้งค่าหมวดหมู่ห้องเสียงขึ้นเว็บ 𓂃 `__\n-# สถานะเซิร์ฟเวอร์︰**{planStatusText}**"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "{noticeText}\n\n- **หมวดหมู่ที่เลือกไว้ในปัจจุบัน ({categoryNamesList.length}/5)**\n{currentDisplay}\n-# เลือกหมวดหมู่ที่ต้องการเปิดเผยด้านล่าง (เลือกได้ 0 - 5 หมวดหมู่)"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 8,
+              "custom_id": "kuma_voice_category_select",
+              "placeholder": "📁︲เลือกหมวดหมู่ห้องเสียง (เลือกได้สูงสุด 5 หมวดหมู่)...",
+              "min_values": 0,
+              "max_values": 5,
+              "channel_types": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "custom_id": "kuma_voice_category_clear",
+              "label": "︲รีเซ็ต/ซ่อนห้องเสียงทั้งหมด",
+              "style": 2,
+              "emoji": {
+                "name": "🗑️"
+              }
+            },
+            {
+              "type": 2,
+              "label": "︲สมัคร Premium (59฿/ด.)",
+              "style": 5,
+              "url": "https://discord.gg/2XqGPgYDN8",
+              "emoji": {
+                "name": "👑"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

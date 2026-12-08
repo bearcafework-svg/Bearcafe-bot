@@ -1,0 +1,35 @@
+// [คำสั่ง /จัดการแต้ม] การ์ดแจ้งผลเมื่อแอดมินเพิ่ม/ลด/ตั้งค่าแต้มให้สมาชิกสำเร็จ (src/akari/commands/pointsCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <a:bearface:1578424936374992998>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ จัดการแต้มสำเร็จ 𓂃 `__"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{avatarUrl}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "- **`👤 สมาชิก`**︰<@{targetUser.id}> (`{targetUser.username}`)\n- **`🏷️ รายการ`**︰{actionLabel} {currencyEmoji}\n- **`📊 ยอดเดิม`**︰{currentPoints} {currencyEmoji}\n- **`✨ ยอดคงเหลือใหม่`**︰**{newPoints}** {currencyEmoji}\n- **`👑 ผู้ทำรายการ`**︰<@{interaction.user.id}>"
+        }
+      ]
+    }
+  ]
+}

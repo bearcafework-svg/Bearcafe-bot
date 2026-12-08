@@ -10,18 +10,14 @@ const {
   Events,
   PermissionFlagsBits
 } = require("discord.js");
-const { createClient } = require("@supabase/supabase-js");
+const { getSupabaseClient } = require("../../services/supabaseClient");
 const sharedConfig = require("../../sharedSettings.json");
 const { queueVerifiedMember } = require("./staffNotifier");
 const { blacklistPayload } = require("../shared/tarotComponents");
 const { safeShowModal, safeUpdate, safeDeferReply } = require("../../../utils/discordSafety");
 
-// Supabase client initialization
-const supabase = createClient(
-  process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL,
-  process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-);
+// Supabase client initialization (Singleton + Traffic Guard)
+const supabase = getSupabaseClient();
 
 // Constants
 const VERIFY_CHANNEL_ID = process.env.VERIFY_CHANNEL_ID || "1524124097448116477";

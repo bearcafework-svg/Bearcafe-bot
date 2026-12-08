@@ -1,0 +1,24 @@
+// [Event: ตอบมินิเกมผิด] การ์ดแจ้งเตือนเมื่อผู้เล่นตอบผิด โดนหักแต้มและติดคูลดาวน์ (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <:warning_1:1562067612135981217> <@{userId}> ตอบไม่ถูก โดนหัก <:strawberryv2:1548976664090779650> **-{penalty}** ติดคูลดาวน์ <t:{endTs}:R>"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "-# เวลาเธอตอบผิดจะติดดูลดาวน์ทุกเกม เพื่อป้องกันการสลับห้องสแปม"
+        }
+      ]
+    }
+  ]
+}

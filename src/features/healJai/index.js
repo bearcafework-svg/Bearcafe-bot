@@ -79,7 +79,7 @@ const CUSTOM_IDS = {
   BTN_CANCEL_PROMPT: "heal_jai_btn_cancel_prompt",
   CONFIRM_CANCEL_TICKET: "heal_jai_confirm_cancel_ticket",
   ABORT_CANCEL_TICKET: "heal_jai_abort_cancel_ticket",
-  CANCEL_ORDER: "btn_cancel_order",
+  CANCEL_ORDER: "heal_jai_btn_cancel_order",
   CALL_ADMIN: "btn_call_admin",
   PAID_CONFIRM: "heal_jai_paid_confirm",
   CANCEL_TICKET: "heal_jai_cancel_ticket",
@@ -756,11 +756,8 @@ async function sendHealJaiWelcomeMessage(guild, member) {
 let supabaseClient;
 function getSupabase() {
   if (!supabaseClient) {
-    const url = process.env.HEALJAI_SUPABASE_URL || process.env.SUPABASE_URL;
-    const key = process.env.HEALJAI_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (url && key) {
-      supabaseClient = createClient(url, key);
-    }
+    const { getSupabaseClient } = require("../../services/supabaseClient");
+    supabaseClient = getSupabaseClient();
   }
   return supabaseClient;
 }

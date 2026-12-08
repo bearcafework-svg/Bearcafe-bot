@@ -1,0 +1,84 @@
+// [การ์ดโจทย์มินิเกม] เกม #16 นับจำนวนอีโมจิ (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 `__\n- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*\n  - เป้าหมายที่ต้องนับ︰<:game_squirrel:1564990016885620827>\n# <:game_applebasket:1564990119084163204> <:game_leaf:1564990233152585800> <:game_squirrel:1564990016885620827> <:game_pie:1564990207877587065> <:game_latte:1564990179129692180>\n# <:game_squirrel:1564990016885620827> <:game_pine:1564990058375815189> <:game_pumpkin:1564990088465883146> <:game_snail:1564990257412440124> <:game_mushroom:1564990282133409902>\n# <:game_chestnut:1564989988712620113> <:game_squirrel:1564990016885620827> <:game_pie:1564990207877587065> <:game_leaf:1564990233152585800> <:game_latte:1564990179129692180>\n# <:game_pumpkin:1564990088465883146> <:game_applebasket:1564990119084163204> <:game_squirrel:1564990016885620827> <:game_pine:1564990058375815189> <:game_chestnut:1564989988712620113>"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "4",
+              "custom_id": "kuma_mg_opt_16_0_1796393826081",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 4,
+              "type": 2,
+              "label": "5",
+              "custom_id": "kuma_mg_opt_16_1_1796393826081",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 3,
+              "type": 2,
+              "label": "6",
+              "custom_id": "kuma_mg_opt_16_2_1796393826081",
+              "flow": {
+                "actions": []
+              }
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376707322661048349",
+              "label": "︲รางวัล: 10 แต้ม",
+              "disabled": true,
+              "emoji": {
+                "id": "1520439075100688614",
+                "name": "strawberryv2",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
+              "custom_id": "p_376707328163975198",
+              "label": "︲เชิญบอทฟรี",
+              "emoji": {
+                "id": "1578903645888708818",
+                "name": "19097stary",
+                "animated": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

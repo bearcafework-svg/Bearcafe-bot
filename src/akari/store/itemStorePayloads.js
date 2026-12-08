@@ -191,13 +191,21 @@ function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY
       divider: false,
     });
 
-    // Select Menu สำหรับไอเทมใน Chunk นี้
-    const options = chunk.map((c) => ({
-      label: `${Number(c.item.points_cost).toLocaleString()} แต้ม`,
-      value: String(c.item.id),
-      description: `ไอเทม #${c.itemNumber} : ${c.item.name}`.slice(0, 100),
-      emoji: strawberryEmoji,
-    }));
+    // Select Menu สำหรับไอเทมใน Chunk นี้ (เอาชื่อไอเทมขึ้นบรรทัดหลักเพื่อให้อ่านง่าย)
+    const options = chunk.map((c) => {
+      const stockDesc =
+        c.item.stock === 0
+          ? "❌ สินค้าหมด"
+          : c.item.stock > 0
+          ? `เหลือ ${Number(c.item.stock).toLocaleString()} ชิ้น`
+          : "ไม่จำกัด";
+      return {
+        label: `#${c.itemNumber} ${c.item.name}`.slice(0, 100),
+        value: String(c.item.id),
+        description: `💰 ${Number(c.item.points_cost).toLocaleString()} แต้ม • ${stockDesc}`.slice(0, 100),
+        emoji: strawberryEmoji,
+      };
+    });
 
     containerComponents.push({
       type: 1,
@@ -209,6 +217,25 @@ function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY
           min_values: 1,
           max_values: 1,
           options: options,
+        },
+      ],
+    });
+
+    containerComponents.push({
+      type: 14,
+      spacing: 1,
+      divider: false,
+    });
+
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          custom_id: "item_store_check_points",
+          label: "︲เช็กแต้มของฉัน",
+          emoji: strawberryEmoji,
         },
       ],
     });
@@ -312,15 +339,7 @@ function buildItemInfoPayload(item, itemNumber = 1, redemptionCount = 0, currenc
       : `👥 **${item.stock.toLocaleString()} คน**`;
 
   const statusText = item.is_active ? "🟢 เปิดให้แลกอยู่" : "🔴 ปิดการแลกชั่วคราว";
-  const toggleLabel = item.is_active ? "🔴 ปิดการแลกชั่วคราว" : "🟢 เปิดให้แลก";
-
-  let extraConditionLines = "";
-  if (item.wins_required && item.wins_required > 0) {
-    extraConditionLines += `\n**\`[🏆]\`** ​ ชนะมินิเกมขั้นต่ำ : 🏆 **${item.wins_required.toLocaleString()}** ครั้ง`;
-  }
-  if (item.required_role_id) {
-    extraConditionLines += `\n**\`[🔒]\`** ​ ยศที่ต้องมีก่อนแลก : 👑 <@&${item.required_role_id}>`;
-  }
+  const toggleLabel = item.is_active ? "ปิดการแลกชั่วคราว" : "เปิดให้แลก";
 
   return {
     flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
@@ -330,26 +349,27 @@ function buildItemInfoPayload(item, itemNumber = 1, redemptionCount = 0, currenc
         components: [
           {
             type: 10,
-            content: "## 📦︲__` 𝖨𝗍𝖾𝗆 𝗂𝗇𝖿𝗈 ₊ ข้อมูลไอเทม 𓂃 `__",
+            content: "## <a:shoppingcart:1567249451477901465>︲__` 𝖨𝗍𝖾𝗆 𝗂𝗇𝖿𝗈 ₊ ข้อมูลไอเทม 𓂃 `__",
           },
           {
             type: 14,
             spacing: 2,
+            divider: true,
           },
           {
             type: 10,
             content:
               `### ข้อมูลไอเทม #${itemNumber}\n` +
-              `**\`[🏷️]\`** ​ ชื่อไอเทม : **${item.name}**\n` +
-              `**\`[💰]\`** ​ ราคาไอเทม : ${currencyEmoji} **${item.points_cost.toLocaleString()}**\n` +
-              `**\`[👑]\`** ​ ยศที่จะได้รับ : <@&${item.role_id}>\n` +
-              `**\`[👥]\`** ​ จำกัดการแลก : ${stockText}` +
-              extraConditionLines +
-              `\n**\`[📊]\`** ​ สถิติการแลก : มีคนแลกไปแล้ว **${redemptionCount.toLocaleString()}** ครั้ง\n` +
-              `**\`[⚙️]\`** ​ สถานะในร้าน : ${statusText}`,
+              `**\`[🏷️]\`** ​ ชื่อไอเทม︰**${item.name}**\n` +
+              `**\`[💰]\`** ​ ราคาไอเทม︰${currencyEmoji} **${item.points_cost.toLocaleString()}**\n` +
+              `**\`[👑]\`** ​ ยศที่จะได้รับ︰<@&${item.role_id}>\n` +
+              `**\`[👥]\`** ​ จำกัดการแลก︰${stockText}\n` +
+              `**\`[📊]\`** ​ สถิติการแลก︰มีคนแลกไปแล้ว **${redemptionCount.toLocaleString()}** ครั้ง\n` +
+              `**\`[⚙️]\`** ​ สถานะในไอเทม︰${statusText}`,
           },
           {
             type: 14,
+            spacing: 1,
             divider: false,
           },
           {
@@ -359,10 +379,11 @@ function buildItemInfoPayload(item, itemNumber = 1, redemptionCount = 0, currenc
                 style: 1,
                 type: 2,
                 custom_id: `item_info_quick_edit:${item.id}`,
-                label: "✏️ แก้ไขข้อมูล",
+                label: "︲แก้ไขข้อมูล",
+                emoji: { id: "1573216098285912094", name: "kumapencil", animated: true },
               },
               {
-                style: 2,
+                style: 4,
                 type: 2,
                 custom_id: `item_info_toggle_active:${item.id}`,
                 label: toggleLabel,
@@ -371,7 +392,7 @@ function buildItemInfoPayload(item, itemNumber = 1, redemptionCount = 0, currenc
                 style: 4,
                 type: 2,
                 custom_id: `item_info_quick_delete:${item.id}`,
-                label: "🗑️ ลบไอเทม",
+                label: "ลบไอเทม",
               },
             ],
           },
@@ -581,20 +602,21 @@ function buildItemEditSuccessPayload(session, itemNumber = 1, currencyEmoji = DE
             type: 10,
             content:
               "## <:50121checkmark:1358584609087946867>︲__` 𝖨𝗍𝖾𝗆 𝗎𝗉𝖽𝖺𝗍𝖾𝖽 𝗌𝗎𝖼𝖼𝖾𝗌𝗌𝖿𝗎𝗅𝗅𝗒 ₊ อัปเดตไอเทมเรียบร้อย 𓂃 `__\n" +
-              "-# หลังจากนั้นใช้คำสั่ง /รีเฟรช ร้านค้า เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
+              "-# คุมะนำไอเทมนี้ไปอัปเดตหน้าร้านค้าให้แล้วนะครับ เธอจะได้ไม่ต้องเหนื่อยไปอัปเดตเอง!",
           },
           {
             type: 14,
             spacing: 2,
+            divider: true,
           },
           {
             type: 10,
             content:
               `### ข้อมูลไอเทม #${itemNumber}\n` +
-              `**\`[✅]\`** ​ ชื่อไอเทม : **${session.name}**\n` +
-              `**\`[✅]\`** ​ ราคาไอเทม : ${currencyEmoji} **${session.points.toLocaleString()}**\n` +
-              `**\`[✅]\`** ​ ยศที่จะได้รับ : <@&${session.roleId}>\n` +
-              `**\`[✅]\`** ​ จำกัดการแลก : ${stockText}`,
+              `**\`[✅]\`** ​ ชื่อไอเทม︰**${session.name}**\n` +
+              `**\`[✅]\`** ​ ราคาไอเทม︰${currencyEmoji} **${session.points.toLocaleString()}**\n` +
+              `**\`[✅]\`** ​ ยศที่จะได้รับ︰<@&${session.roleId}>\n` +
+              `**\`[✅]\`** ​ จำกัดการแลก︰${stockText}`,
           },
         ],
       },
@@ -607,7 +629,6 @@ function buildItemEditSuccessPayload(session, itemNumber = 1, currencyEmoji = DE
  */
 function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, finalCost = null) {
   const spent = finalCost !== null && finalCost !== undefined ? finalCost : item.points_cost;
-  const discountNote = spent < item.points_cost ? ` *(ลดจาก ${item.points_cost.toLocaleString()})*` : "";
   return {
     flags: FLAG_V2,
     components: [
@@ -617,13 +638,13 @@ function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji =
           {
             type: 10,
             content:
-              `## 🧾︲__\` บันทึกการแลกของรางวัล ₊ 𝖪𝗎𝗆𝖺 𝖲𝗍𝗈𝗋𝖾 𓂃 \`__\n` +
-              `> 👤 **ผู้แลกรางวัล:** <@${member.id}> (\`${member.user?.tag || member.id}\`)\n` +
-              `> ${item.emoji || "🎁"} **ไอเทมที่แลก:** **${item.name}**\n` +
-              `> 👑 **บทบาทยศที่ได้รับ:** <@&${item.role_id}>\n` +
-              `> 💰 **แต้มที่ใช้ไป:** **${spent.toLocaleString()}** ${currencyEmoji}${discountNote}\n` +
-              `> 📊 **แต้มคงเหลือปัจจุบัน:** **${remainingPoints.toLocaleString()}** ${currencyEmoji}\n` +
-              `> ⏰ **เวลาที่ทำรายการ:** <t:${Math.floor(Date.now() / 1000)}:F>`,
+              `## ${SUCCESS_EMOJI}︰\`𝖪𝗎𝗆𝖺 𝖲𝗍𝗈𝗋𝖾\`\n` +
+              `- 👤 **ผู้แลกรางวัล**︰<@${member.id}> (\`${member.user?.tag || member.id}\`)\n` +
+              `- 🎁 **ไอเทมที่แลก**︰**${item.name}**\n` +
+              `- 👑 **บทบาทยศที่ได้รับ**︰<@&${item.role_id}>\n` +
+              `- 💰 **แต้มที่ใช้ไป**︰**${spent.toLocaleString()}** ${currencyEmoji}\n` +
+              `- 📊 **แต้มคงเหลือปัจจุบัน**︰**${remainingPoints.toLocaleString()}** ${currencyEmoji}\n` +
+              `- ⏰ **เวลาที่ทำรายการ**︰<t:${Math.floor(Date.now() / 1000)}:F>`,
           },
         ],
       },
@@ -636,7 +657,6 @@ function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji =
  */
 function buildRedeemSuccessPayload(member, item, newPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, finalCost = null) {
   const spent = finalCost !== null && finalCost !== undefined ? finalCost : item.points_cost;
-  const discountNote = spent < item.points_cost ? ` *(ประหยัด ${(item.points_cost - spent).toLocaleString()} แต้ม)*` : "";
   return {
     flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
     components: [
@@ -646,12 +666,11 @@ function buildRedeemSuccessPayload(member, item, newPoints, currencyEmoji = DEFA
           {
             type: 10,
             content:
-              `## ${SUCCESS_EMOJI}︲__\` 𝖲𝗎𝖼𝖼𝖾𝗌𝗌 ₊ แลกรับยศสำเร็จ! 𓂃 \`__\n` +
-              `> ขอแสดงความยินดีด้วยครับ! คุณได้รับบทบาทยศ **<@&${item.role_id}>** เรียบร้อยแล้ว 🎉\n\n` +
-              `> 🎁 **ไอเทม:** **${item.emoji || "🎁"} ${item.name}**\n` +
-              `> 💰 **แต้มที่หัก:** **${spent.toLocaleString()}** ${currencyEmoji}${discountNote}\n` +
-              `> ✨ **แต้มสะสมคงเหลือ:** **${newPoints.toLocaleString()}** ${currencyEmoji}\n\n` +
-              `-# 💡 ขอบคุณที่ร่วมสนุกกับมินิเกมของพวกเราครับ! 🧸💛`,
+              `## ${SUCCESS_EMOJI}︰\`แลกรับยศสำเร็จ!\`\n` +
+              `- ขอแสดงความยินดีด้วยครับ! เธอได้รับบทบาทยศ **<@&${item.role_id}>** เรียบร้อยแล้ว\n` +
+              `  - ไอเทม︰**__${item.name}__**\n` +
+              `  - แต้มที่หัก︰${currencyEmoji} **__-${spent.toLocaleString()}__**\n` +
+              `  - แต้มสะสมคงเหลือ︰${currencyEmoji} **__${newPoints.toLocaleString()}__**`,
           },
         ],
       },
@@ -671,9 +690,7 @@ function buildErrorPayload(title, description) {
         components: [
           {
             type: 10,
-            content:
-              `## ${WARNING_EMOJI}︲__\` ${title} 𓂃 \`__\n` +
-              `> ${description}`,
+            content: `## ${WARNING_EMOJI}︰\`${title}\`\n- ${description}`,
           },
         ],
       },
@@ -693,9 +710,7 @@ function buildSuccessPayload(title, description) {
         components: [
           {
             type: 10,
-            content:
-              `## ${SUCCESS_EMOJI}︲__\` ${title} 𓂃 \`__\n` +
-              `> ${description}`,
+            content: `## ${SUCCESS_EMOJI}︰\`${title}\`\n- ${description}`,
           },
         ],
       },
@@ -704,204 +719,53 @@ function buildSuccessPayload(title, description) {
 }
 
 /**
- * สร้างการ์ด Wizard 4 ขั้นตอน (Standard) หรือ 6 ขั้นตอน (Premium) สำหรับการสร้างไอเทม (/item create)
- * ตรงตามสเปก Component V2
+ * สร้างการ์ด Wizard สร้างไอเทม (/ไอเทม เพิ่ม)
  */
-function buildItemCreateWizardPayload(step, session, currencyEmoji = DEFAULT_CURRENCY_EMOJI, isPremium = false) {
-  const isPrem = Boolean(isPremium || session?.isPremium);
-  const totalSteps = isPrem ? 6 : 4;
+function buildItemCreateWizardPayload(step, session, currencyEmoji = DEFAULT_CURRENCY_EMOJI) {
   const name = session.name || "ไม่มีชื่อ";
-  const pointsStr = session.points ? `${currencyEmoji} **${session.points.toLocaleString()}**` : "";
-  const roleStr = session.roleId ? `<@&${session.roleId}>` : "";
+  const hasPoints = Boolean(session.points && session.points > 0);
+  const hasRole = Boolean(session.roleId);
+  const effectiveStock = session.stock === undefined || session.stock === null ? -1 : session.stock;
+
+  const pointsStr = hasPoints ? `${currencyEmoji} **${session.points.toLocaleString()}**` : "*ยังไม่ได้กำหนด*";
+  const roleStr = hasRole ? `<@&${session.roleId}>` : "*ยังไม่ได้เลือก*";
   const stockStr =
-    session.stock === undefined || session.stock === null
-      ? ""
-      : session.stock === -1
+    effectiveStock === -1
       ? "👥 **ไม่จำกัดคน**"
-      : `👥 **${session.stock} คน**`;
+      : effectiveStock === 0
+      ? "❌ **0 คน**"
+      : `👥 **${effectiveStock.toLocaleString()} คน**`;
 
-  const winsStr =
-    session.winsRequired !== undefined && session.winsRequired !== null && session.winsRequired > 0
-      ? `🏆 **${session.winsRequired.toLocaleString()} ครั้ง**`
-      : "🏆 **ไม่จำกัด**";
-  const reqRoleStr = session.requiredRoleId ? `👑 <@&${session.requiredRoleId}>` : "👑 **ไม่จำกัด**";
+  const itemInfoContent =
+    `### ข้อมูลไอเทม\n` +
+    `**\`[✅]\`** ​ ชื่อไอเทม︰**${name}**\n` +
+    `**\`[${hasPoints ? "✅" : "❌"}]\`** ​ ราคาไอเทม︰${pointsStr}\n` +
+    `**\`[${hasRole ? "✅" : "❌"}]\`** ​ ยศที่จะได้รับ︰${roleStr}\n` +
+    `**\`[✅]\`** ​ จำกัดการแลก︰${stockStr}`;
 
-  let itemInfoContent = "";
-  let actionRowComponents = [];
-
-  if (step === 1) {
-    itemInfoContent = `### ข้อมูลไอเทม\n**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n**\`[❌]\`** ​ ราคาไอเทม : `;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_1",
-        label: `1/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 1,
-        type: 2,
-        custom_id: `item_wiz_price:${session.id}`,
-        label: "ราคาไอเทม",
-      },
-    ];
-  } else if (step === 2) {
-    itemInfoContent = `### ข้อมูลไอเทม\n**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n**\`[❌]\`** ​ ยศที่จะได้รับ : `;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_2",
-        label: `2/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 1,
-        type: 2,
-        custom_id: `item_wiz_role:${session.id}`,
-        label: "ยศที่จะได้รับ",
-      },
-    ];
-  } else if (step === 3) {
-    itemInfoContent = `### ข้อมูลไอเทม\n**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n**\`[❌]\`** ​ จำกัดการแลก : `;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_3",
-        label: `3/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 1,
-        type: 2,
-        custom_id: `item_wiz_stock:${session.id}`,
-        label: "จำกัดการแลก",
-      },
-    ];
-  } else if (step === 4) {
-    itemInfoContent = `### ข้อมูลไอเทม\n**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n**\`[✅]\`** ​ จำกัดการแลก : ${stockStr}`;
-    if (!isPrem) {
-      actionRowComponents = [
-        {
-          style: 2,
-          type: 2,
-          custom_id: "p_step_noop_4",
-          label: "4/4",
-          disabled: true,
-        },
-        {
-          style: 3, // Success / Green
-          type: 2,
-          custom_id: `item_wiz_confirm:${session.id}`,
-          label: "ยืนยัน",
-        },
-      ];
-    } else {
-      actionRowComponents = [
-        {
-          style: 2,
-          type: 2,
-          custom_id: "p_step_noop_4",
-          label: `4/${totalSteps}`,
-          disabled: true,
-        },
-        {
-          style: 1,
-          type: 2,
-          custom_id: `item_wiz_to_step5:${session.id}`,
-          label: "➡️ ถัดไป: เงื่อนไขชนะ (พรีเมียม)",
-        },
-      ];
-    }
-  } else if (step === 5) {
-    // Step 5 (Premium Only): กำหนดจำนวนชนะมินิเกมขั้นต่ำ
-    itemInfoContent =
-      `### ข้อมูลไอเทม\n` +
-      `**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n` +
-      `**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n` +
-      `**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n` +
-      `**\`[✅]\`** ​ จำกัดการแลก : ${stockStr}\n` +
-      `**\`[❌]\`** ​ ชนะมินิเกมขั้นต่ำ : `;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_5",
-        label: `5/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 1,
-        type: 2,
-        custom_id: `item_wiz_wins_btn:${session.id}`,
-        label: "🏆 กำหนดจำนวนชนะ",
-      },
-      {
-        style: 2,
-        type: 2,
-        custom_id: `item_wiz_skip_wins:${session.id}`,
-        label: "⏩ ข้าม (ไม่จำกัด)",
-      },
-    ];
-  } else if (step === 6) {
-    // Step 6 (Premium Only): กำหนดบทบาทยศที่จำเป็นต้องมี
-    itemInfoContent =
-      `### ข้อมูลไอเทม\n` +
-      `**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n` +
-      `**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n` +
-      `**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n` +
-      `**\`[✅]\`** ​ จำกัดการแลก : ${stockStr}\n` +
-      `**\`[✅]\`** ​ ชนะมินิเกมขั้นต่ำ : ${winsStr}\n` +
-      `**\`[❌]\`** ​ ยศที่ต้องมีก่อนแลก : `;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_6",
-        label: `6/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 1,
-        type: 2,
-        custom_id: `item_wiz_req_role_btn:${session.id}`,
-        label: "👑 เลือกยศที่ต้องมี",
-      },
-      {
-        style: 2,
-        type: 2,
-        custom_id: `item_wiz_skip_req_role:${session.id}`,
-        label: "⏩ ข้าม (ไม่จำกัด)",
-      },
-    ];
-  } else if (step === 7) {
-    // Step 7 (Premium Final Confirmation)
-    itemInfoContent =
-      `### ข้อมูลไอเทม\n` +
-      `**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n` +
-      `**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n` +
-      `**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n` +
-      `**\`[✅]\`** ​ จำกัดการแลก : ${stockStr}\n` +
-      `**\`[✅]\`** ​ ชนะมินิเกมขั้นต่ำ : ${winsStr}\n` +
-      `**\`[✅]\`** ​ ยศที่ต้องมีก่อนแลก : ${reqRoleStr}`;
-    actionRowComponents = [
-      {
-        style: 2,
-        type: 2,
-        custom_id: "p_step_noop_7",
-        label: `6/${totalSteps}`,
-        disabled: true,
-      },
-      {
-        style: 3, // Success / Green
-        type: 2,
-        custom_id: `item_wiz_confirm:${session.id}`,
-        label: "ยืนยัน",
-      },
-    ];
-  }
+  const mainButtons = [
+    {
+      style: hasPoints ? 2 : 1,
+      type: 2,
+      custom_id: `item_wiz_price_stock:${session.id}`,
+      label: hasPoints ? "︲แก้ราคา / สต็อก" : "︲กำหนดราคา & สต็อก",
+      emoji: { id: "1578814796298723348", name: "508077ballotbox", animated: true },
+    },
+    {
+      style: hasRole ? 2 : 1,
+      type: 2,
+      custom_id: `item_wiz_role:${session.id}`,
+      label: hasRole ? "︲เปลี่ยนยศ" : "︲เลือกยศที่จะได้รับ",
+      emoji: { id: "1578820772024164482", name: "293484crown", animated: true },
+    },
+    {
+      style: 3, // Success / Green
+      type: 2,
+      custom_id: `item_wiz_confirm:${session.id}`,
+      label: "ยืนยันสร้างไอเทม",
+      disabled: !(hasPoints && hasRole),
+    },
+  ];
 
   return {
     flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
@@ -911,11 +775,14 @@ function buildItemCreateWizardPayload(step, session, currencyEmoji = DEFAULT_CUR
         components: [
           {
             type: 10,
-            content: "## <a:kumapencil:1573216098285912094>︲__` 𝖠𝖽𝖽 𝗂𝗍𝖾𝗆 ₊ เพิ่มไอเทม 𓂃 `__",
+            content:
+              "## <a:shoppingcart:1567249451477901465>︲__` 𝖠𝖽𝖽 𝗂𝗍𝖾𝗆 ₊ เพิ่มไอเทม 𓂃 `__\n" +
+              "-# กำหนดราคาและเลือกยศให้ครบ แล้วกด **ยืนยันสร้างไอเทม** ได้ทันทีครับ",
           },
           {
             type: 14,
             spacing: 2,
+            divider: true,
           },
           {
             type: 10,
@@ -923,11 +790,12 @@ function buildItemCreateWizardPayload(step, session, currencyEmoji = DEFAULT_CUR
           },
           {
             type: 14,
+            spacing: 1,
             divider: false,
           },
           {
             type: 1,
-            components: actionRowComponents,
+            components: mainButtons,
           },
         ],
       },
@@ -947,14 +815,6 @@ function buildItemCreateSuccessPayload(session, itemNumber, currencyEmoji = DEFA
       ? "👥 **ไม่จำกัดคน**"
       : `👥 **${session.stock} คน**`;
 
-  let extraLines = "";
-  if (session.winsRequired && session.winsRequired > 0) {
-    extraLines += `\n**\`[✅]\`** ​ ชนะมินิเกมขั้นต่ำ : 🏆 **${session.winsRequired.toLocaleString()} ครั้ง**`;
-  }
-  if (session.requiredRoleId) {
-    extraLines += `\n**\`[✅]\`** ​ ยศที่ต้องมีก่อนแลก : 👑 <@&${session.requiredRoleId}>`;
-  }
-
   return {
     flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
     components: [
@@ -965,53 +825,7 @@ function buildItemCreateSuccessPayload(session, itemNumber, currencyEmoji = DEFA
             type: 10,
             content:
               "## <:50121checkmark:1358584609087946867>︲__` 𝖨𝗍𝖾𝗆 𝖺𝖽𝖽𝖾𝖽 𝗌𝗎𝖼𝖼𝖾𝗌𝗌𝖿𝗎𝗅𝗅𝗒 ₊ เพิ่มไอเทมเรียบร้อย 𓂃 `__\n" +
-              "-# หลังจากนั้นใช้คำสั่ง /รีเฟรช ร้านค้า เพื่อส่งข้อมูลไอเทมใหม่ขึ้นร้านค้าของเซิร์ฟเวอร์คุณ <:cuteplant:1152834055528783872> ",
-          },
-          {
-            type: 14,
-            spacing: 2,
-          },
-          {
-            type: 10,
-            content:
-              `### ข้อมูลไอเทม #${itemNumber}\n` +
-              `**\`[✅]\`** ​ ชื่อไอเทม : **${name}**\n` +
-              `**\`[✅]\`** ​ ราคาไอเทม : ${pointsStr}\n` +
-              `**\`[✅]\`** ​ ยศที่จะได้รับ : ${roleStr}\n` +
-              `**\`[✅]\`** ​ จำกัดการแลก : ${stockStr}` +
-              extraLines,
-          },
-        ],
-      },
-    ],
-  };
-}
-
-/**
- * สร้างการ์ดแดชบอร์ดจัดการส่วนลดราคาร้านค้าตามยศ (/item discount)
- */
-function buildStoreDiscountDashboardPayload(guild, discounts = []) {
-  const total = discounts.length;
-  let listText = "*ขณะนี้ยังไม่มีการตั้งค่าส่วนลดสำหรับยศใดๆ ในร้านค้า*";
-  if (total > 0) {
-    listText = discounts
-      .map((d, idx) => `**${idx + 1}.** ยศ <@&${d.role_id}> ➔ ได้รับส่วนลด **${d.percent}%**`)
-      .join("\n");
-  }
-
-  return {
-    flags: FLAG_V2 | (MessageFlags.Ephemeral || 64),
-    components: [
-      {
-        type: 17,
-        components: [
-          {
-            type: 10,
-            content:
-              `## 🏷️︲__\` 𝖱𝗈𝗅𝖾 𝖣𝗂𝗌𝖼𝗈𝗎𝗇𝗍 ₊ ส่วนลดร้านค้าตามยศ 𓂃 \`__\n` +
-              `-# สมาชิกที่มียศที่กำหนดจะได้รับส่วนลดแต้มอัตโนมัติเมื่อแลกไอเทมในร้านค้า (ระบบเลือกส่วนลดที่คุ้มค่าที่สุดเพียงยศเดียว ไม่ซ้อนทับกัน) <:cuteplant:1152834055528783872>\n\n` +
-              `### 📋 รายการส่วนลดยศปัจจุบัน (${total} รายการ)\n` +
-              listText,
+              "-# คุมะนำไอเทมนี้ไปอัปเดตหน้าร้านค้าให้แล้วนะครับ เธอจะได้ไม่ต้องเหนื่อยไปอัปเดตเอง!",
           },
           {
             type: 14,
@@ -1019,28 +833,13 @@ function buildStoreDiscountDashboardPayload(guild, discounts = []) {
             divider: true,
           },
           {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 1, // Primary
-                label: "➕ เพิ่มส่วนลดยศ",
-                custom_id: "item_discount_add_btn",
-              },
-              {
-                type: 2,
-                style: 4, // Danger
-                label: "🗑️ ลบส่วนลดยศ",
-                custom_id: "item_discount_del_btn",
-                disabled: total === 0,
-              },
-              {
-                type: 2,
-                style: 2, // Secondary
-                label: "✖️ ปิดหน้าต่าง",
-                custom_id: "item_discount_close_btn",
-              },
-            ],
+            type: 10,
+            content:
+              `### ข้อมูลไอเทม #${itemNumber}\n` +
+              `**\`[✅]\`** ​ ชื่อไอเทม︰**${name}**\n` +
+              `**\`[✅]\`** ​ ราคาไอเทม︰${pointsStr}\n` +
+              `**\`[✅]\`** ​ ยศที่จะได้รับ︰${roleStr}\n` +
+              `**\`[✅]\`** ​ จำกัดการแลก︰${stockStr}`,
           },
         ],
       },
@@ -1087,6 +886,5 @@ module.exports = {
   buildItemCreateWizardPayload,
   buildItemCreateSuccessPayload,
   buildItemRoleSelectPayload,
-  buildStoreDiscountDashboardPayload,
   parseEmojiForDiscord,
 };

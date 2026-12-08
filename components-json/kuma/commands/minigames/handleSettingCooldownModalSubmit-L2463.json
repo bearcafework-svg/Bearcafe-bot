@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขคูลดาวน์] แจ้งเตือนเมื่อไม่มีสิทธิ์ตั้งค่าคูลดาวน์ (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "ช่วงเวลาที่ระบบรองรับ:\n```\nวินาที — 1s ถึง 60s (เช่น 10s, 30s, 60s)\nนาที — 1m ถึง 60m (เช่น 1m, 5m, 60m)\n```"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376389010689363969",
+              "label": "︲แก้ไขเวลาอีกครั้ง"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

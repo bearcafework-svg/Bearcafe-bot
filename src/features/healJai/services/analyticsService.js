@@ -48,8 +48,9 @@ class AnalyticsService {
   }
 
   getSupabase() {
-    if (!this._supabase && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      this._supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+    if (!this._supabase) {
+      const { getSupabaseClient } = require("../../../services/supabaseClient");
+      this._supabase = getSupabaseClient();
     }
     return this._supabase;
   }

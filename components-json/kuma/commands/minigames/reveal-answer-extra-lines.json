@@ -1,0 +1,9 @@
+// [คำสั่ง /ดูเฉลย] รูปแบบข้อความ {extraLines} ของแต่ละเกมที่แสดงในกล่อง ```text ... ``` (src/akari/commands/minigamesCommands.js)
+{
+  "game_1_2": "\n🔤 โจทย์ที่กำลังแสดง (Mask): {questionText}",
+  "game_4": "\n💡 คำใบ้:\n1. {hints[0]}\n2. {hints[1]}\n3. {hints[2]}",
+  "game_8_9_10_15_16": "\n🔘 ตัวเลือก: {options}",
+  "game_12": "\n⚖️ โจทย์: {questionText}\n🎯 เฉลย: ✅ จริง (True) / ❌ เท็จ (False)",
+  "game_13": "\n🧩 โจทย์ภาษาไทย: {questionText}\n📝 ประโยคที่ถูกต้อง: {template}",
+  "game_3_5_6_7_11": ""
+}

@@ -1,0 +1,397 @@
+// [คำสั่ง /ตั้งค่าเกม] แผงควบคุมตั้งค่าเกม (เปิด/ปิดเกม, ผูกห้อง, สกุลเงิน, คูลดาวน์, แต้ม) (src/akari/commands/minigamesCommands.js)
+//ปุ่ม 146102locked คือกดย้อนกลับหน้าเดิมตามลำดับ
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1578424581478285362/1578812220131905717/message3.png?ex=6b158ef6&is=6b143d76&hm=2f18338c4abae70ef01dcc55f78122ff0084e4b746bef85ac721c38490e72819&"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖲𝖾𝗍𝗍𝗂𝗇𝗀𝗌 ₊ แผงควบคุมมินิเกม 𓂃 `__\n-# จัดการคุมะได้แล้วผ่าน \"แผงควบคุม\" ใช้ง่าย คนน่ารักอย่างเธอก็ใช้ได้ <:cuteplant:1152834055528783872> "
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` ☕ ข้อมูลเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจ︰Standard (ฟรี)\n  - โควตาที่ใช้︰0/5 เกม\n  - สกุลแต้ม︰<:strawberryv2:1548976664090779650>"
+            }
+          ],
+          "accessory": {
+            "style": 1,
+            "type": 2,
+            "custom_id": "kuma_setting_currency_btn",
+            "label": "︲ตั้งค่าสกุลเงินแต้ม",
+            "flow": {
+              "actions": []
+            },
+            "emoji": {
+              "id": "1573216098285912094",
+              "name": "kumapencil",
+              "animated": true
+            }
+          }
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "options": [
+                {
+                  "label": "จัดการเกมทั้งหมดในเซิร์ฟเวอร์",
+                  "value": "nvIRzM2B0u",
+                  "description": "เปิด/ปิดเกม, เลือกห้อง , ปรับแต้ม",
+                  "emoji": {
+                    "id": "1578814750337400974",
+                    "name": "40790books",
+                    "animated": true
+                  }
+                },
+                {
+                  "label": "ปรับพฤติกรรมและแก้ปัญหาเกม",
+                  "value": "lg6FouqGXw",
+                  "description": "คูลดาวน์, ข้อความแจ้งเตือน, รีเซ็ตโจทย์",
+                  "emoji": {
+                    "id": "1578814774089613493",
+                    "name": "572217alarmclock",
+                    "animated": true
+                  }
+                }
+              ],
+              "placeholder": "📂︲หน้าตั้งค่ามินิเกมของคุมะ",
+              "flows": {},
+              "custom_id": "p_376407191973793793",
+              "min_values": 1,
+              "max_values": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//กด จัดการเกมทั้งหมดในเซิร์ฟเวอร์
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:40790books:1578814750337400974>︲__` จัดการเกมทั้งหมดในเซิร์ฟเวอร์ `__"
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะมินิเกม ` *!***\n  - เกมที่เปิดใช้งาน︰<:50121checkmark:1358584609087946867> **__5 เกม__**\n  - เกมที่ปิดใช้งาน︰<:68440x:1358584606911369226>  **__7 เกม__**"
+            }
+          ],
+          "accessory": {
+            "style": 2,
+            "type": 2,
+            "emoji": {
+              "id": "1578823561932447874",
+              "name": "81985left",
+              "animated": false
+            },
+            "flow": {
+              "actions": []
+            },
+            "custom_id": "p_376420774577180678"
+          }
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 8,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376414641707814917",
+              "min_values": 1,
+              "max_values": 1,
+              "placeholder": "✏️︲เลือกเกมที่ต้องการจัดการ" //แสดงรายชื่อเกมทั้งหมดมาใส่ใน options
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//หลังจากเลือกเกม
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <a:kumapencil:1573216098285912094>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗀𝖺𝗆𝖾 ₊ {ชื่อเกม} 𓂃`__\n- สถานะเกม︰เปิดใช้งาน\n- ห้องเล่น︰#minigame\n- แต้มที่ได้รับ︰{emojiสกุลแต้ม} **__x แต้ม__**\n\n> ***Tips ʕ≧ᴥ≦ʔ** เธอสามารถเปลี่ยนสถานะหรือห้องเล่นของเกมนี้ได้นะครับ* <:cuteplant:1152834055528783872> "
+            }
+          ],
+          "accessory": {
+            "style": 2,
+            "type": 2,
+            "flow": {
+              "actions": []
+            },
+            "custom_id": "p_376420915417714695",
+            "emoji": {
+              "id": "1578823561932447874",
+              "name": "81985left",
+              "animated": false
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 4,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376416132963241991",
+              "label": "ปิดใช้งาน"
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376416225598640136",
+              "label": "เลือกห้องใหม่"
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376419017847476228",
+              "label": "แก้ไขแต้มรางวัล"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//หากเกมติดพรีเมียม
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <a:kumapencil:1573216098285912094>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗀𝖺𝗆𝖾 ₊ {ชื่อเกม} 𓂃`__\n- สถานะเกม︰ปิดใช้งาน\n- ห้องเล่น︰-\n- แต้มที่ได้รับ︰-\n\n> ***Tips ʕ≧ᴥ≦ʔ** เธอต้องปลดพรีเมียมนะครับ แต่เธอจ่ายแค่ **__59 บาท / เดือน__** ก็ปลดได้ทุกเกมของคุมะเลย* <:cuteplant:1152834055528783872> "
+            }
+          ],
+          "accessory": {
+            "style": 2,
+            "type": 2,
+            "flow": {
+              "actions": []
+            },
+            "custom_id": "p_376420961332760577",
+            "emoji": {
+              "id": "1578823561932447874",
+              "name": "81985left",
+              "animated": false
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376416132963241991",
+              "label": "︲ต้องปลดพรีเมียม",
+              "emoji": {
+                "id": "1578820126478958712",
+                "name": "146102locked",
+                "animated": true
+              },
+              "disabled": true
+            },
+            {
+              "style": 3,
+              "type": 2,
+              "label": "︲สนใจปลดพรีเมียม", //เชื่อมกับหน้า components-json\kuma\commands\minigames\premium-upsell.json
+              "emoji": {
+                "id": "1578820772024164482",
+                "name": "293484crown",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376416225598640136"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//กด ปรับพฤติกรรมและแก้ปัญหาเกม
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:572217alarmclock:1578814774089613493>︲__` ปรับพฤติกรรมและแก้ปัญหาเกม `__"
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` ⏰ ตั้งค่าคูลดาวน์ ` *!***\n  - ระยะเวลาคูลดาวน์ปัจจุบัน︰**__5 วินาที__**\n```\n{user} : แสดงแท็กสมาชิก Discord เพื่อให้สามารถกดเรียกหรือแจ้งเตือนสมาชิกได้\n{emoji} : แสดงสกุลเงินของมินิเกม\n{point} : แสดงจำนวนแต้มที่ถูกหัก\n{cooldown} : แสดงเวลาคูลดาวน์```"
+            }
+          ],
+          "accessory": {
+            "style": 2,
+            "type": 2,
+            "emoji": {
+              "id": "1578823561932447874",
+              "name": "81985left",
+              "animated": false
+            },
+            "flow": {
+              "actions": []
+            },
+            "custom_id": "p_376420774577180678"
+          }
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "︲แก้ไขคูลดาวน์และข้อความ",
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376428224223121409"
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "- **` ⚠️ กรณีเกมค้าง โจทย์ไม่เปลี่ยน หรือบอทไม่ส่งโจทย์ใหม่ ` *!***\n  -  ***Tips ʕ≧ᴥ≦ʔ** หากคุมะไม่ส่งเกมใหม่ให้เธอ หรือแสดงโจทย์ที่ไม่ตรงกับคำตอบ สามารถคลิกเกมด้านล่างเพื่อรีเซ็ตเกมใหม่ได้ทันที* <:cuteplant:1152834055528783872> "
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "options": [
+                {
+                  "label": "รีเซ็ตทุกเกมที่เปิดอยู่ตอนนี้",
+                  "value": "OnkO8Z8Fua",
+                  "emoji": {
+                    "id": "1578832110825902241",
+                    "name": "761571bomb",
+                    "animated": true
+                  }
+                }
+              ],
+              "flows": {},
+              "custom_id": "p_376436237709348865",
+              "min_values": 1,
+              "max_values": 1,
+              "placeholder": "📂︲เลือกมินิเกมที่ต้องการรีเซ็ต . . ."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

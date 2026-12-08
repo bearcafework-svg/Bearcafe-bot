@@ -1,0 +1,15 @@
+// [ร้านค้า -> ปุ่มยืนยันแลกไอเทม] แจ้งเตือนเมื่อแลกรับยศไม่สำเร็จ (src/akari/commands/itemCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <:warning_1:1562067612135981217>︰`แลกรับยศไม่สำเร็จครับ`\n- *{redemptionResult.error}*"
+        }
+      ]
+    }
+  ]
+}

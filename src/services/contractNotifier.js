@@ -1,16 +1,10 @@
 // src/services/contractNotifier.js
 // ระบบแจ้งเตือนสัญญาเช่าบ้านอัตโนมัติเมื่อใกล้หมดอายุ (Auto Contract Notifier)
 
-const { createClient } = require("@supabase/supabase-js");
+const { getSupabaseClient } = require("./supabaseClient");
 
-let supabaseClient;
 function getSupabase() {
-  const url = process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseClient && url && key) {
-    supabaseClient = createClient(url, key);
-  }
-  return supabaseClient;
+  return getSupabaseClient();
 }
 
 const BANNER_URL = "https://cdn.discordapp.com/attachments/1524704267015819274/1532076197175890202/NewsBoard_-_bearcafe_18.png?ex=6a6b88a6&is=6a6a3726&hm=ef43133d686f69bf503f1714d46b357579a945a28a9011e6827cc491f9ecf503&";

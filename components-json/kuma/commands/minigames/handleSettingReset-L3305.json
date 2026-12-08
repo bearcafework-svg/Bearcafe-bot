@@ -1,0 +1,15 @@
+// [คำสั่ง /ตั้งค่าเกม -> รีเซ็ตโจทย์] การ์ดแจ้งผลเมื่อรีเซ็ตโจทย์และส่งโจทย์ใหม่ลงห้องสำเร็จ (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "{contentText.toJSON()}"
+        }
+      ]
+    }
+  ]
+}

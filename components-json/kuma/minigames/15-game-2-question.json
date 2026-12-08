@@ -1,0 +1,47 @@
+// [การ์ดโจทย์มินิเกม] เกม #2 เติมคำศัพท์-อังกฤษ (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (อังกฤษ) 𓂃 `__\n# `{wordOrQuestion}`\n-# - หมวดหมู่: {category}"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "︲เชิญบอทฟรี",
+            "emoji": {
+              "id": "1276130500410605609",
+              "name": "68492gift",
+              "animated": false
+            },
+            "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409"
+          }
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "🏆 ตารางคะแนน",
+              "custom_id": "kuma_mg_top:2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

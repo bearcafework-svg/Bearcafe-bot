@@ -1,0 +1,31 @@
+// [Shared] การ์ดแจ้งเตือน Error / สิทธิ์ไม่พอ / บันทึกไม่สำเร็จ พร้อมปุ่มติดต่อผู้พัฒนา (ใช้ร่วมกันหลายคำสั่ง)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "## <:warning_1:1562067612135981217>︰`{title}`\n- {detail}"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "︲ติดต่อผู้พัฒนา",
+            "emoji": {
+              "id": "1566469689188556821",
+              "name": "discordclyde",
+              "animated": false
+            },
+            "url": "https://discord.gg/EHHybsbHxD"
+          }
+        }
+      ]
+    }
+  ]
+}

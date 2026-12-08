@@ -9,20 +9,8 @@ let supabaseInstance = null;
 
 function getSupabase() {
   if (!supabaseInstance) {
-    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return null;
-    }
-    supabaseInstance = createClient(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false,
-        },
-      }
-    );
+    const { getSupabaseClient } = require("../../services/supabaseClient");
+    supabaseInstance = getSupabaseClient();
   }
   return supabaseInstance;
 }

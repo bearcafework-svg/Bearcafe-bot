@@ -116,12 +116,8 @@ function buildPersonalRoleMessage(targetUserId, has30Days, hasDonate250) {
  * @param {Client} client 
  */
 function setupCreatePersonalRole(client) {
-  // เริ่มการเชื่อมต่อ Supabase
-  const supabase = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require("../services/supabaseClient");
+  const supabase = getSupabaseClient();
 
   // จัดการการทำงานของ Interactions (Slash command ลงทะเบียนรวมที่ slashCommandRegistry)
   client.on(Events.InteractionCreate, async (interaction) => {

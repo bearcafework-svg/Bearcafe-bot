@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขสกุลเงิน] แจ้งเตือนเมื่อรูปแบบอีโมจิสกุลเงินไม่ถูกต้อง (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "{input} เรียบร้อยแล้วครับ!"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376391279983988743",
+              "label": "︲อยากแก้อีกรอบมั้ย?",
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

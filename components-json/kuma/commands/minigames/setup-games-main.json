@@ -1,0 +1,798 @@
+// [คำสั่ง /ติดตั้งเกม] แผงหลักเลือกมินิเกมและหมวดหมู่ที่จะติดตั้งอัตโนมัติ (src/akari/commands/minigamesCommands.js)
+//เมื่อกดปุ่ม เลือกเกมนี้ จะเป็นการเลือกเกม และปุ่มเปลี่ยนเป็นสีแดง
+//ในหน้าแรก 81985left จะยัง disable 
+//ปุ่มถัดไปจะ disable จนกว่าจะเลือกอย่างน้อย 1 เกม
+//ปุ่ม 61991right เมื่อกดจะแก้ไข {img}, {emoji}, {name} ของ component v2 เดิม ดูลำดับของที่แปรที่ D:\bearcafe-bot\components-json\kuma\commands\minigames\example.md
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` เลือกมินิเกม `\n  - ***Tips ʕ≧ᴥ≦ʔ** เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__13 เกม__** คุมะเห็นว่าเธอมีพรีเมียม เลยสามารถเล่นเกมทั้งหมดได้ สุดยอดไปเลย!*"
+        },
+        {
+          "type": 10,
+          "content": "***{emoji}︰__{name}__***"
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{img}"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "emoji": {
+                "id": "1578823561932447874",
+                "name": "81985left",
+                "animated": false
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376680289683902467"
+            },
+            {
+              "style": 3,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376682867498946564",
+              "label": "เลือกเกมนี้"
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376682871835856897",
+              "emoji": {
+                "id": "1579085673871450152",
+                "name": "61991right",
+                "animated": false
+              }
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376687590444634117",
+              "label": "ไปดูเกมอื่น"
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376688020557926406",
+              "label": "ถัดไป"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//เกมไหนที่ขึ้นพรีเมียมจะเป็นแบบนี้
+//เมื่อกดปุ่ม ต้องปลดพรีเมียม จะไปเชื่อมกับหน้า components-json\kuma\commands\minigames\premium-upsell.json แบบซ่อน
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` เลือกมินิเกม `\n  - ***Tips ʕ≧ᴥ≦ʔ** เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__13 เกม__** คุมะเห็นว่าเธอมีพรีเมียม เลยสามารถเล่นเกมทั้งหมดได้ สุดยอดไปเลย!*"
+        },
+        {
+          "type": 10,
+          "content": "***{emoji}︰__{name}__***"
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{img}"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "emoji": {
+                "id": "1578823561932447874",
+                "name": "81985left",
+                "animated": false
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376680289683902467"
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376682867498946564",
+              "label": "︲ต้องปลดพรีเมียม",
+              "emoji": {
+                "id": "1521245223311769673",
+                "name": "618492diamond",
+                "animated": false
+              }
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376682871835856897",
+              "emoji": {
+                "id": "1579085673871450152",
+                "name": "61991right",
+                "animated": false
+              }
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376687590444634117",
+              "label": "ไปดูเกมอื่น"
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376688020557926406",
+              "label": "ถัดไป"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//ปุ่ม ไปดูเกมอื่น จะขึ้นแบบซ่อน
+// ติดตั้งทั้งหมด (พรีเมียม) ขึ้นเฉพาะที่มีพรีเมียม และถ้ากดเลือกจะไปหน้า 2 ทันที
+// แต่ถ้ากดเลือกเกมรายอันจะไปอัปเดต {img}, {emoji}, {name} ของ component v2 เดิม
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "p_364022146659258369",
+              "options": [
+                {
+                  "label": "ติดตั้งทั้งหมด (พรีเมียม)",
+                  "value": "wInIa7mNh8",
+                  "emoji": {
+                    "id": "1521245223311769673",
+                    "name": "618492diamond",
+                    "animated": false
+                  }
+                },
+                {
+                  "label": "สุ่มโจทย์คณิตศาสตร์",
+                  "value": "4fgpXxYeed",
+                  "description": "แก้โจทย์บวก ลบ คูณ ให้ถูกต้องและรวดเร็ว",
+                  "emoji": {
+                    "id": "1566435114437705858",
+                    "name": "game3",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ทายคำจากคำใบ้",
+                  "value": "jZCcBoveOM",
+                  "description": "อ่านคำใบ้ 3 ข้อ แล้วทายคำตอบให้ถูกต้อง",
+                  "emoji": {
+                    "id": "1566435284005159022",
+                    "name": "game4",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ฟังเสียงแล้วพิมพ์ตอบ (ไทย)",
+                  "value": "k2qUFE5oKJ",
+                  "description": "ฟังเสียงภาษาไทยแล้วพิมพ์คำศัพท์ที่ได้ยิน",
+                  "emoji": {
+                    "id": "1566435436568641638",
+                    "name": "game11",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)",
+                  "value": "OR0JJEio3T",
+                  "description": "ฟังเสียงภาษาอังกฤษแล้วพิมพ์คำศัพท์ที่ได้ยิน",
+                  "emoji": {
+                    "id": "1566435307635609630",
+                    "name": "game5",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "พิมพ์คำต่อไปนี้ (ไทย)",
+                  "value": "BeEwG69L39",
+                  "description": "แข่งพิมพ์คำหรือประโยคภาษาไทยตามภาพโจทย์",
+                  "emoji": {
+                    "id": "1566435330129793176",
+                    "name": "game6",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "พิมพ์คำต่อไปนี้ (อังกฤษ)",
+                  "value": "NwXktr4n5S",
+                  "description": "แข่งพิมพ์คำหรือประโยคภาษาอังกฤษตามภาพโจทย์",
+                  "emoji": {
+                    "id": "1566435348882530388",
+                    "name": "game7",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ทายคำแปลภาษาไทย ",
+                  "value": "59oWjpExQ5",
+                  "description": "เลือกคำศัพท์ภาษาอังกฤษที่ตรงกับคำภาษาไทย",
+                  "emoji": {
+                    "id": "1566435385708511272",
+                    "name": "game9",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ทายคำแปลภาษาอังกฤษ",
+                  "value": "9tmdhK25Dj",
+                  "description": "เลือกคำแปลภาษาไทยที่ตรงกับคำศัพท์ภาษาอังกฤษ",
+                  "emoji": {
+                    "id": "1566435368213938317",
+                    "name": "game8",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "เกมต่อคำ",
+                  "value": "dNMFmLLoQn",
+                  "description": "เลือกคำมาต่อกับคำตั้งต้นให้เกิดเป็นคำที่มีความหมาย",
+                  "emoji": {
+                    "id": "1566435414867320972",
+                    "name": "game10",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "จริงหรือเท็จ",
+                  "value": "uOpyD7sATl",
+                  "description": "อ่านข้อความแล้วเลือกว่าข้อความนั้นจริงหรือเท็จ",
+                  "emoji": {
+                    "id": "1566435456718078052",
+                    "name": "game12",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "เรียงประโยคภาษาอังกฤษ",
+                  "value": "EgerlsN3Qi",
+                  "description": "เรียงคำศัพท์ให้เป็นประโยคภาษาอังกฤษที่ถูกต้อง",
+                  "emoji": {
+                    "id": "1566435476741685259",
+                    "name": "game13",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "ทายธงประเทศ",
+                  "value": "p6uH7vTg5i",
+                  "description": "ดูภาพธงชาติแล้วเลือกชื่อประเทศให้ถูกต้อง",
+                  "emoji": {
+                    "id": "1566435496438145094",
+                    "name": "game14",
+                    "animated": false
+                  },
+                  "default": false
+                },
+                {
+                  "label": "นับจำนวนอีโมจิ",
+                  "value": "jS7PO64zKX",
+                  "description": "นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง",
+                  "emoji": {
+                    "id": "1566435515790528552",
+                    "name": "game15",
+                    "animated": false
+                  },
+                  "default": false
+                }
+              ],
+              "placeholder": "📂︲เลือกมินิเกม . . .",
+              "min_values": 0,
+              "max_values": 13,
+              "flows": {}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//หน้า 2
+//category? = จะแก้ไขตอนเลือก category แล้ว
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` เลือกหมวดหมู่ `\n  - ***Tips ʕ≧ᴥ≦ʔ** เธอไม่จำเป็นต้องเลือกหมวดหมู่ก็ได้นะครับ เพราะเดี๋ยวผมจะสร้างให้เองเลย!*"
+        },
+        {
+          "type": 10,
+          "content": "***category?***"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 8,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376690625963102209",
+              "min_values": 1,
+              "max_values": 1,
+              "placeholder": "📂︲เลือกหมวดหมู่ . . ."
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376710258342498336",
+              "label": "ย้อนกลับ"
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376710316169367585",
+              "label": "ถัดไป"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//หน้าถัดไป
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` ยืนยันความถูกต้อง `\n- ***Tips ʕ≧ᴥ≦ʔ** ยังไงรบกวนเธอเช็กความถูกต้องก่อนกดยืนยันสร้างนะครับ!*\n  - หมวดหมู่︰สร้างใหม่\n  - จำนวนเกม︰**__0 เกม__**\n  - รายชื่อเกม︰{game1}, {game2}\n"
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 3,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376693207641100290",
+              "label": "ยืนยันการสร้าง"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//หน้าตอนกำลังติดตั้ง
+//ข้อความ log อยากให้จำลองคล้ายการติดตั้งโมดูลหรือรันโค๊ดค่ะ โดยแแก้ไขข้อความไปเรื่อย ๆ แต่ยังงอยู่ในคอนเซปติดตั้งเกม
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` สถานะการสร้าง `\n- ***Tips ʕ≧ᴥ≦ʔ** รอสักครู่นะครับ คุมะกำลังติดตั้งเกมให้เธอ!*\n  - หมวดหมู่︰{ชื่อหมวดหมู่}\n  - จำนวนเกม︰**__0/5 เกม__**\n  - รายชื่อเกม︰{game1}, {game2}\n```\nlog```"
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376693207641100290",
+              "label": "︲กำลังติดตั้งเกม",
+              "emoji": {
+                "id": "1578789749181911050",
+                "name": "bloading",
+                "animated": true
+              },
+              "disabled": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+//ติดตั้งเสร็จ
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1578424581478285362/1578841136510926910/message4.png?ex=6b15a9e4&is=6b145864&hm=e627129a9609da764bfa45de5251be949a17a9aa5631df9e54fdf7de178eed75&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:bearface:1578424936374992998>︲__` 𝖨𝗇𝗌𝗍𝖺𝗅𝗅𝖺𝗍𝗂𝗈𝗇 𝖲𝗍𝖾𝗉𝗌 ₊ เลือกเกมที่ต้องการติดตั้ง 𓂃 `__\n-# เลือกมินิเกมที่ต้องการติดตั้งลงในเซิร์ฟเวอร์ของเธอได้ตามต้องการ เมื่อติดตั้งเรียบร้อยแล้ว สามารถปรับเปลี่ยนการตั้งค่า เปิด-ปิดเกม หรือจัดการรูปแบบการเล่นได้ทุกเมื่อ <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "- **` 🧩 สถานะเซิร์ฟเวอร์ ` *!***\n  - ชื่อเซิร์ฟเวอร์︰{guild.name}\n  - แพ็กเกจเซิร์ฟเวอร์︰Premium (พรีเมียม) — ` 13 เกม `"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{guild.iconURL}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": "## ► ` สถานะการสร้าง `\n- ***Tips ʕ≧ᴥ≦ʔ** ติดตั้งเกมเสร็จเรียบร้อยครับ พร้อมเล่นได้เลย!*\n  - หมวดหมู่︰{ชื่อหมวดหมู่}\n  - จำนวนเกม︰**__0/5 เกม__**\n\n1. {emojigame} **__{game1}__**︰<#ID>\n2. {emojigame} **__{game2}__**︰<#ID>\n3. {emojigame} **__{game3}__**︰<#ID>\n4. {emojigame} **__{game4}__**︰<#ID>\n5. {emojigame} **__{game5}__**︰<#ID>"
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 3,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376693207641100290",
+              "label": "︲ติดตั้งเสร็จสิ้น",
+              "emoji": {
+                "id": "1358584609087946867",
+                "name": "50121checkmark",
+                "animated": false
+              },
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "url": "https://bearcafe4commu.vercel.app/",
+              "custom_id": "p_377042843039961089",
+              "label": "︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)",
+              "emoji": {
+                "id": "1569807842242728026",
+                "name": "391906fire",
+                "animated": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

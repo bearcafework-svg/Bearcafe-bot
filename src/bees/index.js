@@ -60,12 +60,8 @@ function checkIsStaff(interaction) {
 }
 
 function setupBees(client) {
-  // สร้าง Supabase Client
-  const supabase = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-  );
+  const { getSupabaseClient } = require('../services/supabaseClient');
+  const supabase = getSupabaseClient();
 
   client.once('clientReady', async () => {
     // (Slash commands /spawn_bee, /bee_config, /test_bee ลงทะเบียนรวมที่ slashCommandRegistry)

@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขแต้ม] การ์ดแจ้งผลเมื่ออัปเดตแต้มรางวัลต่อข้อสำเร็จ (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "__{inputVal}__ เรียบร้อยแล้วครับ!"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "︲อยากแก้อีกรอบมั้ย?",
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              },
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376391279983988743"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

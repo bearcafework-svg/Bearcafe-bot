@@ -1,0 +1,40 @@
+// [Event: guildMemberAdd / guildMemberRemove] การ์ดข้อความต้อนรับและอำลาสมาชิก (src/akari/services/memberWelcomeService.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "{resolvedContent}"
+            }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": {
+              "url": "{resolvedThumb}"
+            }
+          }
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{resolvedBanner}"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

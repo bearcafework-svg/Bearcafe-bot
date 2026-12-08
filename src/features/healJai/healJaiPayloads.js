@@ -923,7 +923,7 @@ function buildInteractiveOrderPayload({
                   name: "68440x",
                   animated: false
                 },
-                custom_id: "btn_cancel_order"
+                custom_id: "heal_jai_btn_cancel_order"
               },
               {
                 style: 1,
@@ -1079,7 +1079,7 @@ function buildScanToPayPayload(orderInfo = {}) {
                   name: "68440x",
                   animated: false
                 },
-                custom_id: "btn_cancel_order"
+                custom_id: "heal_jai_btn_cancel_order"
               },
               {
                 type: 2,

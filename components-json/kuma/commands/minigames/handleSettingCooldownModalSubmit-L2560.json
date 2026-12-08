@@ -1,0 +1,38 @@
+// [คำสั่ง /ตั้งค่าเกม -> แก้ไขคูลดาวน์] การ์ดแจ้งผลเมื่ออัปเดตคูลดาวน์ตอบผิดสำเร็จ (src/akari/commands/minigamesCommands.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "__{displayCooldown}__ เรียบร้อยแล้วครับ!"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376389430627274754",
+              "emoji": {
+                "id": "1573216098285912094",
+                "name": "kumapencil",
+                "animated": true
+              },
+              "label": "︲อยากแก้อีกรอบมั้ย?"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+// [คำสั่ง /ไอเทม เพิ่ม] Wizard สร้างไอเทม: กำหนดราคา สต็อก และเลือกยศ (src/akari/store/itemStorePayloads.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "## <a:shoppingcart:1567249451477901465>︲__` 𝖠𝖽𝖽 𝗂𝗍𝖾𝗆 ₊ เพิ่มไอเทม 𓂃 `__\n-# กำหนดราคาและเลือกยศให้ครบ แล้วกด **ยืนยันสร้างไอเทม** ได้ทันทีครับ"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "### ข้อมูลไอเทม\n**`[✅]`** ​ ชื่อไอเทม︰**{session.name}**\n**`[✅]`** ​ ราคาไอเทม︰<:strawberryv2:1548976664090779650> **100**\n**`[✅]`** ​ ยศที่จะได้รับ︰<@&{session.roleId}>\n**`[✅]`** ​ จำกัดการแลก︰👥 **10 คน**"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 2,
+              "type": 2,
+              "custom_id": "item_wiz_price_stock:{session.id}",
+              "label": "︲แก้ราคา / สต็อก",
+              "flow": {
+                "actions": []
+              },
+              "emoji": {
+                "id": "1578814796298723348",
+                "name": "508077ballotbox",
+                "animated": true
+              }
+            },
+            {
+              "style": 2,
+              "type": 2,
+              "custom_id": "item_wiz_role:{session.id}",
+              "label": "︲เปลี่ยนยศ",
+              "flow": {
+                "actions": []
+              },
+              "emoji": {
+                "id": "1578820772024164482",
+                "name": "293484crown",
+                "animated": true
+              }
+            },
+            {
+              "style": 3,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_377038115388264450",
+              "label": "ยืนยันสร้างไอเทม"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

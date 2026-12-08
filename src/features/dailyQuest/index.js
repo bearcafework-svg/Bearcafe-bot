@@ -72,13 +72,8 @@ function checkCanApproveQuest(interaction) {
  * @param {object} [supabaseClient]
  */
 function setupDailyQuest(client, supabaseClient) {
-  const supabase =
-    supabaseClient ||
-    createClient(
-      process.env.POINTS_SUPABASE_URL || process.env.SUPABASE_URL,
-      process.env.POINTS_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-    );
+  const { getSupabaseClient } = require('../../services/supabaseClient');
+  const supabase = supabaseClient || getSupabaseClient();
 
   // 1. เริ่มต้นระบบ Event Triggers
   setupQuestTriggers(client, supabase);

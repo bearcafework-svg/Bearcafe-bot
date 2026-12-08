@@ -10,6 +10,7 @@
 const { isExcludedGuild } = require("../filters/guildIgnoreFilter");
 
 const SYNC_INTERVAL_MS = 30 * 60 * 1000; // ทุก 30 นาที
+const MAX_INVITES_PER_SYNC = 5; // จำกัดการสร้าง Invite ต่อรอบซิงค์เพื่อป้องกัน Discord 429 Rate Limit
 
 // In-Memory Dirty Cache สำหรับตรวจจับการเปลี่ยนแปลง
 const lastSyncedCache = new Map();
@@ -97,8 +98,9 @@ async function syncAllTenants(client, supabase) {
     const nowIso = new Date().toISOString();
     const rowsToUpsert = [];
     let skippedCount = 0;
+    let invitesCreatedThisCycle = 0;
 
-    // 3. วนลูปอ่านข้อมูลจาก RAM Cache ของ Discord.js (0 REST Requests)
+    // 3. วนลูปอ่านข้อมูลจาก RAM Cache ของ Discord.js (จำกัดการสร้าง Invite ต่อรอบเพื่อกัน 429)
     for (const [guildId, guild] of activeGuilds) {
       const name = guild.name || `Server ${guildId}`;
       const iconUrl = guild.iconURL({ dynamic: true, size: 128 }) || null;
@@ -110,8 +112,9 @@ async function syncAllTenants(client, supabase) {
       const existing = existingMap.get(guildId);
       let inviteUrl = existing?.invite_url || null;
 
-      // ถ้ายังไม่มี invite_url ให้บอทลองสร้างลิงก์เชิญอัตโนมัติ
-      if (!inviteUrl) {
+      // ถ้ายังไม่มี invite_url ให้บอทลองสร้างลิงก์เชิญอัตโนมัติ (จำกัดไม่เกิน MAX_INVITES_PER_SYNC ต่อรอบ)
+      if (!inviteUrl && invitesCreatedThisCycle < MAX_INVITES_PER_SYNC) {
+        invitesCreatedThisCycle++;
         inviteUrl = await generateGuildInvite(guild);
       }
 

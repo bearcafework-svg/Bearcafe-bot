@@ -1,0 +1,75 @@
+// [การ์ดโจทย์มินิเกม] เกม #9 ทายคำแปลภาษาไทย (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาไทย 𓂃 `__\n# {wordOrQuestion}"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "{opt1}",
+              "custom_id": "kuma_mg_opt_9_0_1796393826059"
+            },
+            {
+              "style": 4,
+              "type": 2,
+              "label": "{opt2}",
+              "custom_id": "kuma_mg_opt_9_1_1796393826059"
+            },
+            {
+              "style": 3,
+              "type": 2,
+              "label": "{opt3}",
+              "custom_id": "kuma_mg_opt_9_2_1796393826059"
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376700549141106689",
+              "disabled": true,
+              "label": "︲รางวัล: 10 แต้ม",
+              "emoji": {
+                "id": "1520439075100688614",
+                "name": "strawberryv2",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲เชิญบอทฟรี",
+              "emoji": {
+                "id": "1578903645888708818",
+                "name": "19097stary",
+                "animated": true
+              },
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
+              "custom_id": "p_376700757623181320"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

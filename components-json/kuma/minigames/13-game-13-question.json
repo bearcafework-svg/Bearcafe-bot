@@ -1,0 +1,103 @@
+// [การ์ดโจทย์มินิเกม] เกม #13 เรียงประโยคภาษาอังกฤษ (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ เรียงประโยคภาษาอังกฤษ 𓂃 `__\n- ***Tips ʕ≧ᴥ≦ʔ** กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!*"
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1557769198829174864/1566373270314418186/sentence_card.png?ex=6b1672c9&is=6b152149&hm=2127245c9ac6adb62281321bf4c92253801a3278f78d4cae56debb62a527b1f2&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "{w1}",
+              "custom_id": "kuma_mg_sb_13_0_1796393826073",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "label": "{w2}",
+              "custom_id": "kuma_mg_sb_13_1_1796393826073",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "label": "{w3}",
+              "custom_id": "kuma_mg_sb_13_2_1796393826073",
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "style": 1,
+              "type": 2,
+              "label": "{w4}",
+              "custom_id": "kuma_mg_sb_13_3_1796393826073",
+              "flow": {
+                "actions": []
+              }
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "flow": {
+                "actions": []
+              },
+              "custom_id": "p_376704179055366166",
+              "label": "︲รางวัล: 10 แต้ม",
+              "disabled": true,
+              "emoji": {
+                "id": "1520439075100688614",
+                "name": "strawberryv2",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲เชิญบอทฟรี",
+              "emoji": {
+                "id": "1578903645888708818",
+                "name": "19097stary",
+                "animated": true
+              },
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
+              "custom_id": "p_376704309535969304"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

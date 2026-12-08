@@ -1,0 +1,62 @@
+// [การ์ดโจทย์มินิเกม] เกม #7 พิมพ์คำต่อไปนี้ (อังกฤษ) (src/akari/minigames/minigamesEngine.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 10,
+          "content": "### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ พิมพ์คำต่อไปนี้ (อังกฤษ) 𓂃 `__"
+        },
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://media.discordapp.net/attachments/1557769149126545489/1578742880095305869/text_image.png?ex=6b15f722&is=6b14a5a2&hm=6dea493d274bc99c14f7c1a36fc6915d586a530ddc7387b53660a336ade9fc41&format=webp&quality=lossless"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "style": 1,
+              "type": 2,
+              "label": "︲รางวัล: 10 แต้ม",
+              "emoji": {
+                "id": "1520439075100688614",
+                "name": "strawberryv2",
+                "animated": false
+              },
+              "custom_id": "p_376502287813578755",
+              "disabled": true,
+              "flow": {
+                "actions": []
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲เชิญบอทฟรี",
+              "emoji": {
+                "id": "1578903645888708818",
+                "name": "19097stary",
+                "animated": true
+              },
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
+              "custom_id": "p_376500787632672777"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -56,7 +56,8 @@ async function refreshStatsFromDb(supabase) {
       const { data, error } = await supabase
         .from("tenant_minigame_scores")
         .select("wins")
-        .order("id", { ascending: true })
+        .order("guild_id", { ascending: true })
+        .order("user_id", { ascending: true })
         .range(fromScores, fromScores + SCORES_PAGE_SIZE - 1);
 
       if (error) {

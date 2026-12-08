@@ -9,6 +9,7 @@ const FLAG_V2 = 32768; // MessageFlags.IsComponentsV2
 const FLAG_EPHEMERAL = 64; // MessageFlags.Ephemeral
 
 const { getTodayBangkok, getDailyCap, getOverflowCap, getDailyResetTimestamp, checkAndCleanExpiredOverflow, autoDrainOverflow, withUserPointLock, addPointsWithCap } = require('../utils/pointManager');
+const { getActiveCapBuffs, getUserPotionInventory, activateCapPotion, formatPotionEmoji, getPotionButtonEmoji } = require('../utils/potionManager');
 
 const LIMITED_ROLE_ID = cfg?.limited_role?.role_id || '1383998275711012956';
 const LIMITED_BONUS_CAP = cfg?.limited_role?.bonus_max_cap ?? 15000;
@@ -53,22 +54,159 @@ async function getUserData(supabase, userId, member = null) {
       .eq('discord_id', userId);
   }
 
+  const buffRes = await getActiveCapBuffs(supabase, userId);
+
   return {
     points,
     cakes,
     dailyPoints,
     overflowPoints,
     overflowExpiresAt,
-    drained: drainRes?.drained ?? 0
+    drained: drainRes?.drained ?? 0,
+    dailyBonus: buffRes.dailyBonus || 0,
+    maxBonus: buffRes.maxBonus || 0,
+    activeBuffs: buffRes.activeBuffs || []
   };
 }
 
-function buildMainPayload(interaction, points, cakes, maxPoints, page = 1, dailyPoints = 0, overflowPoints = 0, overflowCap = null, overflowExpiresAt = null, drainNotice = null) {
+function buildPotionInventoryPayload(activeBuffs = [], inventory = [], statusNotice = null) {
+  const containerComponents = [
+    {
+      type: 10,
+      content: "## <:bee20000:1256669436350562355>︲__` 𝖯𝗈𝗍𝗂𝗈𝗇𝗌 ₊ คลังขวดยา & บัฟของฉัน 𓂃 `__"
+    },
+    {
+      type: 14,
+      spacing: 2
+    }
+  ];
+
+  if (statusNotice) {
+    containerComponents.push({
+      type: 10,
+      content: statusNotice
+    });
+    containerComponents.push({
+      type: 14,
+      spacing: 1,
+      divider: false
+    });
+  }
+
+  let activeContent = "### ✨︲บัฟที่กำลังใช้งานอยู่\n";
+  if (activeBuffs.length === 0) {
+    activeContent += "- ยังไม่มีบัฟที่เปิดใช้งานอยู่ค่ะ";
+  } else {
+    for (const buff of activeBuffs) {
+      const emojiStr = formatPotionEmoji(buff);
+      const expTs = Math.floor(new Date(buff.buff_expires_at).getTime() / 1000);
+      const parts = [];
+      if (buff.daily_bonus > 0) parts.push(`เพิ่มแต้มรับวันนี้ **+${Number(buff.daily_bonus).toLocaleString()}**`);
+      if (buff.max_bonus > 0) parts.push(`เพิ่มแต้มปัจจุบัน **+${Number(buff.max_bonus).toLocaleString()}**`);
+      activeContent += `- ${emojiStr} **${buff.potion_name}** — ${parts.join(', ')} (หมดอายุ <t:${expTs}:R>)\n`;
+    }
+    activeContent += "-# หมายเหตุ: หากบัฟขยายกระเป๋าหมดอายุ กรุณาใช้แต้มก่อนหมดเวลา มิฉะนั้นส่วนที่เกินเพดานปกติจะถูกปรับลดตามกติกา";
+  }
+
+  containerComponents.push({
+    type: 10,
+    content: activeContent.trimEnd()
+  });
+
+  containerComponents.push({
+    type: 14,
+    spacing: 2,
+    divider: true
+  });
+
+  let invContent = "### 🎒︲ขวดยาในคลังของคุณ (เลือกด้านล่างเพื่อกดใช้)\n";
+  if (inventory.length === 0) {
+    invContent += "- ยังไม่มีขวดยาในคลังค่ะ (สามารถสุ่มลุ้นรับได้จากตู้โยนเหรียญ)";
+  } else {
+    inventory.slice(0, 25).forEach((item, idx) => {
+      const emojiStr = formatPotionEmoji(item);
+      const expText = item.item_expires_at
+        ? `หมดอายุหากไม่ใช้ <t:${Math.floor(new Date(item.item_expires_at).getTime() / 1000)}:R>`
+        : "ไม่หมดอายุ";
+      invContent += `${idx + 1}. ${emojiStr} **${item.potion_name}** (\`${item.duration_days} วัน\`) — ${expText}\n`;
+    });
+    invContent += "-# ใช้บัฟต่างประเภทพร้อมกันได้ หากใช้ประเภทเดียวกันระบบจะทบเวลาเพิ่มให้ค่ะ";
+  }
+
+  containerComponents.push({
+    type: 10,
+    content: invContent.trimEnd()
+  });
+
+  if (inventory.length > 0) {
+    const selectOptions = inventory.slice(0, 25).map((item) => {
+      const descParts = [];
+      if (item.daily_bonus > 0) descParts.push(`+${Number(item.daily_bonus).toLocaleString()} แต้มรับวันนี้`);
+      if (item.max_bonus > 0) descParts.push(`+${Number(item.max_bonus).toLocaleString()} พื้นที่กระเป๋า`);
+      return {
+        label: `${item.potion_name} (${item.duration_days} วัน)`.slice(0, 100),
+        value: `potion_${item.id}`,
+        description: (descParts.join(', ') || 'เปิดใช้งานบัฟขวดยา').slice(0, 100),
+        emoji: getPotionButtonEmoji(item)
+      };
+    });
+
+    containerComponents.push({
+      type: 14,
+      spacing: 1,
+      divider: false
+    });
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: "mypoints_use_potion_select",
+          placeholder: "🧪 เลือกขวดยาที่ต้องการเปิดใช้งาน...",
+          options: selectOptions
+        }
+      ]
+    });
+  } else {
+    containerComponents.push({
+      type: 14,
+      spacing: 1,
+      divider: false
+    });
+  }
+
+  containerComponents.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        custom_id: "mypoints_potions_refresh",
+        label: "🔄 รีเฟรช"
+      }
+    ]
+  });
+
+  return {
+    flags: FLAG_V2 | FLAG_EPHEMERAL,
+    components: [
+      {
+        type: 17,
+        components: containerComponents
+      }
+    ]
+  };
+}
+
+function buildMainPayload(interaction, points, cakes, maxPoints, page = 1, dailyPoints = 0, overflowPoints = 0, overflowCap = null, overflowExpiresAt = null, drainNotice = null, buffInfo = {}) {
   const avatarUrl = interaction.member?.displayAvatarURL?.({ extension: 'png', size: 128 }) || interaction.user.displayAvatarURL({ extension: 'png', size: 128 });
   const username = interaction.user.displayName || interaction.user.username;
   const cakeUrl = cfg.cake_images[Math.min(cakes, 4)];
-  const dailyCap = getDailyCap(maxPoints, interaction.member);
-  const actualOverflowCap = overflowCap ?? getOverflowCap(maxPoints, interaction.member);
+  const dailyBonus = Number(buffInfo?.dailyBonus || 0);
+  const maxBonus = Number(buffInfo?.maxBonus || 0);
+  const effectiveMaxPoints = maxPoints + maxBonus;
+  const dailyCap = getDailyCap(maxPoints, interaction.member) + dailyBonus;
+  const actualOverflowCap = (overflowCap ?? getOverflowCap(maxPoints, interaction.member)) + dailyBonus;
   const resetTimestamp = getDailyResetTimestamp();
 
   let expiryText = '';
@@ -181,7 +319,7 @@ function buildMainPayload(interaction, points, cakes, maxPoints, page = 1, daily
             components: [
               {
                 type: 10,
-                content: `- **\` 💼 กระเป๋าของคุณ \`** *!*\n  - <:strawberryv2:1520439075100688614>︰แต้มปัจจุบัน \`${points.toLocaleString()}\` / \`${maxPoints.toLocaleString()}\`\n  - <a:7596clock:1160230591892029510>︰แต้มรับวันนี้ \`${dailyPoints.toLocaleString()}\` / \`${dailyCap.toLocaleString()}\` แต้ม (รีเซ็ตใน <t:${resetTimestamp}:R>)\n  - <a:59217leaf:1512014878796152862>︰ตอนนี้มีแต้มส่วนเกิน \`${overflowPoints.toLocaleString()}\` / \`${actualOverflowCap.toLocaleString()}\` แต้ม${expiryText}${drainNoticeLine}\n`
+                content: `- **\` 💼 กระเป๋าของคุณ \`** *!*\n  - <:strawberryv2:1520439075100688614>︰แต้มปัจจุบัน \`${points.toLocaleString()}\` / \`${effectiveMaxPoints.toLocaleString()}\`\n  - <a:7596clock:1160230591892029510>︰แต้มรับวันนี้ \`${dailyPoints.toLocaleString()}\` / \`${dailyCap.toLocaleString()}\` แต้ม (รีเซ็ตใน <t:${resetTimestamp}:R>)\n  - <a:59217leaf:1512014878796152862>︰ตอนนี้มีแต้มส่วนเกิน \`${overflowPoints.toLocaleString()}\` / \`${actualOverflowCap.toLocaleString()}\` แต้ม${expiryText}${(dailyBonus > 0 || maxBonus > 0) ? `\n  - 🧪︰บัฟขวดยาทำงานอยู่ (${dailyBonus > 0 ? `+${dailyBonus.toLocaleString()} แต้ม/วัน` : ''}${dailyBonus > 0 && maxBonus > 0 ? ', ' : ''}${maxBonus > 0 ? `+${maxBonus.toLocaleString()} พื้นที่กระเป๋า` : ''})` : ''}${drainNoticeLine}\n`
               }
             ],
             accessory: {
@@ -210,6 +348,13 @@ function buildMainPayload(interaction, points, cakes, maxPoints, page = 1, daily
                   animated: true
                 },
                 url: "https://discord.com/channels/1144251788493602848/1524122838775238777"
+              },
+              {
+                type: 2,
+                style: 2,
+                custom_id: `mypoints_potions_${interaction.user.id}`,
+                label: "︲ขวดยา & บัฟ",
+                emoji: { name: "🧪" }
               }
             ]
           },
@@ -264,12 +409,12 @@ function setupMyPoints(client) {
 
     try {
       const userId = interaction.user.id;
-      const { points, cakes, dailyPoints, overflowPoints, overflowExpiresAt, drained } = await getUserData(supabase, userId, interaction.member);
+      const { points, cakes, dailyPoints, overflowPoints, overflowExpiresAt, drained, dailyBonus, maxBonus } = await getUserData(supabase, userId, interaction.member);
       const maxPoints = getMaxPoints(interaction.member);
       const overflowCap = getOverflowCap(maxPoints, interaction.member);
 
       const drainNotice = drained > 0 ? `✅ ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม` : null;
-      const payload = buildMainPayload(interaction, points, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
+      const payload = buildMainPayload(interaction, points, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice, { dailyBonus, maxBonus });
 
       await interaction.editReply(payload).catch((e) => {
         if (e.code !== 10062) console.error("[myPoints] editReply failed:", e.message);
@@ -316,8 +461,9 @@ function setupMyPoints(client) {
           const overflowPoints = drainRes.overflow;
           const overflowExpiresAt = drainRes.overflowExpiresAt;
 
+          const buffRes = await getActiveCapBuffs(supabase, userId);
           const drainNotice = drained > 0 ? `✅ ใช้แต้มสำเร็จ 750 แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)` : null;
-          const payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
+          const payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice, buffRes);
           await interaction.editReply(payload).catch((e) => console.error("[myPoints] editReply claim cake error:", e.message));
         } else {
           // 15% fail
@@ -336,7 +482,8 @@ function setupMyPoints(client) {
             ? `❌ แลกเค้กไม่สำเร็จ ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม (ดึงแต้มส่วนเกินมาเติมในกระเป๋า ${drained.toLocaleString()} แต้ม)`
             : `❌ แลกเค้กไม่สำเร็จ แต่ได้รับแต้มคืน ${refund.toLocaleString()} แต้ม ลองใหม่อีกครั้งนะ!`;
 
-          let payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice);
+          const buffRes = await getActiveCapBuffs(supabase, userId);
+          let payload = buildMainPayload(interaction, currentPoints, cakes, maxPoints, 1, dailyPoints, overflowPoints, overflowCap, overflowExpiresAt, drainNotice, buffRes);
 
           // Set fail image
           payload.components[1].components[0].items[0].media.url = "https://cdn.discordapp.com/attachments/1524704267015819274/1524741224517472406/425f72edbda608d3.png";
@@ -499,6 +646,66 @@ function setupMyPoints(client) {
       console.error('[myPoints] Error giving role:', err.message);
       await interaction.followUp({ content: "เกิดข้อผิดพลาดในการมอบยศ โปรดลองอีกครั้ง", flags: FLAG_EPHEMERAL }).catch(() => {});
     }
+  });
+
+  // ── จัดการปุ่มขวดยา & บัฟ (Ephemeral) ─────────────────────────────────
+  registerButton('mypoints_potions_', async (interaction) => {
+    const userId = interaction.user.id;
+    if (interaction.customId === 'mypoints_potions_refresh') {
+      await interaction.deferUpdate().catch(() => {});
+      const [buffRes, inventory] = await Promise.all([
+        getActiveCapBuffs(supabase, userId, true),
+        getUserPotionInventory(supabase, userId)
+      ]);
+      const payload = buildPotionInventoryPayload(buffRes.activeBuffs, inventory);
+      const { flags: _f, ...cleanPayload } = payload;
+      return interaction.editReply(cleanPayload).catch(() => {});
+    }
+
+    const ownerId = interaction.customId.replace('mypoints_potions_', '');
+    if (userId !== ownerId) {
+      return interaction.reply({
+        content: '## <:bear7:1148271118709436416>︲ปุ่มนี้กดได้เฉพาะเจ้าของคำสั่งเท่านั้นนะคะ ꒰⑅ᵕ༚ᵕ꒱˖♡',
+        flags: FLAG_EPHEMERAL
+      }).catch(() => {});
+    }
+
+    await interaction.deferReply({ flags: FLAG_V2 | FLAG_EPHEMERAL }).catch(() => {});
+    const [buffRes, inventory] = await Promise.all([
+      getActiveCapBuffs(supabase, userId, true),
+      getUserPotionInventory(supabase, userId)
+    ]);
+    const payload = buildPotionInventoryPayload(buffRes.activeBuffs, inventory);
+    return interaction.editReply(payload).catch(() => {});
+  });
+
+  // ── จัดการเลือกใช้ขวดยาจากคลัง ─────────────────────────────────────────
+  registerSelectMenu('mypoints_use_potion_select', async (interaction) => {
+    await interaction.deferUpdate().catch(() => {});
+    const userId = interaction.user.id;
+    const selectedVal = interaction.values?.[0] || '';
+    const userPotionId = Number(selectedVal.replace('potion_', ''));
+
+    const res = await activateCapPotion(supabase, userId, userPotionId);
+    const [buffRes, inventory] = await Promise.all([
+      getActiveCapBuffs(supabase, userId, true),
+      getUserPotionInventory(supabase, userId)
+    ]);
+
+    let notice = null;
+    if (res.success) {
+      const emojiStr = formatPotionEmoji(res.potion);
+      const expTs = Math.floor(new Date(res.buffExpiresAt).getTime() / 1000);
+      notice = res.extended
+        ? `✅ ทบเวลาบัฟ ${emojiStr} **${res.potion.potion_name}** สำเร็จ! (หมดอายุใหม่ <t:${expTs}:R>)`
+        : `✅ เปิดใช้งาน ${emojiStr} **${res.potion.potion_name}** สำเร็จ! (หมดอายุ <t:${expTs}:R>)`;
+    } else {
+      notice = `⚠️ ${res.message}`;
+    }
+
+    const payload = buildPotionInventoryPayload(buffRes.activeBuffs, inventory, notice);
+    const { flags: _f, ...cleanPayload } = payload;
+    return interaction.editReply(cleanPayload).catch(() => {});
   });
 
   // ── จัดการกดปุ่มเปิด Modal กรอกโค้ดรับรางวัล ───────────────────────

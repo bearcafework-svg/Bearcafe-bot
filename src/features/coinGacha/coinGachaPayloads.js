@@ -3,10 +3,30 @@
 
 const { MEDIA, CHANNELS, CUSTOM_IDS, FLAG_V2_PUBLIC, FLAG_V2_EPHEMERAL } = require("./coinGachaConfig");
 
+const DEFAULT_REWARDS_TEXT =
+  "### อัตราการออก 0.07%\n" +
+  "1. <@&0> มูลค่า <:bankmoney:1567217849968234658> **__2,999 บาท__**\n" +
+  "2. RoV <:couponrov:1570451865903046887> **__110 คูปอง__**\n" +
+  "3. เงินรางวัล <:bankmoney:1567217849968234658> **__20 บาท__**\n" +
+  "4. เหรียญสุ่มรางวัล <:GachaCoin_bearcafe:1292889186403090482> **__50 เหรียญ__**\n" +
+  "5. <a:bearg20:1396016014197657700> **__น้ำยามหาเทพหมี__** (+1,000/วัน, +5,000 กระเป๋า 7 วัน)\n" +
+  "### อัตราการออก 1%\n" +
+  "1. ยศเปลี่ยนสีชื่อมูลค่า <:bankmoney:1567217849968234658> **__49 บาท__**\n" +
+  "2. ห้องส่วนตัว 1 เดือน มูลค่า <:bankmoney:1567217849968234658> **__39 บาท__**\n" +
+  "3. เหรียญสุ่มรางวัล <:GachaCoin_bearcafe:1292889186403090482> **__10 เหรียญ__**\n" +
+  "4. <a:bearg24:1396016000251723846> **__น้ำยาหมีติดสปีด__** (+500/วัน, +2,000 กระเป๋า 5 วัน)\n" +
+  "### อัตราการออก 45%\n" +
+  "1. ยศตกแต่งแบบสุ่ม มูลค่า <:bankmoney:1567217849968234658> **__15 บาท__**\n" +
+  "2. ห้องส่วนตัว 3 วัน \n" +
+  "3. ห้องส่วนตัว 7 วัน \n" +
+  "4. <a:rabbitdance:1578422653365133342> **__น้ำยากระต่ายดึบ ๆ__** (+150/วัน 1 วัน)\n" +
+  "5. <a:bearg1:1396016097777422386> **__น้ำยาหมีเด้งก้น__** (+300/วัน 3 วัน)\n" +
+  "6. <:bagpack_icon:1522154708200849449> **__น้ำยาขยายกระเป๋า__** (+1,500 กระเป๋า 7 วัน)";
+
 /**
  * 1. แผงหน้าตู้สุ่มหลักสำหรับคำสั่ง /send-component options: ตู้สุ่มโยนเหรียญ (Coin Machine)
  */
-function buildMainMachinePayload() {
+function buildMainMachinePayload(rewardsContent = DEFAULT_REWARDS_TEXT) {
   return {
     flags: FLAG_V2_PUBLIC,
     components: [
@@ -24,18 +44,20 @@ function buildMainMachinePayload() {
             ]
           },
           {
-            type: 12,
-            items: [
-              {
-                media: {
-                  url: MEDIA.MAIN_PANEL_GIF
-                }
-              }
-            ]
+            type: 10,
+            content: "## <:bee20000:1256669436350562355>︲__` 𝖡𝖾𝖺𝗋 𝗀𝖺𝖼𝗁𝖺 ₊ โยนเหรียญสุ่มรางวัล 𓂃 `__\n-# มูลค่าของรางวัลที่ระบุเป็นเพียงมูลค่าประกอบการแสดงผล ไม่สามารถแลกเปลี่ยนหรือทดแทนเป็นเงินสดได้ <:cuteplant:1152834055528783872>"
           },
           {
             type: 14,
-            spacing: 1,
+            spacing: 2,
+            divider: true
+          },
+          {
+            type: 10,
+            content: rewardsContent || DEFAULT_REWARDS_TEXT
+          },
+          {
+            type: 14,
             divider: false
           },
           {
@@ -56,7 +78,7 @@ function buildMainMachinePayload() {
                 style: 1,
                 type: 2,
                 custom_id: `${CUSTOM_IDS.HISTORY_PREFIX}1`,
-                label: "︲ประวัติ",
+                label: "︲กระเป๋า",
                 emoji: {
                   id: "1572475350519259269",
                   name: "bearcase",
@@ -64,15 +86,10 @@ function buildMainMachinePayload() {
                 }
               },
               {
-                style: 2,
+                style: 4,
                 type: 2,
-                custom_id: CUSTOM_IDS.CHECK,
-                label: "︲เช็กเหรียญ",
-                emoji: {
-                  id: "1292889186403090482",
-                  name: "GachaCoin_bearcafe",
-                  animated: false
-                }
+                custom_id: CUSTOM_IDS.EDIT_PANEL,
+                label: "แก้ไข (เฉพาะทีมงาน)"
               }
             ]
           }
@@ -92,15 +109,62 @@ function buildMainMachinePayload() {
                 media: {
                   url: MEDIA.SPONSOR_BANNER_1
                 }
-              }
-            ]
-          },
-          {
-            type: 12,
-            items: [
+              },
               {
                 media: {
                   url: MEDIA.SPONSOR_BANNER_2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
+}
+
+/**
+ * 1.5 การ์ดเลือกจำนวนการสุ่ม (แสดงเมื่อมีเหรียญ >= 5 เหรียญ)
+ */
+function buildRollModeSelectPayload(coins = 5) {
+  return {
+    flags: FLAG_V2_EPHEMERAL,
+    components: [
+      {
+        type: 17,
+        components: [
+          {
+            type: 10,
+            content: `## <:GachaCoin_bearcafe:1292889186403090482>︲__\` เลือกรูปแบบการโยนเหรียญ \`__\n- คุณมีเหรียญคงเหลือ **${coins.toLocaleString()} เหรียญ**\n- สามารถเลือกสุ่มแบบ **1 ครั้ง** หรือ **5 ครั้งรวด** ได้เลยค่ะ`
+          },
+          {
+            type: 14,
+            spacing: 1,
+            divider: false
+          },
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 3,
+                custom_id: CUSTOM_IDS.ROLL_1,
+                label: "︲สุ่ม 1 ครั้ง (1 เหรียญ)",
+                emoji: {
+                  id: "1572475322165633124",
+                  name: "flowingstar",
+                  animated: true
+                }
+              },
+              {
+                type: 2,
+                style: 1,
+                custom_id: CUSTOM_IDS.ROLL_5,
+                label: "︲สุ่ม 5 ครั้ง (5 เหรียญ)",
+                emoji: {
+                  id: "1292889186403090482",
+                  name: "GachaCoin_bearcafe",
+                  animated: false
                 }
               }
             ]
@@ -204,8 +268,38 @@ function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTim
     });
   }
 
-  // หากยังมีเหรียญเหลือ (remainingCoins > 0) ให้เพิ่มปุ่ม "︲โยนอีกครั้ง" ไว้ล่างสุด
+  // ปุ่มกดอีกครั้งตามจำนวนเหรียญคงเหลือ:
+  // - 0 เหรียญ: ไม่แสดงปุ่ม
+  // - 1–4 เหรียญ: แสดงปุ่มโยนอีกครั้ง (1 เหรียญ)
+  // - >= 5 เหรียญ: แสดงปุ่มโยนอีกครั้ง (1 เหรียญ) และ (5 เหรียญ)
   if (remainingCoins > 0) {
+    const repeatButtons = [
+      {
+        type: 2,
+        style: 3,
+        custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
+        label: "︲โยนอีกครั้ง (1 เหรียญ)",
+        emoji: {
+          id: "1572475322165633124",
+          name: "flowingstar",
+          animated: true
+        }
+      }
+    ];
+    if (remainingCoins >= 5) {
+      repeatButtons.push({
+        type: 2,
+        style: 1,
+        custom_id: CUSTOM_IDS.ROLL_AGAIN_5,
+        label: "︲โยนอีกครั้ง (5 เหรียญ)",
+        emoji: {
+          id: "1292889186403090482",
+          name: "GachaCoin_bearcafe",
+          animated: false
+        }
+      });
+    }
+
     containerComponents.push(
       {
         type: 14,
@@ -214,19 +308,7 @@ function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTim
       },
       {
         type: 1,
-        components: [
-          {
-            type: 2,
-            style: 3,
-            custom_id: CUSTOM_IDS.ROLL_AGAIN,
-            label: "︲โยนอีกครั้ง",
-            emoji: {
-              id: "1572475322165633124",
-              name: "flowingstar",
-              animated: true
-            }
-          }
-        ]
+        components: repeatButtons
       }
     );
   }
@@ -239,6 +321,76 @@ function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTim
         components: containerComponents
       }
     ]
+  };
+}
+
+/**
+ * 3.5 การ์ดแสดงผลลัพธ์แบบหลายครั้ง (Multi-Roll Result Card)
+ */
+function buildMultiResultPayload({ userId, rolls = [], hasClaimedFirstTime = true, summaryNotices = [], remainingCoins = 0 }) {
+  const userMention = userId ? `<@${userId}>` : "คุณ";
+  let contentText = `### ${userMention} โยนเหรียญทั้งหมด ${rolls.length} ครั้ง ได้รับรางวัลดังนี้:\n`;
+
+  rolls.forEach((item, idx) => {
+    const badge = item.reward_type === "manual"
+      ? ` *(ติดต่อรับที่ <#${CHANNELS.STAFF_CLAIM}>)*`
+      : "";
+    contentText += `${idx + 1}. ${item.reward_name}${badge}\n`;
+  });
+
+  if (summaryNotices.length > 0) {
+    contentText += `\n${summaryNotices.map((n) => `- ${n}`).join("\n")}\n`;
+  }
+  contentText += `\n- เหรียญคงเหลือ: **${remainingCoins.toLocaleString()} เหรียญ**\n`;
+
+  const containerComponents = [];
+  if (!hasClaimedFirstTime) {
+    contentText += `- แคปหน้านี้แล้วอวดที่ห้อง <#1524124134387224828> หลังจากนั้นแคปส่งที่ <#${CHANNELS.FIRST_TIME_CLAIM}> เพื่อรับรางวัล (ได้ครั้งเดียว)`;
+    containerComponents.push(
+      { type: 10, content: contentText.trim() },
+      { type: 14, divider: false },
+      { type: 12, items: [{ media: { url: MEDIA.FIRST_TIME_BANNER } }] }
+    );
+  } else {
+    containerComponents.push({ type: 10, content: contentText.trim() });
+  }
+
+  if (remainingCoins > 0) {
+    const repeatButtons = [
+      {
+        type: 2,
+        style: 3,
+        custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
+        label: "︲โยนอีกครั้ง (1 เหรียญ)",
+        emoji: {
+          id: "1572475322165633124",
+          name: "flowingstar",
+          animated: true
+        }
+      }
+    ];
+    if (remainingCoins >= 5) {
+      repeatButtons.push({
+        type: 2,
+        style: 1,
+        custom_id: CUSTOM_IDS.ROLL_AGAIN_5,
+        label: "︲โยนอีกครั้ง (5 เหรียญ)",
+        emoji: {
+          id: "1292889186403090482",
+          name: "GachaCoin_bearcafe",
+          animated: false
+        }
+      });
+    }
+    containerComponents.push(
+      { type: 14, spacing: 1, divider: false },
+      { type: 1, components: repeatButtons }
+    );
+  }
+
+  return {
+    flags: FLAG_V2_EPHEMERAL,
+    components: [{ type: 17, components: containerComponents }]
   };
 }
 
@@ -308,7 +460,7 @@ function buildHistoryPayload(historyData = [], currentPage = 1, totalPages = 1) 
   const containerComponents = [
     {
       type: 10,
-      content: "## <a:bearcase:1572475350519259269>︲__` 𝖣𝗋𝖺𝗐 𝗁𝗂𝗌𝗍𝗈𝗋𝗒 ₊ ประวัติการสุ่ม 𓂃 `__"
+      content: "## <a:bearcase:1572475350519259269>︲__` 𝖣𝗋𝖺𝗐 𝗁𝗂𝗌𝗍𝗈𝗋𝗒 ₊ รางวัลที่รอการรับ 𓂃 `__"
     },
     {
       type: 14,
@@ -316,56 +468,28 @@ function buildHistoryPayload(historyData = [], currentPage = 1, totalPages = 1) 
     }
   ];
 
-  // กรณีไม่มีประวัติเลยทั้งสองหมวด (ผู้ใช้ใหม่)
-  if (pendingItems.length === 0 && claimedItems.length === 0) {
+  // กรณีไม่มีรางวัลที่รอการรับ
+  if (pendingItems.length === 0) {
     containerComponents.push({
       type: 10,
-      content: "ยังไม่มีประวัติการสุ่มโยนเหรียญของคุณในระบบค่ะ 🍃"
+      content: "ยังไม่มีรางวัลที่รอการรับในระบบค่ะ 🍃"
     });
   } else {
-    // 2. หมวดรางวัลที่รอการรับ (Pending Section) — แสดงเฉพาะเมื่อมีของรางวัลที่ยังไม่ได้กดรับจริง
-    if (pendingItems.length > 0) {
-      let pendingContent = "### <a:bearg11:1396016056035840140>︲รางวัลที่รอการรับ\n";
-      pendingItems.forEach((item, index) => {
-        const num = index + 1;
-        const name = (item.history_name || item.reward_name || "ของรางวัล").slice(0, 80);
-        const createdTs = Math.floor(new Date(item.created_at || Date.now()).getTime() / 1000);
-        const expiryTs = item.expires_at
-          ? Math.floor(new Date(item.expires_at).getTime() / 1000)
-          : createdTs + 2592000;
-        pendingContent += `${num}. __\`${name}\`__ — <t:${createdTs}:s> หมดเขตรับ <t:${expiryTs}:R>\n`;
-      });
+    let pendingContent = "";
+    pendingItems.forEach((item, index) => {
+      const num = (currentPage - 1) * 15 + index + 1;
+      const name = (item.history_name || item.reward_name || "ของรางวัล").slice(0, 80);
+      const createdTs = Math.floor(new Date(item.created_at || Date.now()).getTime() / 1000);
+      const expiryTs = item.expires_at
+        ? Math.floor(new Date(item.expires_at).getTime() / 1000)
+        : createdTs + 2592000;
+      pendingContent += `\n${num}. __\`${name}\`__ — <t:${createdTs}:s> หมดเขตรับ <t:${expiryTs}:R>`;
+    });
 
-      containerComponents.push({
-        type: 10,
-        content: pendingContent.trimEnd()
-      });
-
-      // เส้นคั่นแบ่งหมวดหมู่ (Divider Separator) แทรกเฉพาะเมื่อมีหมวดรับเรียบร้อยตามมา
-      if (claimedItems.length > 0) {
-        containerComponents.push({
-          type: 14,
-          spacing: 2,
-          divider: true
-        });
-      }
-    }
-
-    // 3. หมวดรับเรียบร้อย (Claimed Section) — แสดงรายการที่ได้รับแล้ว
-    if (claimedItems.length > 0) {
-      let claimedContent = "### <:50121checkmark:1358584609087946867>︲รับเรียบร้อย\n";
-      claimedItems.forEach((item, index) => {
-        const num = (currentPage - 1) * 15 + index + 1;
-        const name = (item.history_name || item.reward_name || "ของรางวัล").slice(0, 80);
-        const createdTs = Math.floor(new Date(item.created_at || Date.now()).getTime() / 1000);
-        claimedContent += `${num}. __\`${name}\`__ — <t:${createdTs}:s>\n`;
-      });
-
-      containerComponents.push({
-        type: 10,
-        content: claimedContent.trimEnd()
-      });
-    }
+    containerComponents.push({
+      type: 10,
+      content: pendingContent
+    });
   }
 
   // 5. แถบปุ่มเลื่อนหน้า (Pagination Controls ถ้ามีมากกว่า 1 หน้า)
@@ -422,9 +546,12 @@ function buildHistoryPayload(historyData = [], currentPage = 1, totalPages = 1) 
 }
 
 module.exports = {
+  DEFAULT_REWARDS_TEXT,
   buildMainMachinePayload,
+  buildRollModeSelectPayload,
   buildRollingAnimationPayload,
   buildResultPayload,
+  buildMultiResultPayload,
   buildCheckCoinPayload,
   buildHistoryPayload
 };

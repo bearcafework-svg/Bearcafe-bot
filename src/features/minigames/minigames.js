@@ -108,15 +108,16 @@ function buildMainBotPenaltyPayload(userId, penalty, expireTimestamp) {
         components: [
           {
             type: 10,
-            content: `## <:68440x:1358584606911369226> <@${userId}> ตอบไม่ถูก โดนหัก <:strawberryv2:1520439075100688614> **-${penalty}** ติดคูลดาวน์ <t:${endTs}:R>`
+            content: `## <:warning_1:1562067612135981217> <@${userId}> ตอบไม่ถูก โดนหัก <:strawberryv2:1520439075100688614> **-${penalty}** ติดคูลดาวน์ <t:${endTs}:R>`
           },
           {
             type: 14,
-            spacing: 2
+            spacing: 2,
+            divider: true
           },
           {
             type: 10,
-            content: "-# เมื่อท่านตอบผิดจะติดดูลดาวน์ทุกเกม เพื่อป้องกันการสลับห้องสแปม"
+            content: "-# เวลาเธอตอบผิดจะติดดูลดาวน์ทุกเกม เพื่อป้องกันการสลับห้องสแปม"
           }
         ]
       }
@@ -310,6 +311,7 @@ async function restoreActiveSessions(supabase, client) {
 function buildGamePayload(gameId, questionData) {
   const pi = sharedConfig.point_icon;
   const pointEmoji = { id: pi.id, name: pi.name, animated: pi.animated };
+  const isLegacyCard = gameId === 1 || gameId === 2;
 
   const accessoryButton = {
     type: 2,
@@ -323,14 +325,14 @@ function buildGamePayload(gameId, questionData) {
   let mediaItem = null;
 
   switch (gameId) {
-    case 1: { // เติมคำศัพท์ไทย
+    case 1: { // เติมคำศัพท์ไทย (คงรูปแบบเดิม)
       const categoryLabel = questionData.category || 'คำทั่วไป';
       contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (ไทย) 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
         `-# - หมวดหมู่: ${categoryLabel}`;
       break;
     }
-    case 2: { // เติมคำศัพท์อังกฤษ
+    case 2: { // เติมคำศัพท์อังกฤษ (คงรูปแบบเดิม)
       const categoryLabel = questionData.category || 'คำทั่วไป';
       contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (อังกฤษ) 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
@@ -340,7 +342,7 @@ function buildGamePayload(gameId, questionData) {
     case 3: { // สุ่มโจทย์คณิตฯ
       const rawDiff = String(questionData.difficulty || '').toLowerCase();
       const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
-      contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ สุ่มโจทย์คณิตฯ 𓂃 \`__\n\n` +
+      contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ สุ่มโจทย์คณิตฯ 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
         `-# - ระดับ: ${diffLabel}`;
       break;
@@ -401,21 +403,26 @@ function buildGamePayload(gameId, questionData) {
     }
     case 13: { // เรียงประโยคภาษาอังกฤษ (Sentence Builder)
       contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ เรียงประโยคภาษาอังกฤษ 𓂃 \`__\n` +
-        `- กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!`;
+        `- ***Tips ʕ≧ᴥ≦ʔ** กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!*`;
       mediaItem = { media: { url: 'attachment://sentence_card.png' } };
       break;
     }
     case 15: { // ทายธงประเทศ
       contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
-        `- เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+        `- ***Tips ʕ≧ᴥ≦ʔ** เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!*`;
       if (questionData.flagUrl) {
         mediaItem = { media: { url: questionData.flagUrl } };
       }
       break;
     }
     case 16: { // นับจำนวนอีโมจิ
-      contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น? 𓂃 \`__\n` +
-        `- ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+      const formattedBoard = String(questionData.wordOrQuestion || '').replace(
+        /^> \*\*เป้าหมายที่ต้องนับ:\*\* /m,
+        '  - เป้าหมายที่ต้องนับ︰'
+      );
+      contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 \`__\n` +
+        `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*` +
+        (formattedBoard ? `\n${formattedBoard}` : '');
       mediaItem = null;
       break;
     }
@@ -423,104 +430,123 @@ function buildGamePayload(gameId, questionData) {
 
   const containerComponents = [];
 
-  // For Games 6, 7, 13: Media Component (12)
-  if (mediaItem) {
-    if (mediaItem.type === 13) {
-      containerComponents.push(mediaItem);
-    } else {
-      containerComponents.push({ type: 12, items: [mediaItem] });
-    }
-    containerComponents.push({ type: 14, spacing: 1, divider: false });
+  if (isLegacyCard) {
+    // เกม 1 & 2: คงโครงสร้างเดิม (type: 9 Section)
     containerComponents.push({
       type: 9,
       components: [{ type: 10, content: contentText }],
       accessory: accessoryButton
     });
   } else {
-    // For Games 1-5, 8-12: Section Component (9) comes FIRST
-    containerComponents.push({
-      type: 9,
-      components: [{ type: 10, content: contentText }],
-      accessory: accessoryButton
-    });
-  }
-
-  if (gameId === 16 && questionData.wordOrQuestion) {
-    containerComponents.push({ type: 14, spacing: 1, divider: false });
+    // เกม 3–16: โครงสร้างใหม่ตาม components-json/kuma/minigames (type: 10 ขึ้นก่อน -> รูป -> separator)
     containerComponents.push({
       type: 10,
-      content: questionData.wordOrQuestion,
+      content: contentText
     });
-  }
 
-  // 3. Choice Buttons (for Games 8, 9, 10, 12, 13, 15, 16)
-  if ([8, 9, 10, 12, 13, 15, 16].includes(gameId) && Array.isArray(questionData.options) && questionData.options.length > 0) {
-    containerComponents.push({ type: 14, spacing: 2, divider: [15, 16].includes(gameId) });
-    let buttonComponents = [];
+    if (mediaItem) {
+      if (mediaItem.type === 13) {
+        containerComponents.push(mediaItem);
+      } else {
+        containerComponents.push({ type: 12, items: [mediaItem] });
+      }
+    }
 
-    if (gameId === 12) {
-      // เกม 12: จริงหรือเท็จ -> [จริง] สีเขียว (Style 3) และ [เท็จ] สีแดง (Style 4)
-      buttonComponents = questionData.options.map((optionLabel, idx) => {
-        const isTrueBtn = String(optionLabel).trim() === 'จริง';
-        return {
-          style: isTrueBtn ? 3 : 4,
+    containerComponents.push({ type: 14, spacing: 1, divider: false });
+
+    // Choice Buttons (for Games 8, 9, 10, 12, 13, 15, 16)
+    if ([8, 9, 10, 12, 13, 15, 16].includes(gameId) && Array.isArray(questionData.options) && questionData.options.length > 0) {
+      let buttonComponents = [];
+
+      if (gameId === 12) {
+        // เกม 12: จริงหรือเท็จ -> [จริง] สีเขียว (Style 3) และ [เท็จ] สีแดง (Style 4)
+        buttonComponents = questionData.options.map((optionLabel, idx) => {
+          const isTrueBtn = String(optionLabel).trim() === 'จริง';
+          return {
+            style: isTrueBtn ? 3 : 4,
+            type: 2,
+            label: String(optionLabel || ' ').slice(0, 80),
+            custom_id: `mg_opt_${gameId}_${idx}_${Date.now()}`
+          };
+        });
+        containerComponents.push({
+          type: 1,
+          components: buttonComponents
+        });
+      } else if (gameId === 13 || gameId === 14) {
+        // เกม 13: เรียงประโยค -> ปุ่มคำศัพท์สีน้ำเงิน (Style 1)
+        const allButtons = questionData.options.map((optionLabel, idx) => ({
+          style: 1,
+          type: 2,
+          label: String(optionLabel || ' ').slice(0, 80),
+          custom_id: `mg_sb_${gameId}_${idx}_${Date.now()}`
+        }));
+        for (let i = 0; i < allButtons.length; i += 5) {
+          containerComponents.push({
+            type: 1,
+            components: allButtons.slice(i, i + 5)
+          });
+        }
+      } else if (gameId === 15 || gameId === 16) {
+        // เกม 15 & 16: สไตล์ปุ่ม [1 (Primary), 4 (Danger), 3 (Success)]
+        const choiceStyles = [1, 4, 3];
+        buttonComponents = questionData.options.map((optionLabel, idx) => ({
+          style: choiceStyles[idx % choiceStyles.length],
           type: 2,
           label: String(optionLabel || ' ').slice(0, 80),
           custom_id: `mg_opt_${gameId}_${idx}_${Date.now()}`
-        };
-      });
-      containerComponents.push({
-        type: 1,
-        components: buttonComponents
-      });
-    } else if (gameId === 13 || gameId === 14) {
-      // เกม 13 & 14: เรียงประโยค -> ปุ่มคำศัพท์สลับสีให้อ่านง่าย
-      const choiceStyles = [2, 1, 2, 1, 2, 1];
-      const allButtons = questionData.options.map((optionLabel, idx) => ({
-        style: choiceStyles[idx % choiceStyles.length],
-        type: 2,
-        label: String(optionLabel || ' ').slice(0, 80),
-        custom_id: `mg_sb_${gameId}_${idx}_${Date.now()}`
-      }));
-      // Split into ActionRows of max 5 buttons
-      for (let i = 0; i < allButtons.length; i += 5) {
-        containerComponents.push({
-          type: 1,
-          components: allButtons.slice(i, i + 5)
-        });
-      }
-    } else if (gameId === 15 || gameId === 16) {
-      // เกม 15 & 16: สไตล์ปุ่มตรงตามเทมเพลต [1 (Primary), 4 (Danger), 3 (Success)]
-      const choiceStyles = [1, 4, 3];
-      buttonComponents = questionData.options.map((optionLabel, idx) => ({
-        style: choiceStyles[idx % choiceStyles.length],
-        type: 2,
-        label: String(optionLabel || ' ').slice(0, 80),
-        custom_id: `mg_opt_${gameId}_${idx}_${Date.now()}`
-      }));
-      for (let i = 0; i < buttonComponents.length; i += 5) {
-        containerComponents.push({
-          type: 1,
-          components: buttonComponents.slice(i, i + 5)
-        });
-      }
-    } else {
-      const choiceStyles = [1, 4, 3, 2];
-      buttonComponents = questionData.options.map((optionLabel, idx) => ({
-        style: choiceStyles[idx % choiceStyles.length],
-        type: 2,
-        label: String(optionLabel || ' ').slice(0, 80),
-        custom_id: `mg_opt_${gameId}_${idx}_${Date.now()}`
-      }));
-      for (let i = 0; i < buttonComponents.length; i += 5) {
-        containerComponents.push({
-          type: 1,
-          components: buttonComponents.slice(i, i + 5)
-        });
+        }));
+        for (let i = 0; i < buttonComponents.length; i += 5) {
+          containerComponents.push({
+            type: 1,
+            components: buttonComponents.slice(i, i + 5)
+          });
+        }
+      } else {
+        // เกม 8, 9, 10: เกม 8 & 10 เติม ︲ นำหน้าตัวเลือกตามเทมเพลต
+        const choiceStyles = [1, 4, 3, 2];
+        const labelPrefix = (gameId === 8 || gameId === 10) ? '︲' : '';
+        buttonComponents = questionData.options.map((optionLabel, idx) => ({
+          style: choiceStyles[idx % choiceStyles.length],
+          type: 2,
+          label: `${labelPrefix}${String(optionLabel || ' ')}`.slice(0, 80),
+          custom_id: `mg_opt_${gameId}_${idx}_${Date.now()}`
+        }));
+        for (let i = 0; i < buttonComponents.length; i += 5) {
+          containerComponents.push({
+            type: 1,
+            components: buttonComponents.slice(i, i + 5)
+          });
+        }
       }
     }
-  }
 
+    // แถวปุ่มข้อมูลด้านล่างสุด: รางวัลแต้ม + เชิญบอทฟรี
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          style: 1,
+          type: 2,
+          custom_id: `mg_reward_${gameId}_${Date.now()}`,
+          label: `︲รางวัล: ${questionData.rewardPoints} แต้ม`,
+          emoji: pointEmoji,
+          disabled: true
+        },
+        {
+          type: 2,
+          style: 5,
+          label: '︲เชิญบอทฟรี',
+          emoji: {
+            id: '1578903645888708818',
+            name: '19097stary',
+            animated: true
+          },
+          url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409'
+        }
+      ]
+    });
+  }
 
   return {
     flags: FLAG_V2,
@@ -538,14 +564,6 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   const pi = sharedConfig.point_icon;
   const pointEmoji = { id: pi.id, name: pi.name, animated: pi.animated };
 
-  const accessoryButton = {
-    type: 2,
-    style: 5,
-    label: `รางวัล +${questionData.rewardPoints} แต้ม`,
-    emoji: pointEmoji,
-    url: 'https://discord.com/channels/1144251788493602848/1524123727724417276'
-  };
-
   let titleText = 'มินิเกม';
   if (gameId === 5) titleText = 'ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)';
   else if (gameId === 8) titleText = 'ทายคำแปลภาษาอังกฤษ';
@@ -555,7 +573,7 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   else if (gameId === 12) titleText = 'จริงหรือเท็จ';
   else if (gameId === 13) titleText = 'เรียงประโยคภาษาอังกฤษ';
   else if (gameId === 15) titleText = 'ทายธงประเทศ';
-  else if (gameId === 16) titleText = 'ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น?';
+  else if (gameId === 16) titleText = 'นับจำนวนอีโมจิ';
 
   let contentText = '';
   if (gameId === 10) {
@@ -579,50 +597,56 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   } else if (gameId === 15) {
     contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
       `# 🏳️ ธงนี้คือประเทศ: ${questionData.answer}\n` +
-      `- เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+      `- ***Tips ʕ≧ᴥ≦ʔ** เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!*`;
   } else if (gameId === 16) {
-    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น? 𓂃 \`__\n` +
-      `- ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+    const formattedBoard = String(questionData.wordOrQuestion || '')
+      .replace(/^> \*\*เป้าหมายที่ต้องนับ:\*\* /m, '  - เป้าหมายที่ต้องนับ︰')
+      .replace(/(  - เป้าหมายที่ต้องนับ︰[^\n]+)/, `$1 = ${questionData.answer}`);
+    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 \`__\n` +
+      `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*` +
+      (formattedBoard ? `\n${formattedBoard}` : '');
   } else {
     contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion} = ${questionData.answer}`;
   }
 
-  const winnerComponents = [];
+  const winnerComponents = [{ type: 10, content: contentText }];
   if (gameId === 15 && questionData.flagUrl) {
     winnerComponents.push({
       type: 12,
       items: [{ media: { url: questionData.flagUrl } }]
     });
-    winnerComponents.push({ type: 14, spacing: 1, divider: false });
   }
-  winnerComponents.push({
-    type: 9,
-    components: [{ type: 10, content: contentText }],
-    accessory: accessoryButton
-  });
-  if (gameId === 16 && questionData.wordOrQuestion) {
-    const winnerWordOrQuestion = questionData.wordOrQuestion.includes('=')
-      ? questionData.wordOrQuestion
-      : questionData.wordOrQuestion.replace(
-        /(> \*\*เป้าหมายที่ต้องนับ:\*\* [^\n]+)/,
-        `$1 = ${questionData.answer}`
-      );
-    winnerComponents.push({ type: 14, spacing: 1, divider: false });
-    winnerComponents.push({
-      type: 10,
-      content: winnerWordOrQuestion,
-    });
-  }
-  winnerComponents.push({ type: 14, spacing: 2, divider: [15, 16].includes(gameId) });
+  winnerComponents.push({ type: 14, spacing: 1, divider: false });
 
-  const actionButtons = [{
-    style: 3,
-    type: 2,
-    label: `@${winnerDisplayName} ตอบถูก`.slice(0, 80),
-    custom_id: `mg_winner_disabled_${Date.now()}`,
-    disabled: true
-  }];
+  const actionButtons = [
+    {
+      style: 3,
+      type: 2,
+      label: `@${winnerDisplayName} ตอบถูก`.slice(0, 80),
+      custom_id: `mg_winner_disabled_${Date.now()}`,
+      disabled: true
+    },
+    {
+      style: 1,
+      type: 2,
+      custom_id: `mg_reward_done_${gameId}_${Date.now()}`,
+      label: `︲รางวัล: ${questionData.rewardPoints} แต้ม`,
+      emoji: pointEmoji,
+      disabled: true
+    },
+    {
+      type: 2,
+      style: 5,
+      label: '︲เชิญบอทฟรี',
+      emoji: {
+        id: '1578903645888708818',
+        name: '19097stary',
+        animated: true
+      },
+      url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409'
+    }
+  ];
 
   winnerComponents.push({
     type: 1,

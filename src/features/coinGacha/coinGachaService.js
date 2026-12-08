@@ -203,6 +203,20 @@ async function executeCoinRoll(user, member) {
           console.error(`[coinGachaService] Failed to award points reward to ${userId}:`, ptsErr.message);
         }
       }
+
+      // ค) กรณีให้ขวดยาเพิ่มเพดาน (potion_id) -> ส่งเข้าคลังขวดยาใน /แต้มของฉัน
+      if (rollResult.potion_id) {
+        try {
+          const { grantCapPotion } = require("../../utils/potionManager");
+          const grantedPotion = await grantCapPotion(sb, userId, rollResult.potion_id);
+          if (grantedPotion) {
+            const potionMsg = `🧪 ขวดยา **${grantedPotion.potion_name}** ถูกเก็บเข้าคลังแล้ว สามารถกดเปิดใช้ได้ที่ \`/แต้มของฉัน\` ค่ะ`;
+            fallbackNotice = fallbackNotice ? `${fallbackNotice}\n${potionMsg}` : potionMsg;
+          }
+        } catch (potionErr) {
+          console.error(`[coinGachaService] Failed to grant cap potion #${rollResult.potion_id} to ${userId}:`, potionErr.message);
+        }
+      }
     }
 
     // ส่ง Log Real-time Webhook แบบ Asynchronous (ไม่บล็อกการตอบกลับและดักจับ error)
@@ -226,6 +240,167 @@ async function executeCoinRoll(user, member) {
     };
   } catch (fatalErr) {
     console.error("[coinGachaService] executeCoinRoll fatal exception:", fatalErr.message);
+    return {
+      success: false,
+      error: "INTERNAL_ERROR",
+      message: `❌ เกิดข้อผิดพลาดภายในระบบ: ${fatalErr.message}`
+    };
+  }
+}
+
+/**
+ * 5.5 ประมวลผลการโยนเหรียญสุ่มรางวัลหลายครั้งพร้อมกัน (เช่น 5 ครั้ง)
+ */
+async function executeCoinRollMulti(user, member, count = 5) {
+  try {
+    const userId = user.id;
+
+    const cd = checkRollCooldown(userId);
+    if (cd.onCooldown) {
+      return {
+        success: false,
+        error: "COOLDOWN",
+        message: `⏳ กรุณารอสักครู่ (${cd.waitSec} วินาที) ก่อนกดโยนเหรียญใหม่อีกครั้งนะคะ`
+      };
+    }
+
+    setRollCooldown(userId);
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      return {
+        success: false,
+        error: "DATABASE_UNAVAILABLE",
+        message: "❌ ไม่สามารถเชื่อมต่อฐานข้อมูลได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ"
+      };
+    }
+
+    const { data: rpcRes, error: rpcError } = await sb.rpc("fn_roll_coin_gacha_multi", {
+      p_discord_id: userId,
+      p_count: count
+    });
+
+    if (rpcError) {
+      console.error("[coinGachaService] Multi RPC Error:", rpcError.message);
+      return {
+        success: false,
+        error: "RPC_ERROR",
+        message: `❌ เกิดข้อผิดพลาดในระบบตู้สุ่ม: ${rpcError.message}`
+      };
+    }
+
+    if (!rpcRes || !rpcRes.success || !Array.isArray(rpcRes.rolls)) {
+      return {
+        success: false,
+        error: rpcRes?.error || "ROLL_FAILED",
+        message: rpcRes?.message || "เกิดข้อผิดพลาดในการสุ่ม",
+        remainingCoins: rpcRes?.remaining_coins ?? 0
+      };
+    }
+
+    const rolls = rpcRes.rolls;
+    const hasClaimedFirstTime = await getUserFirstTimeStatus(userId);
+    const summaryNotices = [];
+
+    let totalPointsToAdd = 0;
+    let duplicateCompCount = 0;
+    let duplicateCompTotal = 0;
+    const grantedRolesInBatch = new Set();
+    const grantedPotions = [];
+
+    const { grantCapPotion } = require("../../utils/potionManager");
+
+    for (const r of rolls) {
+      if (r.reward_type === "auto") {
+        // ก) ยศ
+        if (r.role_id) {
+          const alreadyHasRole = Boolean(member?.roles?.cache?.has(r.role_id)) || grantedRolesInBatch.has(r.role_id);
+          if (alreadyHasRole) {
+            const compPts = Number(r.duplicate_compensation_points) || ROLE_DUPLICATE_POINTS;
+            totalPointsToAdd += compPts;
+            duplicateCompCount += 1;
+            duplicateCompTotal += compPts;
+          } else if (member && member.roles) {
+            try {
+              await member.roles.add(r.role_id);
+              grantedRolesInBatch.add(r.role_id);
+            } catch (roleErr) {
+              console.error(`[coinGachaService] Multi failed to add role ${r.role_id}:`, roleErr.message);
+            }
+          }
+        }
+
+        // ข) แต้ม
+        if (r.points_reward && Number(r.points_reward) > 0) {
+          totalPointsToAdd += Number(r.points_reward);
+        }
+
+        // ค) ขวดยา
+        if (r.potion_id) {
+          try {
+            const granted = await grantCapPotion(sb, userId, r.potion_id);
+            if (granted) grantedPotions.push(granted.potion_name);
+          } catch (potionErr) {
+            console.error(`[coinGachaService] Multi failed to grant potion #${r.potion_id}:`, potionErr.message);
+          }
+        }
+      }
+    }
+
+    if (totalPointsToAdd > 0) {
+      try {
+        if (typeof addPointsWithCap === "function") {
+          const pointRes = await addPointsWithCap(sb, member, userId, totalPointsToAdd);
+          const awarded = pointRes?.awarded ?? 0;
+          if (awarded < totalPointsToAdd) {
+            summaryNotices.push(`ได้รับแต้มเข้ากระเป๋าจริง **+${awarded.toLocaleString()} แต้ม** (จำกัดตามเพดานต่อวัน/กระเป๋า)`);
+          }
+        }
+      } catch (ptsErr) {
+        console.error(`[coinGachaService] Multi failed to award total points to ${userId}:`, ptsErr.message);
+      }
+    }
+
+    if (duplicateCompCount > 0) {
+      summaryNotices.push(`มียศซ้ำ ${duplicateCompCount} รายการ ระบบแปลงเป็นแต้มสำรองรวม +${duplicateCompTotal.toLocaleString()} แต้ม`);
+    }
+    if (grantedPotions.length > 0) {
+      summaryNotices.push(`🧪 ได้รับขวดยา **${grantedPotions.length} ขวด** เข้าคลังแล้ว กดเปิดใช้ได้ที่ \`/แต้มของฉัน\``);
+    }
+
+    // หา Tier สูงสุดสำหรับเล่นแอนิเมชัน
+    const tierRank = { god: 4, epic: 3, rare: 2, common: 1 };
+    let highestTier = "common";
+    for (const r of rolls) {
+      const t = String(r.tier || "common").toLowerCase();
+      if ((tierRank[t] || 0) > (tierRank[highestTier] || 0)) {
+        highestTier = t;
+      }
+    }
+
+    // ส่ง Log Webhook แบบ Async
+    const avatarUrl = user.displayAvatarURL ? user.displayAvatarURL({ extension: "png", size: 256 }) : null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const r of rolls) {
+      sendRollLogWebhook({
+        discordId: userId,
+        userAvatar: avatarUrl,
+        tier: r.tier,
+        rewardName: r.reward_name,
+        timestamp: nowSec
+      }).catch(() => {});
+    }
+
+    return {
+      success: true,
+      rolls,
+      highestTier,
+      hasClaimedFirstTime,
+      summaryNotices,
+      remainingCoins: rpcRes.remaining_coins ?? 0
+    };
+  } catch (fatalErr) {
+    console.error("[coinGachaService] executeCoinRollMulti fatal exception:", fatalErr.message);
     return {
       success: false,
       error: "INTERNAL_ERROR",
@@ -414,6 +589,7 @@ module.exports = {
   getUserFirstTimeStatus,
   getUserCoins,
   executeCoinRoll,
+  executeCoinRollMulti,
   getUserRollHistory,
   claimFirstTimeBonus
 };

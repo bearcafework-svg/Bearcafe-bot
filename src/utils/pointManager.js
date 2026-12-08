@@ -1,6 +1,7 @@
 // src/utils/pointManager.js — จัดการแจกแต้มพร้อมระบบ Daily Cap และ Max Cap
 const { AsyncLocalStorage } = require('node:async_hooks');
 const cfg = require('../points/settingCheckIn.json');
+const { getActiveCapBuffs } = require('./potionManager');
 
 const DAILY_CAP_MAP = {
   750: 150,
@@ -83,8 +84,10 @@ async function autoDrainOverflow(supabase, member, userId) {
 
     const hasMemberRoles = Boolean(member && member.roles);
     const calculatedCap = hasMemberRoles ? getMaxPoints(member) : 750;
-    const maxCap = hasMemberRoles ? calculatedCap : (row.max_cap ?? calculatedCap);
-    const overflowCap = getOverflowCap(maxCap, member);
+    const baseMaxCap = hasMemberRoles ? calculatedCap : (row.max_cap ?? calculatedCap);
+    const { dailyBonus, maxBonus } = await getActiveCapBuffs(supabase, userId);
+    const maxCap = baseMaxCap + maxBonus;
+    const overflowCap = getOverflowCap(baseMaxCap, member) + dailyBonus;
 
     let currentPoints = row.points ?? 0;
     const cleaned = checkAndCleanExpiredOverflow(row);
@@ -92,7 +95,7 @@ async function autoDrainOverflow(supabase, member, userId) {
     let overflowExpiresAt = cleaned.overflowExpiresAt;
 
     let drained = 0;
-    let needsUpdate = maxCap !== row.max_cap;
+    let needsUpdate = baseMaxCap !== row.max_cap;
 
     // 1. ตรวจสอบหากแต้มกระเป๋าหลักล้นเพดาน (Over-cap Rebalance) ให้โอนเข้าแต้มส่วนเกินอัตโนมัติ (จำกัดไม่เกิน overflowCap)
     if (currentPoints > maxCap) {
@@ -127,7 +130,7 @@ async function autoDrainOverflow(supabase, member, userId) {
     if (needsUpdate || cleaned.wasExpired) {
       await supabase.from('user_points').update({
         points: currentPoints,
-        max_cap: maxCap,
+        max_cap: baseMaxCap,
         overflow_points: overflowPoints,
         overflow_expires_at: overflowExpiresAt,
         updated_at: new Date().toISOString()
@@ -238,9 +241,11 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
 
     const hasMemberRoles = Boolean(member && member.roles);
     const calculatedCap = hasMemberRoles ? getMaxPoints(member) : 750;
-    const maxCap = hasMemberRoles ? calculatedCap : (row?.max_cap ?? 750);
-    const dailyCap = getDailyCap(maxCap, member);
-    const overflowCap = getOverflowCap(maxCap, member);
+    const baseMaxCap = hasMemberRoles ? calculatedCap : (row?.max_cap ?? 750);
+    const { dailyBonus, maxBonus } = await getActiveCapBuffs(supabase, userId);
+    const maxCap = baseMaxCap + maxBonus;
+    const dailyCap = getDailyCap(baseMaxCap, member) + dailyBonus;
+    const overflowCap = getOverflowCap(baseMaxCap, member) + dailyBonus;
 
     let currentPoints = row?.points ?? 0;
     const lastReset = row?.last_reset_date ?? '';
@@ -272,7 +277,7 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
       if (cleaned.wasExpired || overflowClamped || currentPoints !== (row?.points ?? 0)) {
         await supabase.from('user_points').update({
           points: currentPoints,
-          max_cap: maxCap,
+          max_cap: baseMaxCap,
           overflow_points: overflowPoints,
           overflow_expires_at: overflowExpiresAt,
           updated_at: new Date().toISOString()
@@ -337,7 +342,7 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
       {
         discord_id: userId,
         points: newPoints,
-        max_cap: maxCap,
+        max_cap: baseMaxCap,
         daily_points: newDailyPoints,
         last_reset_date: today,
         overflow_points: newOverflowPoints,

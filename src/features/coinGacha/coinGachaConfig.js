@@ -19,13 +19,15 @@ module.exports = {
     "1205512963058962482"
   ],
 
+  // Role ID ที่มีสิทธิ์กดปุ่มแก้ไขหน้าตู้สุ่ม
+  EDIT_PANEL_ROLE_ID: "1144676811838599188",
+
   // สื่อและรูปภาพประจำระดับ (Media URLs ตรงตามเอกสาร 100%)
   MEDIA: {
     // แบนเนอร์หน้าตู้หลัก
-    MAIN_PANEL_IMAGE: "https://media.discordapp.net/attachments/1565840974737973428/1572112401673887774/ba35cc6bef33f597.png?ex=6afd2f44&is=6afbddc4&hm=9333e394efcf4b5ba6c1857262927b7f122a7169ab11669837e200d1081d940b&format=webp&quality=lossless&width=525&height=350",
-    MAIN_PANEL_GIF: "https://media.discordapp.net/attachments/1565856976552988804/1572471219553435659/NewsBoard_-_bearcafe.gif?ex=6afe7d71&is=6afd2bf1&hm=0336e86c631bcd40b89966d855083cc27cfa89f2f9831daa317b696e7cda7f03",
-    SPONSOR_BANNER_1: "https://media.discordapp.net/attachments/1567164733201580042/1567882202908336158/Dis_QZADD.gif?ex=6afe4657&is=6afcf4d7&hm=e5ba431ec7c5446dad258eced6aad2f6462925c1c3257fa4fb0e1daaa6eef1fd",
-    SPONSOR_BANNER_2: "https://media.discordapp.net/attachments/1525805890060685474/1537845157032886402/kubo.png?ex=6afe6ca9&is=6afd1b29&hm=bf62bea08ebfcd62ae531f061891cdab0c313cc8d772fd256785d15db7666aea&format=webp&quality=lossless",
+    MAIN_PANEL_IMAGE: "https://cdn.discordapp.com/attachments/1565840974737973428/1579844367403712642/a5a4874ad9945d3f.png?ex=6b195039&is=6b17feb9&hm=78210afe7ed19aa30e1e3a8c77fc402ab374da18493053617f510fb48a1f66ca&",
+    SPONSOR_BANNER_1: "https://media.discordapp.net/attachments/1281271016131133551/1576188458265743380/Popup_Gas_Topup.png?ex=6b193264&is=6b17e0e4&hm=e1a3215a01a2cdc15c0c27c13da7f378244a1be60ecb3e0caecef9940f3c1fc9&format=webp&quality=lossless",
+    SPONSOR_BANNER_2: "https://media.discordapp.net/attachments/1567164733201580042/1567882202908336158/Dis_QZADD.gif?ex=6afe4657&is=6afcf4d7&hm=e5ba431ec7c5446dad258eced6aad2f6462925c1c3257fa4fb0e1daaa6eef1fd",
 
     // แอนิเมชันตอนโยนเหรียญ
     ROLLING_GIF: "https://cdn.discordapp.com/attachments/1565856976552988804/1572480703755714672/e6d42f9e6f60a678.gif",
@@ -45,9 +47,15 @@ module.exports = {
   // Custom IDs สำหรับปุ่มกด
   CUSTOM_IDS: {
     ROLL: "coin_gacha_roll",
+    ROLL_1: "coin_gacha_roll_1",
+    ROLL_5: "coin_gacha_roll_5",
     ROLL_AGAIN: "coin_gacha_roll_again",
+    ROLL_AGAIN_1: "coin_gacha_roll_again_1",
+    ROLL_AGAIN_5: "coin_gacha_roll_again_5",
     HISTORY_PREFIX: "coin_gacha_history_",
     CHECK: "coin_gacha_check",
+    EDIT_PANEL: "coin_gacha_edit_panel",
+    EDIT_PANEL_MODAL: "coin_gacha_edit_panel_modal",
   },
 
   // คูลดาวน์การกดปุ่มโยนเหรียญ (มิลลิวินาที สอดคล้องกับแอนิเมชัน 5 วินาที)

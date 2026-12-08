@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const { getSupabaseClient } = require("../services/supabaseClient");
 const { isSupabaseQuotaError, shouldLogThrottledError } = require("../../utils/errorThrottler");
 const { withUserPointLock } = require("../utils/pointManager");
+const { getActiveCapBuffs } = require("../utils/potionManager");
 const sharedSettings = require("../sharedSettings.json");
 const roleBlacklist = sharedSettings.role_blacklist || [];
 
@@ -181,9 +182,11 @@ function setupVoicePoints(client) {
           }
 
           const current = row?.points ?? 0;
-          const maxCap = row?.max_cap ?? 750;
-          const dailyCap = getDailyCap(maxCap);
-          const overflowCap = getDailyCap(maxCap);
+          const baseMaxCap = row?.max_cap ?? 750;
+          const { dailyBonus, maxBonus } = await getActiveCapBuffs(supabase, userId);
+          const maxCap = baseMaxCap + maxBonus;
+          const dailyCap = getDailyCap(baseMaxCap) + dailyBonus;
+          const overflowCap = getDailyCap(baseMaxCap) + dailyBonus;
           const today = getTodayBangkok();
           const lastReset = row?.last_reset_date ?? "";
           const needsReset = lastReset !== today;

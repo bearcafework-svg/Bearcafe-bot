@@ -822,12 +822,42 @@ async function getTTSAudioBuffer(word, lang = 'th') {
  * สร้าง Component V2 Payload สำหรับโจทย์มินิเกม ถอดแบบจาก src/features/minigames/minigames.js
  */
 function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium = true) {
-  const accessoryButton = {
+  const BEAR_EMOJI_STR = '<a:bearface:1578424936374992998>';
+  const inviteBotButton = {
     type: 2,
     style: 5,
     label: '︲เชิญบอทฟรี',
-    emoji: GIFT_EMOJI,
+    emoji: {
+      id: '1578903645888708818',
+      name: '19097stary',
+      animated: true,
+    },
     url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
+  };
+
+  const promoteFreeButton = {
+    type: 2,
+    style: 5,
+    label: '︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)',
+    emoji: {
+      id: '1569807842242728026',
+      name: '391906fire',
+      animated: true,
+    },
+    url: 'https://bearcafe4commu.vercel.app/',
+  };
+
+  const rewardInfoButton = {
+    type: 2,
+    style: 1,
+    label: `︲รางวัล: ${rewardPoints} แต้ม`,
+    emoji: {
+      id: '1548976664090779650',
+      name: 'strawberryv2',
+      animated: false,
+    },
+    custom_id: `kuma_mg_reward_info_${gameId}`,
+    disabled: true,
   };
 
   let contentText = '';
@@ -836,14 +866,14 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
   switch (gameId) {
     case 1: { // เติมคำศัพท์ไทย
       const categoryLabel = questionData.category || 'คำทั่วไป';
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (ไทย) 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (ไทย) 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
         `-# - หมวดหมู่: ${categoryLabel}`;
       break;
     }
     case 2: { // เติมคำศัพท์อังกฤษ
       const categoryLabel = questionData.category || 'คำทั่วไป';
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (อังกฤษ) 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมเติมคำศัพท์ (อังกฤษ) 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
         `-# - หมวดหมู่: ${categoryLabel}`;
       break;
@@ -851,7 +881,7 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
     case 3: { // สุ่มโจทย์คณิตฯ
       const rawDiff = String(questionData.difficulty || '').toLowerCase();
       const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ สุ่มโจทย์คณิตฯ 𓂃 \`__\n\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ สุ่มโจทย์คณิตฯ 𓂃 \`__\n` +
         `# \`${questionData.wordOrQuestion}\`\n` +
         `-# - ระดับ: ${diffLabel}`;
       break;
@@ -863,202 +893,143 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
         ? questionData.hints.map(h => `# ${h}`).join('\n')
         : '# ไม่มีคำใบ้';
 
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำจากคำใบ้ 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำจากคำใบ้ 𓂃 \`__\n` +
         `${hintsText}\n` +
         `-# - ระดับ: ${diffLabel}`;
       break;
     }
     case 5: { // ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ) 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ) 𓂃 \`__\n` +
         `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาอังกฤษให้ถูกต้อง`;
       mediaItem = null;
       break;
     }
     case 6: { // พิมพ์คำต่อไปนี้ (ไทย)
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ พิมพ์คำต่อไปนี้ (ไทย) 𓂃 \`__`;
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ พิมพ์คำต่อไปนี้ (ไทย) 𓂃 \`__`;
       mediaItem = { media: { url: 'attachment://text_image.png' } };
       break;
     }
     case 7: { // พิมพ์คำต่อไปนี้ (อังกฤษ)
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ พิมพ์คำต่อไปนี้ (อังกฤษ) 𓂃 \`__`;
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ พิมพ์คำต่อไปนี้ (อังกฤษ) 𓂃 \`__`;
       mediaItem = { media: { url: 'attachment://text_image.png' } };
       break;
     }
     case 8: { // ทายคำแปลภาษาอังกฤษ
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาอังกฤษ 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาอังกฤษ 𓂃 \`__\n` +
         `# ${questionData.wordOrQuestion}`;
       break;
     }
     case 9: { // ทายคำแปลภาษาไทย
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาไทย 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาไทย 𓂃 \`__\n` +
         `# ${questionData.wordOrQuestion}`;
       break;
     }
     case 10: { // เกมต่อคำ
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมต่อคำ 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เกมต่อคำ 𓂃 \`__\n` +
         `# ${questionData.wordOrQuestion}`;
       break;
     }
     case 11: { // ฟังเสียงแล้วพิมพ์ตอบ (ไทย)
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (ไทย) 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (ไทย) 𓂃 \`__\n` +
         `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาไทยให้ถูกต้อง`;
       mediaItem = null;
       break;
     }
     case 12: { // จริงหรือเท็จ
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ จริงหรือเท็จ 𓂃 \`__\n` +
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ จริงหรือเท็จ 𓂃 \`__\n` +
         `# ${questionData.wordOrQuestion}`;
       break;
     }
     case 13: { // เรียงประโยคภาษาอังกฤษ (Sentence Builder)
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เรียงประโยคภาษาอังกฤษ 𓂃 \`__\n` +
-        `- กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!`;
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เรียงประโยคภาษาอังกฤษ 𓂃 \`__\n` +
+        `- ***Tips ʕ≧ᴥ≦ʔ** กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!*`;
       mediaItem = { media: { url: 'attachment://sentence_card.png' } };
       break;
     }
     case 15: { // ทายธงประเทศ
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
-        `- เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
+        `- ***Tips ʕ≧ᴥ≦ʔ** เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!*`;
       const flagUrl = questionData.imageUrl || questionData.flagUrl;
       mediaItem = flagUrl ? { media: { url: flagUrl } } : null;
       break;
     }
     case 16: { // นับจำนวนอีโมจิ
-      contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น? 𓂃 \`__\n` +
-        `- ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+      contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 \`__\n` +
+        `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*`;
+      if (questionData.wordOrQuestion) {
+        contentText += `\n${questionData.wordOrQuestion}`;
+      }
       mediaItem = null;
       break;
     }
   }
 
-  const containerComponents = [];
+  const containerComponents = [
+    { type: 10, content: contentText },
+  ];
 
-  // Media Component (สำหรับเกม 6, 7 & 13)
+  // Media Component อยู่ใต้หัวข้อ (สำหรับเกม 6, 7, 13, 15)
   if (mediaItem) {
     if (mediaItem.type === 13) {
       containerComponents.push(mediaItem);
     } else {
       containerComponents.push({ type: 12, items: [mediaItem] });
     }
-    containerComponents.push({ type: 14, spacing: 1, divider: false });
-    containerComponents.push({
-      type: 9,
-      components: [{ type: 10, content: contentText }],
-      accessory: accessoryButton,
-    });
-  } else {
-    containerComponents.push({
-      type: 9,
-      components: [{ type: 10, content: contentText }],
-      accessory: accessoryButton,
-    });
   }
 
-  if (gameId === 16 && questionData.wordOrQuestion) {
-    containerComponents.push({ type: 14, spacing: 1, divider: false });
-    containerComponents.push({
-      type: 10,
-      content: questionData.wordOrQuestion,
-    });
-  }
-
-  const leaderboardButton = {
-    style: 1,
-    type: 2,
-    label: '🏆 ตารางคะแนน',
-    custom_id: `kuma_mg_top:${gameId}`,
-  };
+  containerComponents.push({ type: 14, spacing: 1, divider: false });
 
   // Choice Buttons (สำหรับเกม 8, 9, 10, 12, 13, 15, 16)
   if ([8, 9, 10, 12, 13, 15, 16].includes(gameId) && Array.isArray(questionData.options) && questionData.options.length > 0) {
+    let buttonComponents = [];
     if (gameId === 15 || gameId === 16) {
-      containerComponents.push({ type: 14, spacing: 2, divider: true });
       const choiceStyles = [1, 4, 3];
-      const buttonComponents = questionData.options.map((optionLabel, idx) => ({
+      buttonComponents = questionData.options.map((optionLabel, idx) => ({
         style: choiceStyles[idx % choiceStyles.length],
         type: 2,
         label: String(optionLabel || ' ').slice(0, 80),
         custom_id: `kuma_mg_opt_${gameId}_${idx}_${Date.now()}`,
       }));
-      buttonComponents.push({
-        style: 2,
-        type: 2,
-        label: '🏆 ตารางคะแนน',
-        custom_id: `kuma_mg_top:${gameId}`,
-      });
-      for (let i = 0; i < buttonComponents.length; i += 5) {
-        containerComponents.push({
-          type: 1,
-          components: buttonComponents.slice(i, i + 5),
-        });
-      }
-    } else {
-      containerComponents.push({ type: 14, spacing: 2 });
-      let buttonComponents = [];
-
-      if (gameId === 12) {
-        // จริง (เขียว: Style 3) และ เท็จ (แดง: Style 4)
-        buttonComponents = questionData.options.map((optionLabel, idx) => {
-          const isTrueBtn = String(optionLabel).trim() === 'จริง';
-          return {
-            style: isTrueBtn ? 3 : 4,
-            type: 2,
-            label: String(optionLabel || ' ').slice(0, 80),
-            custom_id: `kuma_mg_opt_${gameId}_${idx}_${Date.now()}`,
-          };
-        });
-        buttonComponents.push(leaderboardButton);
-        for (let i = 0; i < buttonComponents.length; i += 5) {
-          containerComponents.push({
-            type: 1,
-            components: buttonComponents.slice(i, i + 5),
-          });
-        }
-      } else if (gameId === 13) {
-        // เกม 13: เรียงประโยค -> ปุ่มคำศัพท์สลับสีให้อ่านง่าย
-        const choiceStyles = [2, 1, 2, 1, 2, 1];
-        const allButtons = questionData.options.map((optionLabel, idx) => ({
-          style: choiceStyles[idx % choiceStyles.length],
-          type: 2,
-          label: String(optionLabel || ' ').slice(0, 80),
-          custom_id: `kuma_mg_sb_${gameId}_${idx}_${Date.now()}`,
-        }));
-        // แยกแถวละสูงสุด 5 ปุ่ม
-        for (let i = 0; i < allButtons.length; i += 5) {
-          containerComponents.push({
-            type: 1,
-            components: allButtons.slice(i, i + 5),
-          });
-        }
-        containerComponents.push({
-          type: 1,
-          components: [leaderboardButton],
-        });
-      } else {
-        const choiceStyles = [1, 4, 3, 2];
-        buttonComponents = questionData.options.map((optionLabel, idx) => ({
-          style: choiceStyles[idx % choiceStyles.length],
+    } else if (gameId === 12) {
+      buttonComponents = questionData.options.map((optionLabel, idx) => {
+        const isTrueBtn = String(optionLabel).trim() === 'จริง';
+        return {
+          style: isTrueBtn ? 3 : 4,
           type: 2,
           label: String(optionLabel || ' ').slice(0, 80),
           custom_id: `kuma_mg_opt_${gameId}_${idx}_${Date.now()}`,
-        }));
-        buttonComponents.push(leaderboardButton);
-        for (let i = 0; i < buttonComponents.length; i += 5) {
-          containerComponents.push({
-            type: 1,
-            components: buttonComponents.slice(i, i + 5),
-          });
-        }
-      }
+        };
+      });
+    } else if (gameId === 13) {
+      buttonComponents = questionData.options.map((optionLabel, idx) => ({
+        style: 1,
+        type: 2,
+        label: String(optionLabel || ' ').slice(0, 80),
+        custom_id: `kuma_mg_sb_${gameId}_${idx}_${Date.now()}`,
+      }));
+    } else {
+      const choiceStyles = [1, 4, 3, 2];
+      buttonComponents = questionData.options.map((optionLabel, idx) => ({
+        style: choiceStyles[idx % choiceStyles.length],
+        type: 2,
+        label: String(optionLabel || ' ').slice(0, 80),
+        custom_id: `kuma_mg_opt_${gameId}_${idx}_${Date.now()}`,
+      }));
     }
-  } else {
-    // เกมแบบพิมพ์ตอบ: แสดงปุ่มตารางคะแนนสำหรับทุกระดับสมาชิก
-    containerComponents.push({ type: 14, spacing: 2 });
-    containerComponents.push({
-      type: 1,
-      components: [leaderboardButton],
-    });
+
+    for (let i = 0; i < buttonComponents.length; i += 5) {
+      containerComponents.push({
+        type: 1,
+        components: buttonComponents.slice(i, i + 5),
+      });
+    }
   }
+
+  // Footer ActionRow (ตาม components-json/kuma/minigames + ปุ่มโปรโมตฟรีต่อท้าย)
+  containerComponents.push({
+    type: 1,
+    components: [rewardInfoButton, inviteBotButton, promoteFreeButton],
+  });
 
   // ปิดท้าย Container อย่างสะอาด ไร้ Trailing Separator
   return {
@@ -1076,11 +1047,16 @@ const buildAkariGamePayload = buildKumaGamePayload;
  * สร้าง Component V2 Payload เมื่อมีผู้ชนะ ถอดแบบจากบอทหลัก 100%
  */
 function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardPoints = 10, isPremium = true) {
-  const accessoryButton = {
+  const BEAR_EMOJI_STR = '<a:bearface:1578424936374992998>';
+  const inviteBotButton = {
     type: 2,
     style: 5,
     label: '︲เชิญบอทฟรี',
-    emoji: GIFT_EMOJI,
+    emoji: {
+      id: '1578903645888708818',
+      name: '19097stary',
+      animated: true,
+    },
     url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
   };
 
@@ -1099,16 +1075,16 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
     12: 'จริงหรือเท็จ',
     13: 'เรียงประโยคภาษาอังกฤษ',
     15: 'ธงในรูปนี้คือประเทศอะไร?',
-    16: 'ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น?',
+    16: 'นับจำนวนอีโมจิ',
   };
   const titleText = titleMap[gameId] || `มินิเกม #${gameId}`;
 
   let contentText = '';
   if (gameId === 10) {
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion || ''}${questionData.answer}`;
   } else if (gameId === 11 || gameId === 12) {
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion || ''}\n` +
       `-# เฉลย: ${questionData.answer}`;
   } else if (gameId === 13) {
@@ -1118,50 +1094,41 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
     correctWords.forEach((word, idx) => {
       fullSentence = fullSentence.replace(new RegExp(`\\{${idx + 1}\\}`, 'g'), `**${word}**`);
     });
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion}\n` +
       `> 🔤 ${fullSentence}`;
   } else if (gameId === 15) {
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ธงในรูปนี้คือประเทศอะไร? 𓂃 \`__\n` +
       `# 🏳️ ธงนี้คือประเทศ: ${questionData.answer}\n` +
-      `- เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+      `- ***Tips ʕ≧ᴥ≦ʔ** เลือกทายชื่อประเทศจากภาพธงด้านบน ใครตอบถูกคนแรกชนะ!*`;
   } else if (gameId === 16) {
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ในกระดานนี้มีอีโมจิที่กำหนดกี่ชิ้น? 𓂃 \`__\n` +
-      `- ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!<:cuteplant:1152834055528783872>`;
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 \`__\n` +
+      `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*`;
+    if (questionData.wordOrQuestion) {
+      const winnerWordOrQuestion = questionData.wordOrQuestion.includes('=')
+        ? questionData.wordOrQuestion
+        : questionData.wordOrQuestion.replace(
+          /(> \*\*เป้าหมายที่ต้องนับ:\*\* [^\n]+)/,
+          `$1 = ${questionData.answer}`
+        );
+      contentText += `\n${winnerWordOrQuestion}`;
+    }
   } else {
-    contentText = `### ${BEE_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion || ''} = ${questionData.answer}`;
   }
 
   const winnerBtnLabel = `@${winnerDisplayName} ตอบถูก (+${rewardPoints} แต้ม)`.slice(0, 80);
 
-  const winnerContainer = [];
+  const winnerContainer = [
+    { type: 10, content: contentText },
+  ];
+
   const flagUrl = questionData.imageUrl || questionData.flagUrl;
   if (gameId === 15 && flagUrl) {
     winnerContainer.push({
       type: 12,
       items: [{ media: { url: flagUrl } }],
-    });
-    winnerContainer.push({ type: 14, spacing: 1, divider: false });
-  }
-
-  winnerContainer.push({
-    type: 9,
-    components: [{ type: 10, content: contentText }],
-    accessory: accessoryButton,
-  });
-
-  if (gameId === 16 && questionData.wordOrQuestion) {
-    const winnerWordOrQuestion = questionData.wordOrQuestion.includes('=')
-      ? questionData.wordOrQuestion
-      : questionData.wordOrQuestion.replace(
-        /(> \*\*เป้าหมายที่ต้องนับ:\*\* [^\n]+)/,
-        `$1 = ${questionData.answer}`
-      );
-    winnerContainer.push({ type: 14, spacing: 1, divider: false });
-    winnerContainer.push({
-      type: 10,
-      content: winnerWordOrQuestion,
     });
   }
 
@@ -1173,16 +1140,21 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
       custom_id: `kuma_mg_winner_disabled_${Date.now()}`,
       disabled: true,
     },
+    inviteBotButton,
     {
-      style: 2,
       type: 2,
-      label: '🏆 ตารางคะแนน',
-      custom_id: `kuma_mg_top:${gameId}`,
-      disabled: true,
-    }
+      style: 5,
+      label: '︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)',
+      emoji: {
+        id: '1569807842242728026',
+        name: '391906fire',
+        animated: true,
+      },
+      url: 'https://bearcafe4commu.vercel.app/',
+    },
   ];
 
-  winnerContainer.push({ type: 14, spacing: 2, divider: [15, 16].includes(gameId) });
+  winnerContainer.push({ type: 14, spacing: 1, divider: false });
   winnerContainer.push({
     type: 1,
     components: winnerButtons,

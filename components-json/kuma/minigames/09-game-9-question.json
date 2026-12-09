@@ -43,17 +43,14 @@
             {
               "style": 1,
               "type": 2,
-              "flow": {
-                "actions": []
-              },
-              "custom_id": "p_376700549141106689",
-              "disabled": true,
               "label": "︲รางวัล: 10 แต้ม",
               "emoji": {
-                "id": "1520439075100688614",
+                "id": "1548976664090779650",
                 "name": "strawberryv2",
                 "animated": false
-              }
+              },
+              "custom_id": "kuma_mg_reward_info_9",
+              "disabled": true
             },
             {
               "type": 2,
@@ -64,8 +61,18 @@
                 "name": "19097stary",
                 "animated": true
               },
-              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
-              "custom_id": "p_376700757623181320"
+              "url": "https://discord.com/oauth2/authorize?client_id=1538896195253178409"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)",
+              "emoji": {
+                "id": "1569807842242728026",
+                "name": "391906fire",
+                "animated": true
+              },
+              "url": "https://bearcafe4commu.vercel.app/"
             }
           ]
         }

@@ -311,7 +311,7 @@ async function handlePreviewButtonInteraction(interaction) {
   await interaction.reply({
     content:
       "💡 **[Preview Mode]** นี่คือการ์ดตัวอย่างการแสดงผลมินิเกมครับ ไม่มีการจับเวลาหรือคิดคะแนนจริง\n" +
-      "หากต้องการเริ่มเล่นจริง ให้แอดมินใช้คำสั่ง `/setup-games` หรือ `/set-game` นะครับ ʕ •ᴥ• ʔ",
+      "หากต้องการเริ่มเล่นจริง ให้แอดมินใช้คำสั่ง `/ติดตั้งเกม` หรือ `/ตั้งค่าเกม` นะครับ ʕ •ᴥ• ʔ",
     flags: MessageFlags.Ephemeral,
   }).catch(() => {});
 

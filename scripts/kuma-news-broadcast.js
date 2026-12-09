@@ -13,6 +13,10 @@ require("dotenv").config();
 require("../src/services/supabaseEnvGuard");
 const fs = require("fs");
 const path = require("path");
+const ws = require("ws");
+if (!globalThis.WebSocket) {
+  globalThis.WebSocket = ws;
+}
 const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } = require("discord.js");
 const { createClient } = require("@supabase/supabase-js");
 
@@ -67,9 +71,13 @@ function sanitizeComponent(comp) {
   if (!comp || typeof comp !== "object") return comp;
   const clone = { ...comp };
 
+  // ลบ metadata ส่วนเกินจาก Discohook
+  delete clone._key;
+  delete clone.flow;
+
   // Component Type 2 คือ Button
   if (clone.type === 2) {
-    if (clone.style !== 5) {
+    if (clone.style === 5) {
       delete clone.custom_id;
       delete clone.customId;
     }
@@ -85,6 +93,10 @@ function sanitizeComponent(comp) {
 
 function sanitizePayload(payload) {
   const cloned = JSON.parse(JSON.stringify(payload));
+  // Discord Component V2 (flags: 32768) ห้ามมีฟิลด์ content
+  if ((Number(cloned.flags) & 32768) !== 0) {
+    delete cloned.content;
+  }
   if (Array.isArray(cloned.components)) {
     cloned.components = cloned.components.map(sanitizeComponent);
   }

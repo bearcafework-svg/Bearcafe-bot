@@ -101,12 +101,12 @@ async function createGuildItem(supabase, guildId, itemData) {
     // 2. Insert ไอเทมใหม่
     const newItem = {
       guild_id: guildId,
-      name: itemData.name.trim(),
-      description: (itemData.description || "").trim(),
-      points_cost: Math.max(1, Number(itemData.points_cost) || 100),
+      name: itemData.name.trim().slice(0, 100),
+      description: (itemData.description || "").trim().slice(0, 200),
+      points_cost: Math.min(10_000_000, Math.max(1, Math.floor(Number(itemData.points_cost) || 100))),
       reward_type: "role",
       role_id: itemData.role_id,
-      stock: typeof itemData.stock === "number" ? itemData.stock : -1,
+      stock: typeof itemData.stock === "number" ? (itemData.stock < 0 ? -1 : Math.min(1_000_000, Math.floor(itemData.stock))) : -1,
       emoji: (itemData.emoji || "🎁").trim(),
       is_active: itemData.is_active !== false,
       sort_order: existingItems.length,
@@ -150,6 +150,15 @@ async function updateGuildItem(supabase, guildId, itemId, updates) {
     delete cleanUpdates.guild_id;
     delete cleanUpdates.wins_required;
     delete cleanUpdates.required_role_id;
+    if (typeof cleanUpdates.name === "string") cleanUpdates.name = cleanUpdates.name.trim().slice(0, 100);
+    if (typeof cleanUpdates.description === "string") cleanUpdates.description = cleanUpdates.description.trim().slice(0, 200);
+    if (cleanUpdates.points_cost !== undefined) {
+      cleanUpdates.points_cost = Math.min(10_000_000, Math.max(1, Math.floor(Number(cleanUpdates.points_cost) || 1)));
+    }
+    if (cleanUpdates.stock !== undefined) {
+      const sNum = Math.floor(Number(cleanUpdates.stock));
+      cleanUpdates.stock = isNaN(sNum) || sNum < 0 ? -1 : Math.min(1_000_000, sNum);
+    }
 
     const { data, error } = await supabase
       .from("tenant_store_items_v2")

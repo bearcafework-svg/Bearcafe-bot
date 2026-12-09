@@ -184,7 +184,7 @@ function buildStoreSettingsDashboard(guild, storeConfig, items) {
       };
     }
     return {
-      label: `รางวัล ${s}: ${item.name} (${item.is_active ? "เปิดอยู่" : "ปิดอยู่"})`,
+      label: `รางวัล ${s}: ${item.name} (${item.is_active ? "เปิดอยู่" : "ปิดอยู่"})`.slice(0, 100),
       value: String(s),
       description: item.is_active ? "คลิกเพื่อสลับเป็น ปิดใช้งาน" : "คลิกเพื่อสลับเป็น เปิดใช้งาน",
       emoji: item.is_active

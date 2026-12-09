@@ -708,20 +708,22 @@ async function handleItemModalSubmit(interaction, supabase) {
       });
     }
 
-    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim();
-    const points = parseInt(pointsRaw, 10);
-    if (isNaN(points) || points <= 0) {
+    const MAX_ITEM_POINTS = 10_000_000;
+    const MAX_ITEM_STOCK = 1_000_000;
+    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim() || "";
+    const points = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
+    if (isNaN(points) || points <= 0 || points > MAX_ITEM_POINTS) {
       return await interaction.reply(
         withEphemeralV2(
-          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มตั้งแต่ 1 ขึ้นไปครับ")
+          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ")
         )
       );
     }
 
-    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim();
-    const stockNum = parseInt(stockRaw, 10);
+    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim() || "";
+    const stockNum = /^\d+$/.test(stockRaw) ? parseInt(stockRaw, 10) : NaN;
     session.points = points;
-    session.stock = !stockRaw || isNaN(stockNum) || stockNum <= 0 ? -1 : stockNum;
+    session.stock = !stockRaw || isNaN(stockNum) || stockNum <= 0 ? -1 : Math.min(MAX_ITEM_STOCK, stockNum);
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const updatedPayload = buildItemCreateWizardPayload(1, session, storeConfig?.currency_emoji, session.isPremium);
@@ -747,13 +749,13 @@ async function handleItemModalSubmit(interaction, supabase) {
       });
     }
 
-    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim();
-    const points = parseInt(pointsRaw, 10);
+    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim() || "";
+    const points = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
 
-    if (isNaN(points) || points <= 0) {
+    if (isNaN(points) || points <= 0 || points > 10_000_000) {
       return await interaction.reply(
         withEphemeralV2(
-          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มตั้งแต่ 1 ขึ้นไปครับ")
+          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ")
         )
       );
     }
@@ -784,13 +786,13 @@ async function handleItemModalSubmit(interaction, supabase) {
       });
     }
 
-    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim();
-    const stockNum = parseInt(stockRaw, 10);
+    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim() || "";
+    const stockNum = /^\d+$/.test(stockRaw) ? parseInt(stockRaw, 10) : NaN;
 
     if (isNaN(stockNum) || stockNum <= 0) {
       session.stock = -1; // ไม่จำกัดคน
     } else {
-      session.stock = stockNum;
+      session.stock = Math.min(1_000_000, stockNum);
     }
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
@@ -818,9 +820,9 @@ async function handleItemModalSubmit(interaction, supabase) {
       });
     }
 
-    const winsRaw = interaction.fields.getTextInputValue("item_wins")?.trim();
-    const winsNum = parseInt(winsRaw, 10);
-    session.winsRequired = isNaN(winsNum) || winsNum <= 0 ? 0 : winsNum;
+    const winsRaw = interaction.fields.getTextInputValue("item_wins")?.trim() || "";
+    const winsNum = /^\d+$/.test(winsRaw) ? parseInt(winsRaw, 10) : NaN;
+    session.winsRequired = isNaN(winsNum) || winsNum <= 0 ? 0 : Math.min(1_000_000, winsNum);
 
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const step6Payload = buildItemCreateWizardPayload(6, session, storeConfig?.currency_emoji, true);
@@ -860,8 +862,9 @@ async function handleItemModalSubmit(interaction, supabase) {
       );
     }
 
-    let stock = parseInt(stockRaw, 10);
+    let stock = /^-?\d+$/.test(stockRaw) ? parseInt(stockRaw, 10) : -1;
     if (isNaN(stock) || stock < -1) stock = -1;
+    else if (stock > 1_000_000) stock = 1_000_000;
 
     const result = await updateGuildItem(supabase, interaction.guildId, itemId, {
       name,
@@ -906,7 +909,7 @@ async function handleItemModalSubmit(interaction, supabase) {
         flags: MessageFlags.Ephemeral,
       });
     }
-    const name = interaction.fields.getTextInputValue("item_name")?.trim();
+    const name = interaction.fields.getTextInputValue("item_name")?.trim().slice(0, 100);
     if (name) session.name = name;
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const updatedPayload = buildItemEditDashboardPayload(session, session.itemNumber, storeConfig?.currency_emoji);
@@ -930,11 +933,11 @@ async function handleItemModalSubmit(interaction, supabase) {
         flags: MessageFlags.Ephemeral,
       });
     }
-    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim();
-    const pointsCost = parseInt(pointsRaw, 10);
-    if (isNaN(pointsCost) || pointsCost <= 0) {
+    const pointsRaw = interaction.fields.getTextInputValue("item_points")?.trim() || "";
+    const pointsCost = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
+    if (isNaN(pointsCost) || pointsCost <= 0 || pointsCost > 10_000_000) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มตั้งแต่ 1 ขึ้นไปครับ"))
+        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ"))
       );
     }
     session.points = pointsCost;
@@ -960,12 +963,12 @@ async function handleItemModalSubmit(interaction, supabase) {
         flags: MessageFlags.Ephemeral,
       });
     }
-    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim();
-    const stockNum = parseInt(stockRaw, 10);
+    const stockRaw = interaction.fields.getTextInputValue("item_stock")?.trim() || "";
+    const stockNum = /^\d+$/.test(stockRaw) ? parseInt(stockRaw, 10) : NaN;
     if (isNaN(stockNum) || stockNum <= 0) {
       session.stock = -1;
     } else {
-      session.stock = stockNum;
+      session.stock = Math.min(1_000_000, stockNum);
     }
     const storeConfig = await getTenantStoreConfig(supabase, interaction.guildId);
     const updatedPayload = buildItemEditDashboardPayload(session, session.itemNumber, storeConfig?.currency_emoji);

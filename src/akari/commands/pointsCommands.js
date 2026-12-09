@@ -411,9 +411,18 @@ async function handleManagePointsCommand(interaction, supabase) {
     });
   }
 
+  const MAX_SAFE_POINTS = 100_000_000;
+
   if (amount < 0) {
     return interaction.reply({
       content: "⚠️ จำนวนแต้มต้องไม่ติดลบค่ะ",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  if (amount > MAX_SAFE_POINTS) {
+    return interaction.reply({
+      content: `⚠️ จำนวนแต้มต้องไม่เกิน \`${MAX_SAFE_POINTS.toLocaleString()}\` ค่ะ`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -461,13 +470,13 @@ async function handleManagePointsCommand(interaction, supabase) {
     let newPoints = currentPoints;
     let actionLabel = "";
     if (action === "add") {
-      newPoints = currentPoints + amount;
+      newPoints = Math.min(MAX_SAFE_POINTS, currentPoints + amount);
       actionLabel = `➕ เพิ่มแต้ม **+${amount.toLocaleString()}**`;
     } else if (action === "remove") {
       newPoints = Math.max(0, currentPoints - amount);
       actionLabel = `➖ ลดแต้ม **-${amount.toLocaleString()}**`;
     } else if (action === "set") {
-      newPoints = Math.max(0, amount);
+      newPoints = Math.min(MAX_SAFE_POINTS, Math.max(0, amount));
       actionLabel = `🎯 ตั้งค่าแต้มเป็น **${newPoints.toLocaleString()}**`;
     }
 
@@ -593,6 +602,7 @@ const POINTS_SLASH_COMMANDS = [
         type: 4, // INTEGER
         required: true,
         min_value: 0,
+        max_value: 100000000,
       },
     ],
   },

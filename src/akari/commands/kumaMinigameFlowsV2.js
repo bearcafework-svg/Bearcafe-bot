@@ -462,10 +462,13 @@ async function handleSetupGamesV2(interaction, supabase) {
   };
 
   const payload = buildSetupWizardPayload(guild, session);
-  const msg = await safeEditReply(interaction, payload);
-  if (msg?.id) {
-    session.mainMessage = msg;
-    setupSessions.set(msg.id, session);
+  const sent = await safeEditReply(interaction, payload);
+  if (sent) {
+    const msg = await interaction.fetchReply().catch(() => null);
+    if (msg?.id) {
+      session.mainMessage = msg;
+      setupSessions.set(msg.id, session);
+    }
   }
 }
 
@@ -636,7 +639,9 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
   }
   if (customId === "kuma_setupv2_cat_select") {
     const catId = interaction.values?.[0] || null;
-    const catCh = catId ? guild.channels.cache.get(catId) : null;
+    const catCh = catId
+      ? guild.channels.cache.get(catId) || (await guild.channels.fetch(catId).catch(() => null))
+      : null;
     session.categoryId = catId;
     session.categoryName = catCh ? catCh.name : DEFAULT_CATEGORY_NAME;
     return interaction.update(buildSetupWizardPayload(guild, session));
@@ -648,7 +653,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
 
   // ยืนยันการสร้าง -> แสดงหน้าติดตั้งพร้อม log วิ่งทีละขั้น
   if (customId === "kuma_setupv2_confirm") {
-    await safeDeferUpdate(interaction);
+    if (!(await safeDeferUpdate(interaction))) return;
     const gamesToInstall = [...session.selectedIds].map((id) => GAME_BY_ID[id]).filter(Boolean);
     const total = gamesToInstall.length;
     const logs = ["$ kuma install --minigames", "> กำลังเตรียมหมวดหมู่และตรวจสอบสิทธิ์..."];
@@ -1190,9 +1195,12 @@ async function handleSettingGamesV2(interaction, supabase) {
   if (!deferred) return;
 
   const state = await fetchGuildMinigameState(guild, supabase);
-  const msg = await safeEditReply(interaction, buildSettingHomePayload(guild, state));
-  if (msg?.id) {
-    settingMainMessages.set(msg.id, { message: msg, guildId: guild.id, updatedAt: Date.now() });
+  const sent = await safeEditReply(interaction, buildSettingHomePayload(guild, state));
+  if (sent) {
+    const msg = await interaction.fetchReply().catch(() => null);
+    if (msg?.id) {
+      settingMainMessages.set(msg.id, { message: msg, guildId: guild.id, updatedAt: Date.now() });
+    }
   }
 }
 

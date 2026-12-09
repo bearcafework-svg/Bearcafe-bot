@@ -34,7 +34,7 @@ const {
 
 const { getTenantStoreConfig } = require("../store/storeEngine");
 const { trackPremiumView, trackLifecycleEvent } = require("../services/kumaAnalyticsService");
-const { safeDeferReply, safeDeferUpdate, safeEditReply, safeRespond } = require("../../../utils/discordSafety");
+const { safeDeferReply, safeDeferUpdate, safeEditReply, safeFollowUp, safeRespond } = require("../../../utils/discordSafety");
 
 // เรียงลำดับ 13 เกมตาม example.md
 const WIZARD_GAMES_CATALOG = Object.freeze([
@@ -509,13 +509,15 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
         emoji: { ...KUMA_EMOJI_OBJECTS.DIAMOND },
       });
     }
+    const currentGameId = WIZARD_GAMES_CATALOG[session.index]?.id;
     for (const g of WIZARD_GAMES_CATALOG) {
+      const isPicked = session.selectedIds.has(g.id);
       options.push({
         label: g.name,
         value: String(g.id),
-        description: g.desc,
+        description: (isPicked ? `✅ เลือกแล้ว • ${g.desc}` : g.desc).slice(0, 100),
         emoji: g.emojiObj,
-        default: session.selectedIds.has(g.id),
+        default: g.id === currentGameId,
       });
     }
     return interaction.reply({
@@ -1449,10 +1451,13 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     const game = GAME_BY_ID[gameId];
     if (!game) return interaction.deferUpdate().catch(() => {});
 
+    // Defer ทันทีภายใน 3 วินาที ก่อนยิง DB / Discord API ป้องกัน Unknown interaction
+    if (!(await safeDeferUpdate(interaction))) return;
+
     const state = await fetchGuildMinigameState(guild, supabase);
     if (game.isPremium && !state.isPremium) {
       trackPremiumView("setting_autocreate_locked", guild, interaction.user?.id);
-      return interaction.reply(buildPremiumUpsellV2());
+      return safeFollowUp(interaction, buildPremiumUpsellV2());
     }
 
     const existingRow = state.channelMap.get(gameId);
@@ -1462,9 +1467,10 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     if (!alreadyActive && state.activeCount >= state.maxGames) {
       if (!state.isPremium) {
         trackPremiumView("setting_autocreate_quota_limit", guild, interaction.user?.id);
-        return interaction.reply(buildPremiumUpsellV2());
+        return safeFollowUp(interaction, buildPremiumUpsellV2());
       }
-      return interaction.reply(
+      return safeFollowUp(
+        interaction,
         buildKumaNoticeCard({
           variant: "warning",
           title: `เปิดครบโควตา ${state.maxGames} เกมแล้วครับ`,
@@ -1475,7 +1481,8 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
 
     const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
     if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
-      return interaction.reply(
+      return safeFollowUp(
+        interaction,
         buildKumaNoticeCard({
           variant: "warning",
           title: "สิทธิ์บอทไม่เพียงพอ",
@@ -1485,8 +1492,6 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
         })
       );
     }
-
-    await safeDeferUpdate(interaction);
 
     // หาหมวดหมู่จากห้องเกมอื่นที่มีอยู่แล้วในเซิร์ฟ (ถ้าไม่มีให้สร้างแค่ห้องเปล่าๆ ไม่สร้างหมวดใหม่)
     let targetParentId = null;
@@ -1513,7 +1518,8 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     });
 
     if (!newCh) {
-      return interaction.followUp(
+      return safeFollowUp(
+        interaction,
         buildKumaNoticeCard({
           variant: "warning",
           title: "คุมะสร้างห้องไม่สำเร็จครับ",
@@ -1558,7 +1564,8 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
 
     const updatedState = await fetchGuildMinigameState(guild, supabase);
     await safeEditReply(interaction, buildSettingGameDetailPayload(guild, updatedState, gameId));
-    return interaction.followUp(
+    return safeFollowUp(
+      interaction,
       buildKumaNoticeCard({
         variant: "success",
         title: `สร้างห้อง <#${newCh.id}> สำหรับเกม ${game.name} และส่งโจทย์แรกให้แล้วครับ`,

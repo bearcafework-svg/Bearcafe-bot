@@ -2289,9 +2289,10 @@ async function handleSettingCurrencyModalSubmit(interaction, supabase) {
   }
 
   // ตรวจสอบความถูกต้องของอิโมจิ
-  // รองรับ Discord Custom Emoji (<:name:id> หรือ <a:name:id>) หรือ Unicode Emoji ทั่วไป
+  // รองรับ Discord Custom Emoji (<:name:id> หรือ <a:name:id>) หรือ Unicode Emoji เดี่ยวแท้ๆ เท่านั้น (ห้ามปนข้อความ/หลายตัว)
   const isCustomEmoji = /^<a?:[a-zA-Z0-9_]+:\d+>$/.test(input);
-  const isUnicodeEmoji = /\p{Extended_Pictographic}/u.test(input) && [...input].length <= 8;
+  const isUnicodeEmoji =
+    /^\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)*$/u.test(input);
 
   if (!isCustomEmoji && !isUnicodeEmoji) {
     return interaction.reply({
@@ -2474,6 +2475,26 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
                 "• วินาที: `1s` ถึง `60s` (เช่น `10s`, `30s`, `60s`)\n" +
                 "• นาที: `1m` ถึง `60m` (เช่น `1m`, `5m`, `60m`)\n\n" +
                 "-# 💡 ตัวอย่างการกรอกที่ถูกต้อง: `10s` หรือ `5m`",
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  // Validate penalty template: ป้องกัน @everyone/@here และจำกัดความยาวไม่เกิน 500 ตัวอักษร
+  if (templateRaw.length > 500 || /@(?:everyone|here)/i.test(templateRaw)) {
+    return interaction.reply({
+      flags: MessageFlags.Ephemeral | FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content:
+                "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ข้อความแจ้งเตือนไม่ถูกต้อง 𓂃 `__\n" +
+                "> ⚠️ ข้อความบทลงโทษต้องยาวไม่เกิน **500 ตัวอักษร** และห้ามมี `@everyone` หรือ `@here` ค่ะ",
             },
           ],
         },

@@ -832,16 +832,31 @@ async function handleItemModalSubmit(interaction, supabase) {
   if (customId.startsWith("item_edit_modal:")) {
     const itemId = customId.split(":")[1];
 
-    const name = interaction.fields.getTextInputValue("item_name");
-    const pointsRaw = interaction.fields.getTextInputValue("item_points");
-    const description = interaction.fields.getTextInputValue("item_desc") || "";
-    const emoji = interaction.fields.getTextInputValue("item_emoji") || "🎁";
-    const stockRaw = interaction.fields.getTextInputValue("item_stock") || "-1";
+    const name = (interaction.fields.getTextInputValue("item_name") || "").trim();
+    const pointsRaw = (interaction.fields.getTextInputValue("item_points") || "").trim();
+    const description = (interaction.fields.getTextInputValue("item_desc") || "").trim().slice(0, 200);
+    const emoji = (interaction.fields.getTextInputValue("item_emoji") || "🎁").trim() || "🎁";
+    const stockRaw = (interaction.fields.getTextInputValue("item_stock") || "-1").trim();
 
-    const pointsCost = parseInt(pointsRaw, 10);
-    if (isNaN(pointsCost) || pointsCost <= 0) {
+    if (!name || name.length > 100) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "จำนวนแต้มที่ต้องใช้ต้องเป็นตัวเลขที่มากกว่า 0 ครับ"))
+        withEphemeralV2(buildErrorPayload("ชื่อไอเทมไม่ถูกต้อง", "กรุณาระบุชื่อไอเทมความยาว 1 ถึง 100 ตัวอักษรค่ะ"))
+      );
+    }
+
+    const isCustomItemEmoji = /^<a?:[a-zA-Z0-9_]+:\d+>$/.test(emoji);
+    const isUnicodeItemEmoji =
+      /^\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)*$/u.test(emoji);
+    if (!isCustomItemEmoji && !isUnicodeItemEmoji) {
+      return await interaction.reply(
+        withEphemeralV2(buildErrorPayload("รูปแบบอิโมจิไม่ถูกต้อง", "กรุณาใส่อิโมจิเดี่ยว 1 ตัว (เช่น 🎁, 👑) หรือ Custom Emoji แบบเต็มค่ะ"))
+      );
+    }
+
+    const pointsCost = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
+    if (isNaN(pointsCost) || pointsCost <= 0 || pointsCost > 10000000) {
+      return await interaction.reply(
+        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "จำนวนแต้มที่ต้องใช้ต้องเป็นตัวเลขระหว่าง 1 ถึง 10,000,000 ค่ะ"))
       );
     }
 

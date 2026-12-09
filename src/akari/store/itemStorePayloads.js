@@ -20,11 +20,15 @@ const INFO_EMOJI = "📦";
  * @returns {object} { name, id?, animated? }
  */
 function parseEmojiForDiscord(emojiStr) {
+  const fallback = { id: "1548976664090779650", name: "strawberryv2", animated: false };
   if (!emojiStr || typeof emojiStr !== "string") {
-    return { name: "🎁" };
+    return fallback;
   }
   const trimmed = emojiStr.trim();
-  const customMatch = trimmed.match(/^<(a)?:([a-zA-Z0-9_]+):([0-9]+)>$/);
+  if (!trimmed) return fallback;
+
+  // 1. รองรับทั้งกรณีที่เป็น custom emoji ล้วน หรือมีข้อความต่อท้าย (เช่น "<:coin:123> เหรียญ")
+  const customMatch = trimmed.match(/<(a)?:([a-zA-Z0-9_]+):([0-9]+)>/);
   if (customMatch) {
     return {
       name: customMatch[2],
@@ -32,7 +36,14 @@ function parseEmojiForDiscord(emojiStr) {
       animated: Boolean(customMatch[1]),
     };
   }
-  return { name: trimmed || "🎁" };
+
+  // 2. ดึงเฉพาะ Unicode Emoji ตัวแรก (ป้องกันข้อความล้วน เช่น "แต้ม", "เหรียญ" ทำให้ Discord ตอบ COMPONENT_INVALID_EMOJI)
+  const unicodeMatch = trimmed.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u);
+  if (unicodeMatch) {
+    return { name: unicodeMatch[0] };
+  }
+
+  return fallback;
 }
 
 /**
@@ -48,16 +59,20 @@ function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY
   const serverName = guild?.name || "Server";
   const totalItems = items.length;
   const strawberryEmoji = parseEmojiForDiscord(currencyEmoji || DEFAULT_CURRENCY_EMOJI);
+  const safeBannerUrl =
+    typeof bannerUrl === "string" && /^https?:\/\/\S+$/i.test(bannerUrl.trim())
+      ? bannerUrl.trim()
+      : null;
 
   if (totalItems === 0) {
     const emptyComponents = [];
-    if (bannerUrl) {
+    if (safeBannerUrl) {
       emptyComponents.push({
         type: 12,
         items: [
           {
             media: {
-              url: bannerUrl,
+              url: safeBannerUrl,
             },
           },
         ],
@@ -152,13 +167,13 @@ function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY
 
     // Header เฉพาะ Chunk แรกสุดเท่านั้น!
     if (chunkIndex === 0) {
-      if (bannerUrl) {
+      if (safeBannerUrl) {
         containerComponents.push({
           type: 12,
           items: [
             {
               media: {
-                url: bannerUrl,
+                url: safeBannerUrl,
               },
             },
           ],

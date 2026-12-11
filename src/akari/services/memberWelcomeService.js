@@ -557,27 +557,29 @@ function buildWelcomeContainerComponent(config, member, guild) {
 
   const innerComponents = [];
 
-  // 1. กล่องข้อความ Section (Type 9) + Thumbnail (Accessory Type 11 ถ้ามี)
-  const sectionObj = {
-    type: 9,
-    components: [
-      {
-        type: 10,
-        content: resolvedContent,
-      },
-    ],
-  };
-
+  // 1. กล่องข้อความ: ใช้ Section (Type 9) เฉพาะเมื่อมี Thumbnail (Discord บังคับว่า Type 9 ต้องมี accessory เสมอ)
   if (resolvedThumb) {
-    sectionObj.accessory = {
-      type: 11,
-      media: {
-        url: resolvedThumb,
+    innerComponents.push({
+      type: 9,
+      components: [
+        {
+          type: 10,
+          content: resolvedContent,
+        },
+      ],
+      accessory: {
+        type: 11,
+        media: {
+          url: resolvedThumb,
+        },
       },
-    };
+    });
+  } else {
+    innerComponents.push({
+      type: 10,
+      content: resolvedContent,
+    });
   }
-
-  innerComponents.push(sectionObj);
 
   // 2. รูปภาพ Banner (Type 12) ถ้ามี
   if (resolvedBanner) {

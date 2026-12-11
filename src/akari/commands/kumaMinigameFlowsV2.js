@@ -660,7 +660,23 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     const total = gamesToInstall.length;
     const logs = ["$ kuma install --minigames", "> กำลังเตรียมหมวดหมู่และตรวจสอบสิทธิ์..."];
 
-    await safeEditReply(interaction, buildSetupInstallingPayload(guild, session, 0, total, logs));
+    // ใช้ Bot Token message.edit เป็น fallback เมื่อ Webhook Token หมดอายุ/ไม่ถูกต้อง (กัน Invalid Webhook Token ซ้ำในลูป)
+    const fallbackMsg = session.mainMessage || interaction.message || null;
+    let useMessageEditOnly = false;
+    const updateProgress = async (payload) => {
+      if (!useMessageEditOnly) {
+        const ok = await safeEditReply(interaction, payload);
+        if (ok) return true;
+        useMessageEditOnly = true;
+      }
+      if (fallbackMsg && typeof fallbackMsg.edit === "function") {
+        await fallbackMsg.edit(payload).catch(() => null);
+        return true;
+      }
+      return false;
+    };
+
+    await updateProgress(buildSetupInstallingPayload(guild, session, 0, total, logs));
 
     // เตรียมหมวดหมู่
     let targetCategory = session.categoryId
@@ -674,8 +690,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     }
 
     if (!targetCategory) {
-      return safeEditReply(
-        interaction,
+      return updateProgress(
         buildKumaNoticeCard({
           variant: "warning",
           title: "คุมะสร้างหมวดหมู่ไม่สำเร็จครับ",
@@ -692,7 +707,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     for (let i = 0; i < gamesToInstall.length; i++) {
       const g = gamesToInstall[i];
       logs.push(`> [${i + 1}/${total}] กำลังสร้างห้อง ${g.name}...`);
-      await safeEditReply(interaction, buildSetupInstallingPayload(guild, session, i, total, logs.slice(-8)));
+      await updateProgress(buildSetupInstallingPayload(guild, session, i, total, logs.slice(-8)));
 
       const newCh = await guild.channels
         .create({
@@ -742,7 +757,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
       games_count: createdList.length,
       category: targetCategory.name,
     }).catch(() => { });
-    return safeEditReply(interaction, buildSetupFinishedPayload(guild, session, targetCategory.name, createdList));
+    return updateProgress(buildSetupFinishedPayload(guild, session, targetCategory.name, createdList));
   }
 }
 

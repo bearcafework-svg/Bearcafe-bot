@@ -80,7 +80,7 @@ async function syncAllTenants(client, supabase) {
     const { data: existingConfigs, error: fetchErr } = await fetchAllTenantRows(
       supabase,
       "tenant_configs",
-      "guild_id, plan, expires_at, status, invite_url",
+      "guild_id, plan, expires_at, status, invite_url, created_at",
       "guild_id"
     );
 
@@ -112,16 +112,25 @@ async function syncAllTenants(client, supabase) {
       const existing = existingMap.get(guildId);
       let inviteUrl = existing?.invite_url || null;
 
+      // ดึงวันที่บอทถูกเชิญเข้าเซิร์ฟเวอร์จริงจาก Discord API (guild.joinedAt)
+      const rawJoinedAt = guild.joinedAt || guild.members?.me?.joinedAt || null;
+      const joinedAtIso = rawJoinedAt ? new Date(rawJoinedAt).toISOString() : (existing?.created_at || nowIso);
+
       // ถ้ายังไม่มี invite_url ให้บอทลองสร้างลิงก์เชิญอัตโนมัติ (จำกัดไม่เกิน MAX_INVITES_PER_SYNC ต่อรอบ)
       if (!inviteUrl && invitesCreatedThisCycle < MAX_INVITES_PER_SYNC) {
         invitesCreatedThisCycle++;
         inviteUrl = await generateGuildInvite(guild);
       }
 
-      // ตรวจสอบ Dirty Cache: ถ้าข้อมูลเหมือนเดิมทุกประการ ให้ข้ามการเขียนลง DB
-      const cacheKey = `${name}|${iconUrl}|${memberCount}|${ownerId}|${ownerName}|${inviteUrl}`;
+      // ตรวจสอบ Dirty Cache: ถ้าข้อมูลเหมือนเดิมทุกประการ (รวมถึง created_at) ให้ข้ามการเขียนลง DB
+      const cacheKey = `${name}|${iconUrl}|${memberCount}|${ownerId}|${ownerName}|${inviteUrl}|${joinedAtIso}`;
       const prevKey = lastSyncedCache.get(guildId);
-      if (prevKey === cacheKey && existingMap.has(guildId) && existingMap.get(guildId)?.status === "active") {
+      if (
+        prevKey === cacheKey &&
+        existingMap.has(guildId) &&
+        existing?.status === "active" &&
+        existing?.created_at === joinedAtIso
+      ) {
         skippedCount++;
         continue;
       }
@@ -137,12 +146,9 @@ async function syncAllTenants(client, supabase) {
         plan: existing?.plan || "standard",
         expires_at: existing?.expires_at || null,
         invite_url: inviteUrl,
+        created_at: joinedAtIso,
         updated_at: nowIso,
       };
-
-      if (!existing) {
-        row.created_at = nowIso;
-      }
 
       rowsToUpsert.push(row);
       lastSyncedCache.set(guildId, cacheKey);

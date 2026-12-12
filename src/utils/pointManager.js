@@ -227,7 +227,9 @@ function withUserPointLock(userId, fn) {
 async function addPointsWithCap(supabase, member, userId, pointsDelta, options = {}) {
   return withUserPointLock(userId, async () => {
     const today = getTodayBangkok();
-    const ignoreDailyCap = options.ignoreDailyCap === true;
+    // เพดานรายวัน (Daily Cap) ใช้เฉพาะระบบลงห้องเสียง (voicePoints.js)
+    // ระบบอื่นๆ ที่เรียก addPointsWithCap จะเข้ากระเป๋าหลักและแต้มส่วนเกินโดยไม่ติด Daily Cap
+    const ignoreDailyCap = options.enforceDailyCap !== true;
 
     const { data: row, error } = await supabase
       .from('user_points')
@@ -344,7 +346,7 @@ async function addPointsWithCap(supabase, member, userId, pointsDelta, options =
         points: newPoints,
         max_cap: baseMaxCap,
         daily_points: newDailyPoints,
-        last_reset_date: today,
+        last_reset_date: needsReset ? today : (row?.last_reset_date || today),
         overflow_points: newOverflowPoints,
         overflow_expires_at: newOverflowExpiresAt,
         updated_at: new Date().toISOString()

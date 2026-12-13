@@ -111,16 +111,14 @@ function buildLoadingPayload() {
     components: [{
       type: 17,
       components: [
-        { type: 14, spacing: 2 },
         { type: 12, items: [{ media: { url: 'https://cdn.discordapp.com/attachments/1524704267015819274/1524713966767702107/GIF_20260611_204048_725.gif?ex=6a50c009&is=6a4f6e89&hm=af723123bd42b8401e344ee7e0291f433826fbb9bf14de90c511c63507a07020&' } }] },
-        { type: 14, spacing: 2 },
+        { type: 14, spacing: 1, divider: false },
         {
           type: 10,
           content:
-            `## ${cfg.emojis.loading}︲__\` คำทำนายกำลังจะปรากฎ! 𓂃 \`__\n` +
-            `คำทำนายนี้เป็นเพียงการคาดการณ์ อาจไม่ตรงกับความเป็นจริง ขอให้ใช้วิจารณญาณในการอ่าน และใช้งานเพื่อความบันเทิงน้า ${cfg.emojis.plant}\n`
-        },
-        { type: 14, spacing: 2 }
+            `## ${cfg.emojis.loading}︲__\` คำทำนายกำลังจะปรากฎ! \`__\n` +
+            `> ***𝖬𝗌𝗀 ʕ≧ᴥ≦ʔ** คำทำนายนี้เป็นเพียงการคาดการณ์ อาจไม่ตรงกับความเป็นจริง ขอให้ใช้เพื่อความสนุกสนานเท่านั้น* ${cfg.emojis.plant}`
+        }
       ]
     }]
   };
@@ -135,15 +133,18 @@ function buildCardPayload(card, earnedPoints) {
       type: 17,
       components: [
         { type: 12, items: [{ media: { url: card.img } }] },
-        { type: 14, spacing: 2 },
         {
           type: 10,
           content:
-            `## <a:59217leaf:1512014878796152862>︲__\` คุณได้เกิดเป็น ₊ ${card.name} 𓂃 \`__\n` +
-            `-# ${card.meaning}\n` +
-            `# ❝ ${card.msg} ❞`
+            `## <a:59217leaf:1512014878796152862>︲__\` คุณได้เกิดเป็น ₊ ${card.name} \`__\n` +
+            `-# ${card.meaning} ${cfg.emojis.plant}`
         },
         { type: 14, spacing: 2 },
+        {
+          type: 10,
+          content: `>>> ❝ ${card.msg} ❞`
+        },
+        { type: 14, spacing: 1, divider: false },
         {
           type: 1,
           components: [
@@ -151,16 +152,15 @@ function buildCardPayload(card, earnedPoints) {
               type:      2,
               style:     1,
               custom_id: OTHER_COMMANDS_ID,
-              label:     '︲ดูดวงแบบอื่น',
-              emoji:     { id: '1256669436350562355', name: 'bee20000', animated: false },
-              flow:      { actions: [] }
+              label:     '︲ดูดวงศาสตร์อื่น',
+              emoji:     { id: '1256669436350562355', name: 'bee20000', animated: false }
             },
             {
               type:  2,
               style: 5,
-              label: '︲ดูดวงฟรี!',
+              label: '︲ดูดวงเริ่มต้น 19 บาท!',
               emoji: { id: "1428305759078187018", name: "19381purpleween", animated: false },
-              url:   `https://discord.com/channels/1144251788493602848/${cfg.channels.horoscope_info_channel}`
+              url:   'https://discord.com/channels/1144251788493602848/1580198416456228966'
             }
           ]
         }
@@ -178,14 +178,17 @@ function buildCombinedPayload(card, earnedPoints, tarotPoint, isComplete) {
       type: 17,
       components: [
         // ── Mission block ──────────────────────────────────────────────────────
+        {
+          type: 10,
+          content: `## ${cfg.emojis.gift}︲__\` 𝖬𝗂𝗌𝗌𝗂𝗈𝗇 ₊ ภารกิจรับยศฟรี! 𓂃 \`__`
+        },
         { type: 14, spacing: 2 },
         {
           type: 9,
           components: [{
             type: 10,
             content:
-              `## ${cfg.emojis.gift}︲__\` 𝖬𝗂𝗌𝗌𝗂𝗈𝗇 ₊ ภารกิจรับยศฟรี! 𓂃 \`__\n` +
-              `- **ภารกิจของเธอ:** เพียงใช้คำสั่งดูดวง คำสั่งไหนก็ได้รวมกัน ${cfg.mission_target} ครั้ง ก็รับยศพิเศษจากคาเฟ่หมีไปเลย ${cfg.emojis.sparkles}\n` +
+              `- **ภารกิจของเธอ:** เพียงใช้คำสั่งดูดวง คำสั่งไหนก็ได้รวมกัน ${cfg.mission_target} ครั้ง\n` +
               `- **ยศที่คุณจะได้รับ:** **\`@ヽเจ้าหมีสายมู ✱\` + ${pointIconStr()} ${cfg.mission_reward_points}**\n\n` +
               `**ความคืบหน้า ${tarotPoint}/${cfg.mission_target}**\n` +
               `## ${buildProgressBar(tarotPoint)}`
@@ -204,23 +207,25 @@ function buildCombinedPayload(card, earnedPoints, tarotPoint, isComplete) {
             custom_id: MISSION_CLAIM_ID,
             label:     '︲กดรับรางวัล',
             emoji:     { id: "1358584609087946867", name: "50121checkmark", animated: false },
-            disabled:  !isComplete,
-            flow:      { actions: [] }
+            disabled:  !isComplete
           }]
         },
         // ── Separator ─────────────────────────────────────────────────────────
-        { type: 14, spacing: 2 },
+        { type: 14, spacing: 1, divider: false },
         // ── Card block ────────────────────────────────────────────────────────
         { type: 12, items: [{ media: { url: card.img } }] },
-        { type: 14, spacing: 2 },
         {
           type: 10,
           content:
-            `## <a:59217leaf:1512014878796152862>︲__\` คุณได้เกิดเป็น ₊ ${card.name} 𓂃 \`__\n` +
-            `-# ${card.meaning}\n` +
-            `# ❝ ${card.msg} ❞`
+            `## <a:59217leaf:1512014878796152862>︲__\` คุณได้เกิดเป็น ₊ ${card.name} \`__\n` +
+            `-# ${card.meaning} ${cfg.emojis.plant}`
         },
         { type: 14, spacing: 2 },
+        {
+          type: 10,
+          content: `>>> ❝ ${card.msg} ❞`
+        },
+        { type: 14, spacing: 1, divider: false },
         {
           type: 1,
           components: [
@@ -228,16 +233,15 @@ function buildCombinedPayload(card, earnedPoints, tarotPoint, isComplete) {
               type:      2,
               style:     1,
               custom_id: OTHER_COMMANDS_ID,
-              label:     '︲ดูดวงแบบอื่น',
-              emoji:     { id: '1256669436350562355', name: 'bee20000', animated: false },
-              flow:      { actions: [] }
+              label:     '︲ดูดวงศาสตร์อื่น',
+              emoji:     { id: '1256669436350562355', name: 'bee20000', animated: false }
             },
             {
               type:  2,
               style: 5,
-              label: '︲ดูดวงฟรี!',
+              label: '︲ดูดวงเริ่มต้น 19 บาท!',
               emoji: { id: "1428305759078187018", name: "19381purpleween", animated: false },
-              url:   `https://discord.com/channels/1144251788493602848/${cfg.channels.horoscope_info_channel}`
+              url:   'https://discord.com/channels/1144251788493602848/1580198416456228966'
             }
           ]
         }

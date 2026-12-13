@@ -1,0 +1,66 @@
+// [ดูดวง #6: รูนประจำตัว — ผลคำทำนาย] (src/features/horoscope/tarot6.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1524704267015819274/1524723812241768538/ver2_-_Ehwaz.png?ex=6b1fc4b4&is=6b1e7334&hm=e6bb843e52ceb23d2129fdefba432bb57348d9cf03a52b94eeb38959d87dff1f&"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <:bee20000:1256669436350562355>︲__` {card.name} ₊ {card.meaning} 𓂃 `__\n-# {card.prediction} <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": "- **` 🧿 ระดับพลังงาน `** *!*\n  - 💕︰ความรัก **{stats.love}%**\n  - 🍀︰โชค **{stats.luck}%**\n  - 💰︰การเงิน **{stats.money}%**\n  - ✨︰เสน่ห์ **{stats.charm}%**\n\n- **` 💖 สรุปความรัก `** *!*\n  - *{card.summary}*\n\n- **` 📖 ข้อความจากรูน `** *!*\n  - *{card.msg}*"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "custom_id": "tarot_other_commands",
+              "label": "︲ดูดวงศาสตร์อื่น",
+              "emoji": {
+                "id": "1256669436350562355",
+                "name": "bee20000",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲ดูดวงเริ่มต้น 19 บาท!",
+              "emoji": {
+                "id": "1428305759078187018",
+                "name": "19381purpleween",
+                "animated": false
+              },
+              "url": "https://discord.com/channels/1144251788493602848/1580198416456228966"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

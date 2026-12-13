@@ -41,7 +41,6 @@ function otherCommandsPayload() {
     components: [{
       type: 17,
       components: [
-        { type: 14, spacing: 2 },
         {
           type: 10,
           content:
@@ -52,8 +51,7 @@ function otherCommandsPayload() {
             `4. พิมพ์ **"เขย่าเซียมซี"** เขย่าเซียมซีลุ้นคำทำนาย\n` +
             `5. พิมพ์ **"เลือกหมี"** เลือกเค้กรับดวงประจำวัน\n` +
             `6. พิมพ์ **"เกิดใหม่เป็นอะไร"** ดูว่าชาติหน้าจะเป็นสัตว์อะไร\n`
-        },
-        { type: 14, spacing: 2 }
+        }
       ]
     }]
   };

@@ -1,0 +1,65 @@
+// [ดูดวง #5: เลือกหมี — ผลคำทำนาย] (src/features/horoscope/tarot5.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{card.img}"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <:bee20000:1256669436350562355>︲__` ไพ่ประจำวันนี้คือ ₊ {card.name} 𓂃 `__\n-# ***คำแนะนำวันนี้** {card.guild}* <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "spacing": 2,
+          "divider": true
+        },
+        {
+          "type": 10,
+          "content": " - **` 💕 ความรัก `** *!*\n  - **คนโสด**︰*{card.single}*\n  - **มีแฟน**︰*{card.love}*\n\n - **` 💼 การงาน `** *!*\n  - *{card.job}*\n\n - **` 💸 การเงิน `** *!*\n  - *{card.money}*\n\n - **` 💉 สุขภาพ `** *!*\n  - *{card.heal}*"
+        },
+        {
+          "type": 14,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "custom_id": "tarot_other_commands",
+              "label": "︲ดูดวงศาสตร์อื่น",
+              "emoji": {
+                "id": "1256669436350562355",
+                "name": "bee20000",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲ดูดวงเริ่มต้น 19 บาท!",
+              "emoji": {
+                "id": "1428305759078187018",
+                "name": "19381purpleween",
+                "animated": false
+              },
+              "url": "https://discord.com/channels/1144251788493602848/1580198416456228966"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

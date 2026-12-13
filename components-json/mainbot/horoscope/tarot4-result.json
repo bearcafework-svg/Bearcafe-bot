@@ -1,0 +1,65 @@
+// [ดูดวง #4: เกิดใหม่เป็นอะไร — ผลคำทำนาย] (src/features/horoscope/tarot4.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "{card.img}"
+              }
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "## <a:59217leaf:1512014878796152862>︲__` คุณได้เกิดเป็น ₊ {card.name} `__\n-# {card.meaning} <:cuteplant:1152834055528783872>"
+        },
+        {
+          "type": 14,
+          "spacing": 2
+        },
+        {
+          "type": 10,
+          "content": ">>> ❝ {card.msg} ❞"
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "custom_id": "tarot_other_commands",
+              "label": "︲ดูดวงศาสตร์อื่น",
+              "emoji": {
+                "id": "1256669436350562355",
+                "name": "bee20000",
+                "animated": false
+              }
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "︲ดูดวงเริ่มต้น 19 บาท!",
+              "emoji": {
+                "id": "1428305759078187018",
+                "name": "19381purpleween",
+                "animated": false
+              },
+              "url": "https://discord.com/channels/1144251788493602848/1580198416456228966"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

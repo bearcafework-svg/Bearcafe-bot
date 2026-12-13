@@ -1,0 +1,30 @@
+// [ดูดวง #3: เขย่าเซียมซี — กำลังโหลด] (src/features/horoscope/tarot3.js)
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "components": [
+        {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "https://cdn.discordapp.com/attachments/1524704267015819274/1524711467289673769/cd.gif?ex=6a50bdb5&is=6a4f6c35&hm=6dc22a97f0c8aa5c3fa34e4438e6c1643b0d99cebfea2247baf4348819d9bd03&"
+              }
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "spacing": 1,
+          "divider": false
+        },
+        {
+          "type": 10,
+          "content": "## <a:516185loading:1510390943172399195>︲__` กำลังเขย่าเซียมซี! `__\n> ***𝖬𝗌𝗀 ʕ≧ᴥ≦ʔ** คำทำนายนี้เป็นเพียงการคาดการณ์ อาจไม่ตรงกับความเป็นจริง ขอให้ใช้เพื่อความสนุกสนานเท่านั้น* <:cuteplant:1152834055528783872>"
+        }
+      ]
+    }
+  ]
+}

@@ -133,6 +133,7 @@ setupFeature("gachapon", "./src/features/gachapon", "setupGachapon", supabaseEnv
 setupFeature("coinGacha", "./src/features/coinGacha", "setupCoinGacha", supabaseEnvKeys);
 setupFeature("coinGachaClaim", "./src/commands/coinGachaClaimCommand", "setupCoinGachaClaimCommand", supabaseEnvKeys);
 setupFeature("starCoin", "./src/features/starCoin", "setupStarCoin", supabaseEnvKeys);
+setupFeature("emojiManager", "./src/commands/emojiManager", "setupEmojiManager");
 setupFeature("mainQuest", "./src/features/mainQuest", "setupMainQuest", supabaseEnvKeys);
 setupFeature("sendComponent", "./src/commands/sendComponent", "setupSendComponent");
 setupFeature("clearMessages", "./src/commands/clearMessages", "setupClearMessages");

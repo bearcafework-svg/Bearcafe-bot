@@ -803,7 +803,8 @@ async function handleWelcomeInteraction(interaction, supabase) {
 
   const isGoodbye = customId.startsWith("goodbye_");
   const isWelc = customId.startsWith("welc_");
-  if (!isGoodbye && !isWelc) return false;
+  const isKumaWelcome = customId.startsWith("kuma_welcome_");
+  if (!isGoodbye && !isWelc && !isKumaWelcome) return false;
 
   const hasPerm =
     guild.ownerId === interaction.user?.id ||
@@ -861,7 +862,7 @@ async function handleWelcomeInteraction(interaction, supabase) {
     const msgId = customId.split(":")[1];
     const newText = interaction.fields.getTextInputValue(`${prefix}_input_text`);
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral | FLAG_V2 });
 
     // ตรวจสอบความถูกต้องของตัวแปร
     const warningError = await validateWelcomeInputs({ messageContent: newText });
@@ -875,7 +876,8 @@ async function handleWelcomeInteraction(interaction, supabase) {
 
     // แก้ไขเป็นบันทึกสำเร็จ
     await interaction.editReply({
-      content: "# <:50121checkmark:1358584609087946867>⠀` บันทึกข้อมูลสำเร็จ `",
+      flags: FLAG_V2,
+      components: [{ type: 17, components: [{ type: 10, content: "# <:50121checkmark:1358584609087946867>⠀` บันทึกข้อมูลสำเร็จ `" }] }],
     });
 
     // ลบ Ephemeral ภายใน 3 วินาที
@@ -902,7 +904,7 @@ async function handleWelcomeInteraction(interaction, supabase) {
     const newBanner = interaction.fields.getTextInputValue(`${prefix}_input_banner`)?.trim() || null;
     const newColor = interaction.fields.getTextInputValue(`${prefix}_input_color`)?.trim() || null;
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral | FLAG_V2 });
 
     // ตรวจสอบความถูกต้องของตัวแปร
     const warningError = await validateWelcomeInputs({
@@ -931,7 +933,8 @@ async function handleWelcomeInteraction(interaction, supabase) {
 
     // แก้ไขเป็นบันทึกสำเร็จ
     await interaction.editReply({
-      content: "# <:50121checkmark:1358584609087946867>⠀` บันทึกข้อมูลสำเร็จ `",
+      flags: FLAG_V2,
+      components: [{ type: 17, components: [{ type: 10, content: "# <:50121checkmark:1358584609087946867>⠀` บันทึกข้อมูลสำเร็จ `" }] }],
     });
 
     // ลบ Ephemeral ภายใน 3 วินาที

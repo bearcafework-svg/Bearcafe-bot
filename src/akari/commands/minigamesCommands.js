@@ -223,7 +223,7 @@ const SETUP_GAMES_CATALOG = [
     description: "ดูภาพธงชาติแล้วเลือกชื่อประเทศให้ถูกต้อง",
     emoji: { id: "1566435496438145094", name: "game14", animated: false },
     isPremium: false,
-    defaultChannelName: "🚩︲ทายธงประเทศ",
+    defaultChannelName: "🚩︰ทายธงประเทศ",
   },
   {
     id: 16,
@@ -232,7 +232,7 @@ const SETUP_GAMES_CATALOG = [
     description: "นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง",
     emoji: { id: "1566435515790528552", name: "game15", animated: false },
     isPremium: false,
-    defaultChannelName: "🔢︲นับจำนวนอีโมจิ",
+    defaultChannelName: "🔢︰นับจำนวนอีโมจิ",
   },
   {
     id: 3,
@@ -241,7 +241,7 @@ const SETUP_GAMES_CATALOG = [
     description: "แก้โจทย์บวก ลบ คูณ ให้ถูกต้องและรวดเร็ว",
     emoji: { id: "1566435114437705858", name: "game3", animated: false },
     isPremium: false,
-    defaultChannelName: "🎲︲สุ่มโจทย์คณิต",
+    defaultChannelName: "🎲︰สุ่มโจทย์คณิต",
   },
   {
     id: 4,
@@ -250,7 +250,7 @@ const SETUP_GAMES_CATALOG = [
     description: "อ่านคำใบ้ 3 ข้อ แล้วทายคำตอบให้ถูกต้อง",
     emoji: { id: "1566435284005159022", name: "game4", animated: false },
     isPremium: false,
-    defaultChannelName: "💡︲ทายคำจากคำใบ้",
+    defaultChannelName: "💡︰ทายคำจากคำใบ้",
   },
   {
     id: 11,
@@ -260,7 +260,7 @@ const SETUP_GAMES_CATALOG = [
     emoji: { id: "1566435436568641638", name: "game11", animated: false },
     diamondEmoji: { id: "1521245223311769673", name: "618492diamond", animated: false },
     isPremium: true,
-    defaultChannelName: "🔊︲ฟังเสียงตอบ-ไทย",
+    defaultChannelName: "🔊︰ฟังเสียงตอบ-ไทย",
   },
   {
     id: 5,
@@ -270,7 +270,7 @@ const SETUP_GAMES_CATALOG = [
     emoji: { id: "1566435307635609630", name: "game5", animated: false },
     diamondEmoji: { id: "1521245223311769673", name: "618492diamond", animated: false },
     isPremium: true,
-    defaultChannelName: "🔊︲ฟังเสียงตอบ-อังกฤษ",
+    defaultChannelName: "🔊︰ฟังเสียงตอบ-อังกฤษ",
   },
   {
     id: 6,
@@ -280,7 +280,7 @@ const SETUP_GAMES_CATALOG = [
     emoji: { id: "1566435330129793176", name: "game6", animated: false },
     diamondEmoji: { id: "1521245223311769673", name: "618492diamond", animated: false },
     isPremium: true,
-    defaultChannelName: "✏️︲พิมพ์ตามคำ-ไทย",
+    defaultChannelName: "✏️︰พิมพ์ตามคำ-ไทย",
   },
   {
     id: 7,
@@ -290,7 +290,7 @@ const SETUP_GAMES_CATALOG = [
     emoji: { id: "1566435348882530388", name: "game7", animated: false },
     diamondEmoji: { id: "1521245223311769673", name: "618492diamond", animated: false },
     isPremium: true,
-    defaultChannelName: "✏️︲พิมพ์ตามคำ-อังกฤษ",
+    defaultChannelName: "✏️︰พิมพ์ตามคำ-อังกฤษ",
   },
   {
     id: 9,
@@ -299,7 +299,7 @@ const SETUP_GAMES_CATALOG = [
     description: "เลือกคำศัพท์ภาษาอังกฤษที่ตรงกับคำภาษาไทย",
     emoji: { id: "1566435385708511272", name: "game9", animated: false },
     isPremium: false,
-    defaultChannelName: "🔤︲ทายคำแปล-ไทย",
+    defaultChannelName: "🔤︰ทายคำแปล-ไทย",
   },
   {
     id: 8,
@@ -308,7 +308,7 @@ const SETUP_GAMES_CATALOG = [
     description: "เลือกคำแปลภาษาไทยที่ตรงกับคำศัพท์ภาษาอังกฤษ",
     emoji: { id: "1566435368213938317", name: "game8", animated: false },
     isPremium: false,
-    defaultChannelName: "🔤︲ทายคำแปล-อังกฤษ",
+    defaultChannelName: "🔤︰ทายคำแปล-อังกฤษ",
   },
   {
     id: 10,
@@ -317,7 +317,7 @@ const SETUP_GAMES_CATALOG = [
     description: "เลือกคำมาต่อกับคำตั้งต้นให้เกิดเป็นคำที่มีความหมาย",
     emoji: { id: "1566435414867320972", name: "game10", animated: false },
     isPremium: false,
-    defaultChannelName: "🔀︲เกมต่อคำ",
+    defaultChannelName: "🔀︰เกมต่อคำ",
   },
   {
     id: 12,
@@ -326,7 +326,7 @@ const SETUP_GAMES_CATALOG = [
     description: "อ่านข้อความแล้วเลือกว่าข้อความนั้นจริงหรือเท็จ",
     emoji: { id: "1566435456718078052", name: "game12", animated: false },
     isPremium: false,
-    defaultChannelName: "⚖️︲จริงหรือเท็จ",
+    defaultChannelName: "⚖️︰จริงหรือเท็จ",
   },
   {
     id: 13,
@@ -336,7 +336,7 @@ const SETUP_GAMES_CATALOG = [
     emoji: { id: "1566435476741685259", name: "game13", animated: false },
     diamondEmoji: { id: "1521245223311769673", name: "618492diamond", animated: false },
     isPremium: true,
-    defaultChannelName: "🧩︲เรียงประโยค-อังกฤษ",
+    defaultChannelName: "🧩︰เรียงประโยค-อังกฤษ",
   },
 ];
 
@@ -376,22 +376,24 @@ const AKARI_GAME_NAMES = KUMA_GAME_NAMES;
 // รายการมินิเกมที่ปิดปรับปรุงชั่วคราว (ซ่อนออกจาก /setting-games และตัวเลือกคำสั่ง)
 const TEMPORARY_DISABLED_GAME_IDS = [1, 2];
 
+const DEFAULT_GAME_CHANNEL_DESC = "🔥 โปรโมทดิสคอร์ดง่าย ๆ ฟรี! (𝐅𝐑𝐄𝐄)\nhttps://bearcafe4commu.vercel.app/";
+
 const GAME_DESCRIPTIONS = {
-  1: "เติมคำศัพท์ภาษาไทยที่ถูกซ่อนอยู่",
-  2: "เติมคำศัพท์ภาษาอังกฤษที่ถูกซ่อนอยู่",
-  3: "สุ่มโจทย์คณิตศาสตร์ คิดเลขเร็ว",
-  4: "ทายคำศัพท์ลับจากคำใบ้ที่กำหนด",
-  5: "ฟังเสียงภาษาอังกฤษแล้วพิมพ์ตอบให้ถูกต้อง",
-  6: "แข่งพิมพ์ข้อความภาษาไทยตามโจทย์",
-  7: "แข่งพิมพ์ข้อความภาษาอังกฤษตามโจทย์",
-  8: "ทายคำแปลคำศัพท์ภาษาอังกฤษเป็นไทย",
-  9: "ทายคำแปลคำศัพท์ภาษาไทยเป็นอังกฤษ",
-  10: "เกมพยางค์ต่อพยางค์",
-  11: "ฟังเสียงภาษาไทยแล้วพิมพ์ตอบให้ถูกต้อง",
-  12: "ทายข้อความโจทย์ว่าจริงหรือเท็จ",
-  13: "เลือกคำศัพท์ภาษาอังกฤษมาเรียงให้เป็นประโยคที่ถูกต้อง",
-  15: "เลือกทายชื่อประเทศจากภาพธงชาติ ใครตอบถูกคนแรกชนะ",
-  16: "นับจำนวนอีโมจิเป้าหมายในตาราง ใครตอบถูกคนแรกชนะ",
+  1: DEFAULT_GAME_CHANNEL_DESC,
+  2: DEFAULT_GAME_CHANNEL_DESC,
+  3: DEFAULT_GAME_CHANNEL_DESC,
+  4: DEFAULT_GAME_CHANNEL_DESC,
+  5: DEFAULT_GAME_CHANNEL_DESC,
+  6: DEFAULT_GAME_CHANNEL_DESC,
+  7: DEFAULT_GAME_CHANNEL_DESC,
+  8: DEFAULT_GAME_CHANNEL_DESC,
+  9: DEFAULT_GAME_CHANNEL_DESC,
+  10: DEFAULT_GAME_CHANNEL_DESC,
+  11: DEFAULT_GAME_CHANNEL_DESC,
+  12: DEFAULT_GAME_CHANNEL_DESC,
+  13: DEFAULT_GAME_CHANNEL_DESC,
+  15: DEFAULT_GAME_CHANNEL_DESC,
+  16: DEFAULT_GAME_CHANNEL_DESC,
 };
 
 const {
@@ -1330,7 +1332,7 @@ async function handleSetupGamesButton(interaction, supabase, client) {
         const chOptions = {
           name: channelName,
           type: ChannelType.GuildText,
-          topic: `🎮 ${topic} | ขับเคลื่อนโดย บอทคุมะ 🐻`,
+          topic,
           reason: `Kuma Setup Minigame #${gameId}`,
         };
         if (targetCategory && targetCategory.id) {

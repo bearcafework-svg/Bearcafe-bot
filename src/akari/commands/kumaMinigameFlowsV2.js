@@ -38,23 +38,24 @@ const { safeDeferReply, safeDeferUpdate, safeEditReply, safeFollowUp, safeRespon
 
 // เรียงลำดับ 13 เกมตาม example.md
 const WIZARD_GAMES_CATALOG = Object.freeze([
-  { id: 3, value: "4fgpXxYeed", name: "สุ่มโจทย์คณิตศาสตร์", desc: "แก้โจทย์บวก ลบ คูณ ให้ถูกต้องและรวดเร็ว", emoji: "<:game3:1566435114437705858>", emojiObj: { id: "1566435114437705858", name: "game3", animated: false }, isPremium: false, defaultChannelName: "🎲︲สุ่มโจทย์คณิต" },
-  { id: 4, value: "jZCcBoveOM", name: "ทายคำจากคำใบ้", desc: "อ่านคำใบ้ 3 ข้อ แล้วทายคำตอบให้ถูกต้อง", emoji: "<:game4:1566435284005159022>", emojiObj: { id: "1566435284005159022", name: "game4", animated: false }, isPremium: false, defaultChannelName: "💡︲ทายคำจากคำใบ้" },
-  { id: 11, value: "k2qUFE5oKJ", name: "ฟังเสียงแล้วพิมพ์ตอบ (ไทย)", desc: "ฟังเสียงภาษาไทยแล้วพิมพ์คำศัพท์ที่ได้ยิน", emoji: "<:game11:1566435436568641638>", emojiObj: { id: "1566435436568641638", name: "game11", animated: false }, isPremium: true, defaultChannelName: "🔊︲ฟังเสียงตอบ-ไทย" },
-  { id: 5, value: "OR0JJEio3T", name: "ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)", desc: "ฟังเสียงภาษาอังกฤษแล้วพิมพ์คำศัพท์ที่ได้ยิน", emoji: "<:game5:1566435307635609630>", emojiObj: { id: "1566435307635609630", name: "game5", animated: false }, isPremium: true, defaultChannelName: "🔊︲ฟังเสียงตอบ-อังกฤษ" },
-  { id: 6, value: "BeEwG69L39", name: "พิมพ์คำต่อไปนี้ (ไทย)", desc: "แข่งพิมพ์คำหรือประโยคภาษาไทยตามภาพโจทย์", emoji: "<:game6:1566435330129793176>", emojiObj: { id: "1566435330129793176", name: "game6", animated: false }, isPremium: true, defaultChannelName: "✏️︲พิมพ์ตามคำ-ไทย" },
-  { id: 7, value: "NwXktr4n5S", name: "พิมพ์คำต่อไปนี้ (อังกฤษ)", desc: "แข่งพิมพ์คำหรือประโยคภาษาอังกฤษตามภาพโจทย์", emoji: "<:game7:1566435348882530388>", emojiObj: { id: "1566435348882530388", name: "game7", animated: false }, isPremium: true, defaultChannelName: "✏️︲พิมพ์ตามคำ-อังกฤษ" },
-  { id: 9, value: "59oWjpExQ5", name: "ทายคำแปลภาษาไทย", desc: "เลือกคำศัพท์ภาษาอังกฤษที่ตรงกับคำภาษาไทย", emoji: "<:game9:1566435385708511272>", emojiObj: { id: "1566435385708511272", name: "game9", animated: false }, isPremium: false, defaultChannelName: "🔤︲ทายคำแปล-ไทย" },
-  { id: 8, value: "9tmdhK25Dj", name: "ทายคำแปลภาษาอังกฤษ", desc: "เลือกคำแปลภาษาไทยที่ตรงกับคำศัพท์ภาษาอังกฤษ", emoji: "<:game8:1566435368213938317>", emojiObj: { id: "1566435368213938317", name: "game8", animated: false }, isPremium: false, defaultChannelName: "🔤︲ทายคำแปล-อังกฤษ" },
-  { id: 10, value: "dNMFmLLoQn", name: "เกมต่อคำ", desc: "เลือกคำมาต่อกับคำตั้งต้นให้เกิดเป็นคำที่มีความหมาย", emoji: "<:game10:1566435414867320972>", emojiObj: { id: "1566435414867320972", name: "game10", animated: false }, isPremium: false, defaultChannelName: "🔀︲เกมต่อคำ" },
-  { id: 12, value: "uOpyD7sATl", name: "จริงหรือเท็จ", desc: "อ่านข้อความแล้วเลือกว่าข้อความนั้นจริงหรือเท็จ", emoji: "<:game12:1566435456718078052>", emojiObj: { id: "1566435456718078052", name: "game12", animated: false }, isPremium: false, defaultChannelName: "⚖️︲จริงหรือเท็จ" },
-  { id: 13, value: "EgerlsN3Qi", name: "เรียงประโยคภาษาอังกฤษ", desc: "เรียงคำศัพท์ให้เป็นประโยคภาษาอังกฤษที่ถูกต้อง", emoji: "<:game13:1566435476741685259>", emojiObj: { id: "1566435476741685259", name: "game13", animated: false }, isPremium: true, defaultChannelName: "🧩︲เรียงประโยค-อังกฤษ" },
-  { id: 15, value: "p6uH7vTg5i", name: "ทายธงประเทศ", desc: "ดูภาพธงชาติแล้วเลือกชื่อประเทศให้ถูกต้อง", emoji: "<:game14:1566435496438145094>", emojiObj: { id: "1566435496438145094", name: "game14", animated: false }, isPremium: false, defaultChannelName: "🚩︲ทายธงประเทศ" },
-  { id: 16, value: "jS7PO64zKX", name: "นับจำนวนอีโมจิ", desc: "นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง", emoji: "<:game15:1566435515790528552>", emojiObj: { id: "1566435515790528552", name: "game15", animated: false }, isPremium: false, defaultChannelName: "🔢︲นับจำนวนอีโมจิ" },
+  { id: 3, value: "4fgpXxYeed", name: "สุ่มโจทย์คณิตศาสตร์", desc: "แก้โจทย์บวก ลบ คูณ ให้ถูกต้องและรวดเร็ว", emoji: "<:game3:1566435114437705858>", emojiObj: { id: "1566435114437705858", name: "game3", animated: false }, isPremium: false, defaultChannelName: "🎲︰สุ่มโจทย์คณิต" },
+  { id: 4, value: "jZCcBoveOM", name: "ทายคำจากคำใบ้", desc: "อ่านคำใบ้ 3 ข้อ แล้วทายคำตอบให้ถูกต้อง", emoji: "<:game4:1566435284005159022>", emojiObj: { id: "1566435284005159022", name: "game4", animated: false }, isPremium: false, defaultChannelName: "💡︰ทายคำจากคำใบ้" },
+  { id: 11, value: "k2qUFE5oKJ", name: "ฟังเสียงแล้วพิมพ์ตอบ (ไทย)", desc: "ฟังเสียงภาษาไทยแล้วพิมพ์คำศัพท์ที่ได้ยิน", emoji: "<:game11:1566435436568641638>", emojiObj: { id: "1566435436568641638", name: "game11", animated: false }, isPremium: true, defaultChannelName: "🔊︰ฟังเสียงตอบ-ไทย" },
+  { id: 5, value: "OR0JJEio3T", name: "ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)", desc: "ฟังเสียงภาษาอังกฤษแล้วพิมพ์คำศัพท์ที่ได้ยิน", emoji: "<:game5:1566435307635609630>", emojiObj: { id: "1566435307635609630", name: "game5", animated: false }, isPremium: true, defaultChannelName: "🔊︰ฟังเสียงตอบ-อังกฤษ" },
+  { id: 6, value: "BeEwG69L39", name: "พิมพ์คำต่อไปนี้ (ไทย)", desc: "แข่งพิมพ์คำหรือประโยคภาษาไทยตามภาพโจทย์", emoji: "<:game6:1566435330129793176>", emojiObj: { id: "1566435330129793176", name: "game6", animated: false }, isPremium: true, defaultChannelName: "✏️︰พิมพ์ตามคำ-ไทย" },
+  { id: 7, value: "NwXktr4n5S", name: "พิมพ์คำต่อไปนี้ (อังกฤษ)", desc: "แข่งพิมพ์คำหรือประโยคภาษาอังกฤษตามภาพโจทย์", emoji: "<:game7:1566435348882530388>", emojiObj: { id: "1566435348882530388", name: "game7", animated: false }, isPremium: true, defaultChannelName: "✏️︰พิมพ์ตามคำ-อังกฤษ" },
+  { id: 9, value: "59oWjpExQ5", name: "ทายคำแปลภาษาไทย", desc: "เลือกคำศัพท์ภาษาอังกฤษที่ตรงกับคำภาษาไทย", emoji: "<:game9:1566435385708511272>", emojiObj: { id: "1566435385708511272", name: "game9", animated: false }, isPremium: false, defaultChannelName: "🔤︰ทายคำแปล-ไทย" },
+  { id: 8, value: "9tmdhK25Dj", name: "ทายคำแปลภาษาอังกฤษ", desc: "เลือกคำแปลภาษาไทยที่ตรงกับคำศัพท์ภาษาอังกฤษ", emoji: "<:game8:1566435368213938317>", emojiObj: { id: "1566435368213938317", name: "game8", animated: false }, isPremium: false, defaultChannelName: "🔤︰ทายคำแปล-อังกฤษ" },
+  { id: 10, value: "dNMFmLLoQn", name: "เกมต่อคำ", desc: "เลือกคำมาต่อกับคำตั้งต้นให้เกิดเป็นคำที่มีความหมาย", emoji: "<:game10:1566435414867320972>", emojiObj: { id: "1566435414867320972", name: "game10", animated: false }, isPremium: false, defaultChannelName: "🔀︰เกมต่อคำ" },
+  { id: 12, value: "uOpyD7sATl", name: "จริงหรือเท็จ", desc: "อ่านข้อความแล้วเลือกว่าข้อความนั้นจริงหรือเท็จ", emoji: "<:game12:1566435456718078052>", emojiObj: { id: "1566435456718078052", name: "game12", animated: false }, isPremium: false, defaultChannelName: "⚖️︰จริงหรือเท็จ" },
+  { id: 13, value: "EgerlsN3Qi", name: "เรียงประโยคภาษาอังกฤษ", desc: "เรียงคำศัพท์ให้เป็นประโยคภาษาอังกฤษที่ถูกต้อง", emoji: "<:game13:1566435476741685259>", emojiObj: { id: "1566435476741685259", name: "game13", animated: false }, isPremium: true, defaultChannelName: "🧩︰เรียงประโยค-อังกฤษ" },
+  { id: 15, value: "p6uH7vTg5i", name: "ทายธงประเทศ", desc: "ดูภาพธงชาติแล้วเลือกชื่อประเทศให้ถูกต้อง", emoji: "<:game14:1566435496438145094>", emojiObj: { id: "1566435496438145094", name: "game14", animated: false }, isPremium: false, defaultChannelName: "🚩︰ทายธงประเทศ" },
+  { id: 16, value: "jS7PO64zKX", name: "นับจำนวนอีโมจิ", desc: "นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง", emoji: "<:game15:1566435515790528552>", emojiObj: { id: "1566435515790528552", name: "game15", animated: false }, isPremium: false, defaultChannelName: "🔢︰นับจำนวนอีโมจิ" },
 ]);
 
 const GAME_BY_ID = Object.fromEntries(WIZARD_GAMES_CATALOG.map((g) => [g.id, g]));
-const DEFAULT_CATEGORY_NAME = "🎮︲มินิเกม";
+const DEFAULT_CATEGORY_NAME = "🎮︰มินิเกม";
+const DEFAULT_GAME_CHANNEL_TOPIC = "🔥 โปรโมทดิสคอร์ดง่าย ๆ ฟรี! (𝐅𝐑𝐄𝐄)\nhttps://bearcafe4commu.vercel.app/";
 
 // In-Memory Sessions (15 min TTL)
 const setupSessions = new Map(); // msgId -> session
@@ -713,6 +714,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
         .create({
           name: g.defaultChannelName,
           type: ChannelType.GuildText,
+          topic: DEFAULT_GAME_CHANNEL_TOPIC,
           parent: targetCategory.id,
         })
         .catch((err) => {
@@ -1303,10 +1305,10 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
                   {
                     type: 8,
                     custom_id: `kuma_setv2_bind_select:${gameId}:${interaction.message?.id || ""}`,
-                    channel_types: [ChannelType.GuildText],
+                    channel_types: [ChannelType.GuildText, ChannelType.GuildForum, ChannelType.PublicThread],
                     min_values: 1,
                     max_values: 1,
-                    placeholder: "💬︲เลือกห้องข้อความที่จะเปิดเล่นเกมนี้ . . .",
+                    placeholder: "💬︲เลือกห้องข้อความ / ฟอรั่ม / โพสต์ที่จะเปิดเล่นเกมนี้ . . .",
                   },
                 ],
               },
@@ -1372,7 +1374,7 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
           components: [
             {
               type: 10,
-              content: `## ${KUMA_EMOJIS.KUMA_PENCIL}︲__\` เลือกห้องใหม่ ₊ ${game?.name || `เกม #${gameId}`} \`__\n- เลือกห้องข้อความที่ต้องการให้คุมะส่งโจทย์เกมนี้ด้านล่างเลยครับ`,
+              content: `## ${KUMA_EMOJIS.KUMA_PENCIL}︲__\` เลือกห้องใหม่ ₊ ${game?.name || `เกม #${gameId}`} \`__\n- เลือกห้องข้อความ, ฟอรั่ม (Forum) หรือโพสต์ (Thread) ที่ต้องการให้คุมะส่งโจทย์เกมนี้ด้านล่างเลยครับ`,
             },
             { type: 14, spacing: 1, divider: false },
             {
@@ -1381,10 +1383,10 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
                 {
                   type: 8,
                   custom_id: `kuma_setv2_bind_select:${gameId}:${interaction.message?.id || ""}`,
-                  channel_types: [ChannelType.GuildText],
+                  channel_types: [ChannelType.GuildText, ChannelType.GuildForum, ChannelType.PublicThread],
                   min_values: 1,
                   max_values: 1,
-                  placeholder: "💬︲เลือกห้องข้อความ . . .",
+                  placeholder: "💬︲เลือกห้องข้อความ / ฟอรั่ม / โพสต์ . . .",
                 },
               ],
             },
@@ -1404,12 +1406,46 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
       trackPremiumView("setting_bind_locked", guild, interaction.user?.id);
       return interaction.reply(buildPremiumUpsellV2());
     }
+    if (!(await safeDeferUpdate(interaction))) return;
     const channelId = interaction.values?.[0];
-    const targetCh = channelId ? guild.channels.cache.get(channelId) : null;
-    if (!targetCh) {
-      return interaction.update(
+    const selectedCh = channelId
+      ? guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+      : null;
+    if (!selectedCh) {
+      return safeEditReply(
+        interaction,
         buildKumaNoticeCard({ variant: "warning", title: "คุมะไม่พบห้องที่เลือกครับ ลองเลือกใหม่อีกครั้งนะครับ", ephemeral: false })
       );
+    }
+
+    let targetCh = selectedCh;
+    // ถ้าเลือก Forum Channel -> สร้างโพสต์ (Thread) ใหม่ใน Forum ให้อัตโนมัติแล้วผูกกับโพสต์นั้น
+    if (selectedCh.type === ChannelType.GuildForum) {
+      const createdThread = await selectedCh.threads
+        .create({
+          name: game?.defaultChannelName || `🎮︰เกม-${gameId}`,
+          message: {
+            content: `🎮 **ห้องเล่นมินิเกม ${game?.name || `#${gameId}`}** — สามารถเล่นและตอบคำถามในโพสต์นี้ได้เลยค่ะ!`,
+          },
+        })
+        .catch((err) => {
+          console.warn(`[kuma-setv2] create forum post error:`, err.message);
+          return null;
+        });
+
+      if (!createdThread) {
+        return safeEditReply(
+          interaction,
+          buildKumaNoticeCard({
+            variant: "warning",
+            title: "คุมะสร้างโพสต์ในฟอรั่มไม่สำเร็จครับ",
+            description: "ลองเช็กสิทธิ์ **Create Public Threads** / **Send Messages in Threads** ในฟอรั่มนั้นแล้วลองใหม่อีกครั้งนะครับ",
+            withSupportButton: true,
+            ephemeral: false,
+          })
+        );
+      }
+      targetCh = createdThread;
     }
 
     const prevState = await fetchGuildMinigameState(guild, supabase);
@@ -1451,7 +1487,8 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
       await mainEntry.message.edit(buildSettingGameDetailPayload(guild, updatedState, gameId)).catch(() => { });
     }
 
-    return interaction.update(
+    return safeEditReply(
+      interaction,
       buildKumaNoticeCard({
         variant: "success",
         title: `ผูกเกม ${GAME_BY_ID[gameId]?.name || `#${gameId}`} กับห้อง <#${targetCh.id}> และส่งโจทย์ให้แล้วครับ`,
@@ -1522,6 +1559,7 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     const createOpts = {
       name: game.defaultChannelName,
       type: ChannelType.GuildText,
+      topic: DEFAULT_GAME_CHANNEL_TOPIC,
     };
     if (targetParentId) {
       createOpts.parent = targetParentId;

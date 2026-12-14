@@ -21,6 +21,8 @@ const {
 } = require('../../features/minigames/questionBank');
 const { createTextImageBuffer, createSentenceBuilderImageBuffer } = require('../../features/minigames/canvasGenerator');
 const { trackGameWin, trackGameWrong } = require('../services/kumaAnalyticsService');
+const { getServerEntitlement, invalidateEntitlementCache } = require('../services/entitlementService');
+const { recordValidMinigameWin } = require('../services/kumaActivityRewardService');
 const {
   GAME_TYPES,
   GAME_TYPE_MAP,
@@ -249,116 +251,49 @@ const tenantPlanCache = new Map();
 const PLAN_CACHE_TTL_MS = 60 * 1000; // 60 วินาที
 
 /**
- * ดึงสถานะแผนสมาชิกของแต่ละ Guild (Standard vs Premium)
- * พร้อมระบบตรวจสอบวันหมดอายุแบบ Passive (Passive Expiry Check)
+ * ดึงสถานะแผนสมาชิกของแต่ละ Guild (Unified Entitlements: Standard vs Premium)
+ * อ่านจาก entitlementService.js เพื่อให้ Bot และ Web ใช้สิทธิ์เดียวกัน 100%
  */
 async function getTenantPlan(guildId, supabase, force = false) {
-  if (!guildId) return { plan: 'standard', expiresAt: null, status: 'active', isPremium: false };
-
-  if (!force && tenantPlanCache.has(guildId)) {
-    const cached = tenantPlanCache.get(guildId);
-    if (Date.now() - cached.cachedAt < PLAN_CACHE_TTL_MS) {
-      if (cached.expiresAt && new Date(cached.expiresAt).getTime() < Date.now()) {
-        return {
-          plan: 'standard',
-          expiresAt: cached.expiresAt,
-          status: 'expired',
-          isPremium: false,
-        };
-      }
-      return {
-        plan: cached.plan,
-        expiresAt: cached.expiresAt,
-        status: cached.status,
-        isPremium: cached.plan === 'premium',
-      };
-    }
-  }
-
-  if (!supabase) {
-    const defaultPlan = { plan: 'standard', expiresAt: null, status: 'active', isPremium: false };
-    tenantPlanCache.set(guildId, { ...defaultPlan, cachedAt: Date.now() });
-    return defaultPlan;
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from('tenant_configs')
-      .select('guild_id, plan, expires_at, status')
-      .eq('guild_id', guildId)
-      .maybeSingle();
-
-    if (error || !data) {
-      const defaultPlan = { plan: 'standard', expiresAt: null, status: 'active', isPremium: false };
-      tenantPlanCache.set(guildId, { ...defaultPlan, cachedAt: Date.now() });
-      return defaultPlan;
-    }
-
-    let plan = data.plan || 'standard';
-    const expiresAt = data.expires_at || null;
-    let status = data.status || 'active';
-
-    // ตรวจสอบวันหมดอายุแบบ Passive
-    if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
-      plan = 'standard';
-      status = 'expired';
-    }
-
-    const planInfo = {
-      plan,
-      expiresAt,
-      status,
-      isPremium: plan === 'premium',
-    };
-
-    tenantPlanCache.set(guildId, { ...planInfo, cachedAt: Date.now() });
-    return planInfo;
-  } catch (err) {
-    console.warn(`[kuma-minigames] getTenantPlan error for guild ${guildId}:`, err.message);
-    const defaultPlan = { plan: 'standard', expiresAt: null, status: 'active', isPremium: false };
-    tenantPlanCache.set(guildId, { ...defaultPlan, cachedAt: Date.now() });
-    return defaultPlan;
-  }
+  return getServerEntitlement(guildId, supabase, force);
 }
 
 function invalidateTenantPlanCache(guildId) {
-  if (guildId) {
-    tenantPlanCache.delete(guildId);
-  } else {
-    tenantPlanCache.clear();
-  }
+  tenantPlanCache.clear();
+  invalidateEntitlementCache(guildId);
 }
 
 /**
- * ตรวจสอบสิทธิ์การเปิด/เล่นมินิเกมตามระดับสมาชิก (Tier Validation)
+ * ตรวจสอบสิทธิ์การเปิด/เล่นมินิเกมตามระดับสมาชิก (Tier Validation - Data Driven)
  */
 async function validateGameAccess(guildId, targetGameId, supabase, currentEnabledCount = null) {
   const planInfo = await getTenantPlan(guildId, supabase);
 
-  if (planInfo.isPremium) {
-    return { allowed: true, plan: 'premium' };
+  if (planInfo.isPremium && planInfo.allowHeavyGames && (planInfo.maxMinigames || 99) >= 99) {
+    return { allowed: true, plan: planInfo.plan || 'premium' };
   }
 
   const numTargetGameId = Number(targetGameId);
+  const maxQuota = Number(planInfo.maxMinigames) || FREE_QUOTA_LIMIT;
 
-  // 1. Feature-Gating Check: ไม่อนุญาต Heavyweight Games สำหรับผู้ใช้ฟรี
-  if (HEAVYWEIGHT_GAMES.includes(numTargetGameId)) {
+  // 1. Feature-Gating Check: ไม่อนุญาต Heavyweight Games หากแผนไม่รองรับ
+  if (!planInfo.allowHeavyGames && HEAVYWEIGHT_GAMES.includes(numTargetGameId)) {
     return {
       allowed: false,
       reason: 'FEATURE_GATED',
-      plan: 'standard',
+      plan: planInfo.plan || 'standard',
       message: 'มินิเกมนี้เป็นเกมพิเศษ (มีรูปภาพการ์ด/ไฟล์เสียง) สำหรับสมาชิก Premium เท่านั้น',
     };
   }
 
-  // 2. Quota Check: โควตาฟรีเปิดได้สูงสุด 5 เกม
+  // 2. Quota Check: ตรวจสอบโควตาจำนวนเกมตามแผนใน server_plan_definitions
   if (currentEnabledCount !== null) {
-    if (currentEnabledCount >= FREE_QUOTA_LIMIT) {
+    if (currentEnabledCount >= maxQuota) {
       return {
         allowed: false,
         reason: 'QUOTA_EXCEEDED',
-        plan: 'standard',
-        message: `เซิร์ฟเวอร์เปิดใช้งานมินิเกมครบโควตาฟรีแล้ว (${FREE_QUOTA_LIMIT}/${FREE_QUOTA_LIMIT} เกม) กรุณาอัปเกรดเป็น Premium หรือปิดบางเกมก่อน`,
+        plan: planInfo.plan || 'standard',
+        message: `เซิร์ฟเวอร์เปิดใช้งานมินิเกมครบโควตาแล้ว (${maxQuota}/${maxQuota} เกม) กรุณาอัปเกรดเป็น Premium หรือปิดบางเกมก่อน`,
       };
     }
   } else if (supabase) {
@@ -1179,17 +1114,22 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
   if (DISABLED_MINIGAME_IDS.includes(numGameId)) return null;
   if (isExcludedGuild(guildId)) return null;
 
-  // ตรวจสอบสิทธิ์ของบอทในช่องปลายทางก่อนดำเนินการใดๆ (Permission Pre-flight Check)
+  // ตรวจสอบสิทธิ์ของบอทในช่องปลายทางก่อนดำเนินการใดๆ (รองรับทั้ง Text Channel และ Thread/Forum Post)
+  const isThread = typeof channel.isThread === "function" && channel.isThread();
+  if (isThread && channel.archived) {
+    await channel.setArchived(false).catch(() => {});
+  }
   const botMember = channel.guild?.members?.me || (channel.client?.user ? channel.guild?.members?.cache?.get(channel.client.user.id) : null);
   const permissions = channel.permissionsFor?.(botMember || client?.user);
   if (permissions) {
+    const sendPerm = isThread ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
     const hasView = permissions.has(PermissionFlagsBits.ViewChannel);
-    const hasSend = permissions.has(PermissionFlagsBits.SendMessages);
+    const hasSend = permissions.has(sendPerm);
     const hasEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
     if (!hasView || !hasSend || !hasEmbed) {
       const missing = [];
       if (!hasView) missing.push("ViewChannel");
-      if (!hasSend) missing.push("SendMessages");
+      if (!hasSend) missing.push(isThread ? "SendMessagesInThreads" : "SendMessages");
       if (!hasEmbed) missing.push("EmbedLinks");
       console.warn(
         `[kuma-minigames] ⚠️ ข้ามการสปอว์นโจทย์เกม #${gameId} บนห้อง #${channel.name || channel.id} (Guild ${guildId}): บอทขาดสิทธิ์ ${missing.join(", ")}`
@@ -1813,6 +1753,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
         const pointsPerWin = session.questionData?.rewardPoints || 10;
         bufferTenantPoints(guildId, message.author.id, pointsPerWin, 1);
         trackGameWin(session.gameId, message.guild, message.author.id);
+        recordValidMinigameWin(message.guild, message.author);
 
         // 2. สำหรับเกมฟังเสียง (เกม 5 และ 11): ลบการ์ด Component V2 ทิ้ง (เหลือข้อความไฟล์เสียง MP3 ไว้) แบบเดียวกับบอทหลัก
         if ((session.gameId === 5 || session.gameId === 11) && session.messageId) {
@@ -2173,6 +2114,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
         const pointsPerWin = questionData.rewardPoints || 10;
         bufferTenantPoints(guildId, user.id, pointsPerWin, 1);
         trackGameWin(targetGameId, interaction.guild, user.id);
+        recordValidMinigameWin(interaction.guild, user);
 
         const winnerDisplayName = interaction.member?.displayName || user.username;
         const winnerPayload = buildKumaWinnerPayload(
@@ -2365,6 +2307,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
         const pointsPerWin = session.questionData?.rewardPoints || 10;
         bufferTenantPoints(guildId, user.id, pointsPerWin, 1);
         trackGameWin(session.gameId, interaction.guild, user.id);
+        recordValidMinigameWin(interaction.guild, user);
 
         const winnerDisplayName = interaction.member?.displayName || user.username;
         const winnerPayload = buildKumaWinnerPayload(

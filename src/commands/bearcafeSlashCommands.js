@@ -520,6 +520,14 @@ const BEARCAFE_SLASH_COMMANDS = [
       },
     ],
   },
+
+  // 26. /อิโมจิ (Server Emoji Manager - Single Guild High Security)
+  {
+    name: "อิโมจิ",
+    description: "จัดการอิโมจิเซิร์ฟเวอร์ (แอดจาก emoji.gg / คัดลอก / ลบอิโมจิ)",
+    defaultMemberPermissions: PermissionFlagsBits.ManageEmojisAndStickers,
+    dmPermission: false,
+  },
 ];
 
 module.exports = {

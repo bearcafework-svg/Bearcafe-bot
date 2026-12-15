@@ -164,9 +164,9 @@ async function handleItemCommand(interaction, supabase) {
 
     await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
 
-    // ตรวจสอบโควตา: ธรรมดา (Standard) 10 ชิ้น / พรีเมียม (Premium) 30 ชิ้น
+    // ตรวจสอบโควตาจาก Unified Entitlements (ค่าเริ่มต้น: Standard 10 ชิ้น / Premium 30 ชิ้น)
     const planInfo = await getTenantPlan(interaction.guildId, supabase);
-    const maxQuota = planInfo.isPremium ? 30 : 10;
+    const maxQuota = Number(planInfo.maxStoreItems) || (planInfo.isPremium ? 30 : 10);
     const existingItems = await getGuildItems(supabase, interaction.guildId, false);
 
     if (existingItems.length >= maxQuota) {
@@ -1468,9 +1468,9 @@ async function handleItemInteraction(interaction, supabase, client) {
       session.stock = -1;
     }
 
-    // ตรวจสอบโควตา Standard 10 / Premium 30 อีกครั้งก่อนบันทึกจริง
+    // ตรวจสอบโควตาจาก Unified Entitlements อีกครั้งก่อนบันทึกจริง
     const planInfo = await getTenantPlan(interaction.guildId, supabase);
-    const maxQuota = planInfo.isPremium ? 30 : 10;
+    const maxQuota = Number(planInfo.maxStoreItems) || (planInfo.isPremium ? 30 : 10);
     const existingItems = await getGuildItems(supabase, interaction.guildId, false);
 
     if (existingItems.length >= maxQuota) {

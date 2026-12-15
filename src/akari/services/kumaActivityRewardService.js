@@ -97,26 +97,27 @@ async function sendOwnerRewardUnlockedDm(client, reward) {
           `- สิทธิ์ดันเซิร์ฟบนเว็บ︰**ลดคูลดาวน์เหลือ 3 วัน** ${boostExpTs ? `(ถึง <t:${boostExpTs}:R>)` : ""}`,
           `- โควตาพรีเมียมฟรีเดือนนี้︰ใช้ครบแล้ว (**${reward.earned_days_this_month}/${reward.monthly_quota} วัน**)`,
           "",
-          `-# ต้องการเปิดพรีเมียมต่อเนื่องครบ 30 วันแบบไม่สะดุด พร้อมปฏิทิน 3 กิจกรรมและระบบแจ้งเตือน? อัปเกรดเป็น Paid Premium ได้เลยครับ!`,
+          `-# ต้องการเปิดพรีเมียมต่อเนื่องครบ 30 วันแบบไม่สะดุด? อัปเกรดเป็น Paid Premium ได้เลยครับ!`,
         ]
       : [
           `- เซิร์ฟเวอร์︰**__${serverName}__**`,
           `- ยอดกิจกรรมวันนี้︰ผู้เล่นผ่านเกณฑ์ **${reward.qualified_players} คน** • ตอบถูกนับรวม **${reward.counted_wins} ข้อ** (Streak **${reward.streak_days} วัน**)`,
           `- พรีเมียมบอทคุมะ︰**+1 วัน** ${earnedExpTs ? `(หมดอายุ <t:${earnedExpTs}:F> / <t:${earnedExpTs}:R>)` : ""}`,
           `- โควตาฟรีเดือนนี้︰**${reward.earned_days_this_month}/${reward.monthly_quota} วัน** *(สะสมล่วงหน้าได้สูงสุด ${REWARD_RULES.ROLLING_CAP_DAYS} วัน)*`,
-          `- สิทธิ์บนเว็บ Bear Café︰**ดันเซิร์ฟได้ทุก 3 วัน** + **ปฏิทินกิจกรรมสูงสุด 3 รายการ & แจ้งเตือนก่อนเริ่ม 30 นาที**`,
+          `- สิทธิ์บนเว็บ Bear Café︰**ดันเซิร์ฟได้ทุก 3 วัน**`,
           "",
-          `-# 💡 เคล็ดลับ: ใช้คำสั่ง \`/ไอเทม เพิ่ม\` เพื่อตั้งของรางวัลให้สมาชิก หรือลงตารางกิจกรรมบนปฏิทินเว็บเพื่อดึงคนใหม่เข้าเซิร์ฟ!`,
+          `-# 💡 เคล็ดลับ: ใช้คำสั่ง \`/ไอเทม เพิ่ม\` เพื่อตั้งของรางวัลให้สมาชิกครับ!`,
         ];
 
     const buttons = [
-      {
-        type: 2,
-        style: 5,
-        label: "︲ไปหน้าปฏิทินกิจกรรม",
-        emoji: { id: "1569807842242728026", name: "391906fire", animated: true },
-        url: `${WEB_BASE_URL}/calendar`,
-      },
+      // Temporarily hidden: /calendar button
+      // {
+      //   type: 2,
+      //   style: 5,
+      //   label: "︲ไปหน้าปฏิทินกิจกรรม",
+      //   emoji: { id: "1569807842242728026", name: "391906fire", animated: true },
+      //   url: `${WEB_BASE_URL}/calendar`,
+      // },
       {
         type: 2,
         style: 5,
@@ -283,13 +284,14 @@ async function checkExpiringEarnedPremiums() {
                         emoji: { id: "1358584609087946867", name: "50121checkmark", animated: false },
                         url: SUPPORT_SERVER_URL,
                       },
-                      {
-                        type: 2,
-                        style: 5,
-                        label: "︲เปิดปฏิทินกิจกรรม",
-                        emoji: { id: "1569807842242728026", name: "391906fire", animated: true },
-                        url: `${WEB_BASE_URL}/calendar`,
-                      },
+                      // Temporarily hidden: /calendar button
+                      // {
+                      //   type: 2,
+                      //   style: 5,
+                      //   label: "︲เปิดปฏิทินกิจกรรม",
+                      //   emoji: { id: "1569807842242728026", name: "391906fire", animated: true },
+                      //   url: `${WEB_BASE_URL}/calendar`,
+                      // },
                     ],
                   },
                 ],

@@ -20,7 +20,7 @@ let workerPausedUntil = 0;
 async function startVoiceLogWorker() {
   console.log("[voiceLogWorker] ⚙️ Background Voice Log Worker started.");
   
-  // รันตรวจสอบ Queue ทุกๆ 10 วินาที เพื่อรวบรวมเป็น Batch ประหยัด HTTP Request
+  // รันตรวจสอบ Queue ทุกๆ 60 วินาที เพื่อรวบรวมเป็น Batch ประหยัด HTTP Request & Supabase Log Ingestion
   setInterval(async () => {
     if (isProcessing) return;
     if (Date.now() < workerPausedUntil) return;
@@ -117,7 +117,7 @@ async function startVoiceLogWorker() {
     } finally {
       isProcessing = false;
     }
-  }, 30000);
+  }, 60000);
 }
 
 module.exports = { startVoiceLogWorker };

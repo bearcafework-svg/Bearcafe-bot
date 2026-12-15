@@ -1555,7 +1555,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
       flushAllTenantPoints(supabase).catch((err) =>
         console.error('[kuma-minigames] Periodic flushAllTenantPoints error:', err.message)
       );
-    }, 20000);
+    }, 60000);
     if (typeof scoreFlushTimer.unref === 'function') {
       scoreFlushTimer.unref();
     }

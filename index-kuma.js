@@ -83,6 +83,16 @@ const {
   setupDiscoveryNotifyListener,
 } = require("./src/akari/services/discoveryNotifyService");
 const {
+  setupKumaActivityReward,
+  flushActivityRewards,
+} = require("./src/akari/services/kumaActivityRewardService");
+const {
+  setupEventReminderService,
+} = require("./src/akari/services/eventReminderService");
+const {
+  handlePremiumMissionCommand,
+} = require("./src/akari/commands/premiumMissionCommands");
+const {
   handleKumaHealingCommand,
   handleKumaHealingButton,
   handleKumaHealingModalSubmit,
@@ -214,6 +224,8 @@ const slashCommandRoutes = new Map([
   ["ขอกำลังใจ", (i) => handleKumaHealingCommand(i, kumaSupabase, client)],
   ["ไอเทม", (i) => handleItemCommand(i, kumaSupabase)],
   ["item", (i) => handleItemCommand(i, kumaSupabase)],
+  // Temporarily disabled: /calendar & /ภารกิจพรีเมียม
+  // ["ภารกิจพรีเมียม", (i) => handlePremiumMissionCommand(i, kumaSupabase)],
 ]);
 
 const buttonRoutes = [
@@ -468,6 +480,11 @@ client.once("clientReady", () => {
   // 7.4 เริ่มระบบเก็บสถิติการใช้งาน Kuma Bot (RAM Buffer + Batch Flush 5 นาที)
   if (kumaSupabase) {
     setupKumaAnalytics(client, kumaSupabase);
+    setupKumaActivityReward(client, kumaSupabase);
+    // Temporarily disabled: /calendar Event Reminder Service (saves ~720 polls/day too)
+    // if (!isDev) {
+    //   setupEventReminderService(client, kumaSupabase);
+    // }
   }
 });
 
@@ -534,6 +551,7 @@ async function gracefulShutdown(signal) {
       console.log("💾 [KumaBot] กำลัง Flush คะแนนและสถิติที่ค้างใน RAM ทั้งหมดลง Supabase...");
       await flushAllTenantPoints(kumaSupabase);
       await flushKumaAnalytics();
+      await flushActivityRewards();
       console.log("✅ [KumaBot] Flush คะแนนและสถิติสำเร็จเรียบร้อย");
     }
     console.log("🔌 [KumaBot] กำลังตัดการเชื่อมต่อ Discord Client...");

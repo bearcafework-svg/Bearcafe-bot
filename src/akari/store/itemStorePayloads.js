@@ -19,7 +19,7 @@ const INFO_EMOJI = "📦";
  * @param {string} emojiStr
  * @returns {object} { name, id?, animated? }
  */
-function parseEmojiForDiscord(emojiStr) {
+function parseEmojiForDiscord(emojiStr, client = null) {
   const fallback = { id: "1548976664090779650", name: "strawberryv2", animated: false };
   if (!emojiStr || typeof emojiStr !== "string") {
     return fallback;
@@ -30,9 +30,14 @@ function parseEmojiForDiscord(emojiStr) {
   // 1. รองรับทั้งกรณีที่เป็น custom emoji ล้วน หรือมีข้อความต่อท้าย (เช่น "<:coin:123> เหรียญ")
   const customMatch = trimmed.match(/<(a)?:([a-zA-Z0-9_]+):([0-9]+)>/);
   if (customMatch) {
+    const emojiId = customMatch[3];
+    // ถ้ามี client และบอทไม่เห็นอิโมจินี้ในแคช (ถูกลบหรืออยู่คนละเซิร์ฟ) -> fallback
+    if (client?.emojis?.cache && !client.emojis.cache.has(emojiId)) {
+      return fallback;
+    }
     return {
       name: customMatch[2],
-      id: customMatch[3],
+      id: emojiId,
       animated: Boolean(customMatch[1]),
     };
   }
@@ -58,7 +63,7 @@ function parseEmojiForDiscord(emojiStr) {
 function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY_EMOJI, bannerUrl = null) {
   const serverName = guild?.name || "Server";
   const totalItems = items.length;
-  const strawberryEmoji = parseEmojiForDiscord(currencyEmoji || DEFAULT_CURRENCY_EMOJI);
+  const strawberryEmoji = parseEmojiForDiscord(currencyEmoji || DEFAULT_CURRENCY_EMOJI, guild?.client || null);
   const safeBannerUrl =
     typeof bannerUrl === "string" && /^https?:\/\/\S+$/i.test(bannerUrl.trim())
       ? bannerUrl.trim()

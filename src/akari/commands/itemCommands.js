@@ -415,20 +415,34 @@ async function syncMarketMessages(guild, supabase) {
     if (existingMessages.length === 0) return;
 
     const items = await getGuildItems(supabase, guild.id, true, true);
-    const payloads = buildMarketPayloads(
+    let payloads = buildMarketPayloads(
       guild,
       items,
       storeConfig?.currency_emoji,
       storeConfig?.banner_url || null
     );
+    let fallbackPayloads = null;
 
     const updatedMessageIds = [];
     const maxLen = Math.max(existingMessages.length, payloads.length);
     for (let i = 0; i < maxLen; i++) {
       if (i < payloads.length && i < existingMessages.length) {
-        await existingMessages[i].edit(payloads[i]).catch((err) =>
-          console.warn(`[syncMarketMessages] Failed to edit msg ${existingMessages[i].id}:`, err.message)
-        );
+        try {
+          await existingMessages[i].edit(payloads[i]);
+        } catch (err) {
+          if (String(err?.message || "").includes("COMPONENT_INVALID_EMOJI")) {
+            if (!fallbackPayloads) {
+              fallbackPayloads = buildMarketPayloads(guild, items, null, storeConfig?.banner_url || null);
+            }
+            if (fallbackPayloads[i]) {
+              await existingMessages[i].edit(fallbackPayloads[i]).catch((fbErr) =>
+                console.warn(`[syncMarketMessages] Fallback edit failed for msg ${existingMessages[i].id}:`, fbErr.message)
+              );
+            }
+          } else {
+            console.warn(`[syncMarketMessages] Failed to edit msg ${existingMessages[i].id}:`, err.message);
+          }
+        }
         updatedMessageIds.push(existingMessages[i].id);
       } else if (i < payloads.length && i >= existingMessages.length) {
         const newMsg = await channel.send(payloads[i]).catch(() => null);

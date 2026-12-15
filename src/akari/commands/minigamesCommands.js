@@ -2292,9 +2292,30 @@ async function handleSettingCurrencyModalSubmit(interaction, supabase) {
 
   // ตรวจสอบความถูกต้องของอิโมจิ
   // รองรับ Discord Custom Emoji (<:name:id> หรือ <a:name:id>) หรือ Unicode Emoji เดี่ยวแท้ๆ เท่านั้น (ห้ามปนข้อความ/หลายตัว)
-  const isCustomEmoji = /^<a?:[a-zA-Z0-9_]+:\d+>$/.test(input);
+  const customMatch = input.match(/^<a?:[a-zA-Z0-9_]+:(\d+)>$/);
+  const isCustomEmoji = Boolean(customMatch);
   const isUnicodeEmoji =
     /^\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)*$/u.test(input);
+
+  if (isCustomEmoji && customMatch?.[1] && !interaction.client.emojis.cache.has(customMatch[1])) {
+    return interaction.reply({
+      flags: MessageFlags.Ephemeral | FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content:
+                `## <:lowwarning:1548772721679278180>︲__\` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ บอทไม่พบอิโมจินี้ 𓂃 \`__\n` +
+                `> อิโมจิ \`${input}\` อยู่คนละเซิร์ฟเวอร์ที่บอทคุมะไม่ได้อยู่ หรือถูกลบไปแล้วค่ะ\n` +
+                `> กรุณาใช้อิโมจิที่มีในเซิร์ฟเวอร์นี้ หรือใช้ **อิโมจิมาตรฐาน** (เช่น 🍓, 🪙, 💎) แทนนะคะ`,
+            },
+          ],
+        },
+      ],
+    });
+  }
 
   if (!isCustomEmoji && !isUnicodeEmoji) {
     return interaction.reply({

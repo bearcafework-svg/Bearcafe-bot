@@ -57,6 +57,11 @@ const SAMPLE_PREVIEW_QUESTIONS = {
     answer: "42",
     difficulty: "easy",
   },
+  17: {
+    wordOrQuestion: "2x + 5 = 15  (x = ?)",
+    answer: "5",
+    difficulty: "easy",
+  },
   4: {
     wordOrQuestion: "สัตว์เลี้ยงยอดนิยม",
     hints: ["มี 4 ขา ร้องเหมียวๆ", "ชอบกินปลาทู", "ชอบนอนคลอเคลีย"],

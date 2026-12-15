@@ -11,6 +11,7 @@ const { MessageFlags } = require("discord.js");
 const { isExcludedGuild } = require("../filters/guildIgnoreFilter");
 const { invalidateEntitlementCache, getServerEntitlement } = require("./entitlementService");
 
+const ACTIVITY_REWARD_ENABLED = false; // ปิดระบบชั่วคราว (ตั้งเป็น true เพื่อเปิดใช้งานอีกครั้ง)
 const FLUSH_INTERVAL_MS = 5 * 60 * 1000; // ทุก 5 นาที
 const EXPIRY_WARN_INTERVAL_MS = 6 * 60 * 60 * 1000; // ทุก 6 ชั่วโมง
 const MIN_ACCOUNT_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 วัน
@@ -47,6 +48,7 @@ function getBangkokDateStr(date = new Date()) {
  * @param {import('discord.js').User|null} user
  */
 function recordValidMinigameWin(guild, user) {
+  if (!ACTIVITY_REWARD_ENABLED) return;
   if (!guild?.id || !user?.id) return;
   if (user.bot) return;
   if (isExcludedGuild(guild.id)) return;
@@ -163,7 +165,7 @@ async function sendOwnerRewardUnlockedDm(client, reward) {
  * ส่งข้อมูลสะสมใน RAM ขึ้น Supabase เพื่อประมวลผลและปลดล็อกรางวัลอัตโนมัติ
  */
 async function flushActivityRewards() {
-  if (!supabaseRef || isFlushing || pendingActivityBuffer.size === 0) return;
+  if (!ACTIVITY_REWARD_ENABLED || !supabaseRef || isFlushing || pendingActivityBuffer.size === 0) return;
 
   isFlushing = true;
   const batch = [];
@@ -376,6 +378,11 @@ async function getGuildActivityProgress(guildId, supabase) {
 }
 
 function setupKumaActivityReward(client, supabase) {
+  if (!ACTIVITY_REWARD_ENABLED) {
+    console.log("⏸️ [kumaActivityReward] ปิดระบบ Active-to-Earn Premium & 3-Day Web Boost ชั่วคราว");
+    return () => {};
+  }
+
   clientRef = client;
   supabaseRef = supabase;
 

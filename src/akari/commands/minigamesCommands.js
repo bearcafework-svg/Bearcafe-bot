@@ -102,18 +102,31 @@ async function getTenantPenaltyConfig(supabase, guildId) {
 
   let cooldownStr = "10s";
   let penaltyTemplate = "## <:68440x:1358584606911369226> {user} ตอบไม่ถูก โดนหัก {emoji} **{point}** ติดคูลดาวน์ {cooldown}";
+  let skipCost = 10;
 
   if (supabase) {
     try {
-      const { data } = await supabase
+      let { data, error } = await supabase
         .from("tenant_configs")
-        .select("minigame_wrong_cooldown, minigame_penalty_template")
+        .select("minigame_wrong_cooldown, minigame_penalty_template, minigame_skip_cost")
         .eq("guild_id", guildId)
         .maybeSingle();
+
+      if (error && /minigame_skip_cost/i.test(error.message || "")) {
+        const retry = await supabase
+          .from("tenant_configs")
+          .select("minigame_wrong_cooldown, minigame_penalty_template")
+          .eq("guild_id", guildId)
+          .maybeSingle();
+        data = retry.data;
+      }
 
       if (data) {
         if (data.minigame_wrong_cooldown) cooldownStr = data.minigame_wrong_cooldown;
         if (data.minigame_penalty_template) penaltyTemplate = data.minigame_penalty_template;
+        if (data.minigame_skip_cost != null && !Number.isNaN(Number(data.minigame_skip_cost))) {
+          skipCost = Math.max(0, Math.min(10000, Number(data.minigame_skip_cost)));
+        }
       }
     } catch (err) {
       console.warn(`[getTenantPenaltyConfig] Error loading for guild ${guildId}:`, err.message);
@@ -124,9 +137,14 @@ async function getTenantPenaltyConfig(supabase, guildId) {
     cooldownStr,
     penaltyTemplate,
     cooldownMs: parseCooldownMs(cooldownStr),
+    skipCost,
   };
   tenantPenaltyConfigCache.set(guildId, config);
   return config;
+}
+
+function invalidateTenantPenaltyConfigCache(guildId) {
+  if (guildId) tenantPenaltyConfigCache.delete(guildId);
 }
 
 const DEFAULT_ACCESSORY = {
@@ -204,8 +222,8 @@ function buildCategoryNotFoundPayload() {
             type: 10,
             content:
               `## <:warning_1:1562067612135981217>︲__\` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ไม่พบหมวดหมู่ที่เลือก 𓂃 \`__\n` +
-              `> หมวดหมู่ที่คุณเลือกไว้ในขั้นตอนตั้งค่าถูกลบไปแล้วหรือไม่สามารถเข้าถึงได้ค่ะ 🐻\n` +
-              `> เพื่อป้องกันการสร้างห้องผิดที่ กรุณาใช้คำสั่ง \`/setup-games\` เพื่อเลือกหมวดหมู่อีกครั้ง หรือเลือกเป็น **"✨ สร้างหมวดหมู่ใหม่อัตโนมัติ"** นะคะ <:cuteplant:1152834055528783872>`,
+              `> หมวดหมู่ที่คุณเลือกไว้ในขั้นตอนตั้งค่าถูกลบไปแล้วหรือไม่สามารถเข้าถึงได้ครับ 🐻\n` +
+              `> เพื่อป้องกันการสร้างห้องผิดที่ กรุณาใช้คำสั่ง \`/setup-games\` เพื่อเลือกหมวดหมู่อีกครั้ง หรือเลือกเป็น **"✨ สร้างหมวดหมู่ใหม่อัตโนมัติ"** นะครับ <:cuteplant:1152834055528783872>`,
           },
         ],
       },
@@ -216,6 +234,15 @@ function buildCategoryNotFoundPayload() {
 const DEFAULT_GAMES_CATEGORY_NAME = "🎮・โซนมินิเกม (Kuma bot)";
 
 const SETUP_GAMES_CATALOG = [
+  {
+    id: 17,
+    value: "eq17MathSeqK",
+    label: "แก้สมการ & ลำดับคณิต (🔔ใหม่)",
+    description: "แก้สมการหาค่า x และเติมตัวเลขในลำดับอนุกรม",
+    emoji: { name: "🧮" },
+    isPremium: false,
+    defaultChannelName: "🧮︰แก้สมการ-คณิต",
+  },
   {
     id: 15,
     value: "p6uH7vTg5i",
@@ -369,6 +396,7 @@ const KUMA_GAME_NAMES = {
   13: "🧩︲เรียงประโยคภาษาอังกฤษ",
   15: "🚩︲ทายธงประเทศ (⭐ใหม่)",
   16: "🔢︲นับจำนวนอีโมจิ (⭐ใหม่)",
+  17: "🧮︲แก้สมการ & ลำดับคณิต (⭐ใหม่)",
 };
 
 const AKARI_GAME_NAMES = KUMA_GAME_NAMES;
@@ -394,6 +422,7 @@ const GAME_DESCRIPTIONS = {
   13: DEFAULT_GAME_CHANNEL_DESC,
   15: DEFAULT_GAME_CHANNEL_DESC,
   16: DEFAULT_GAME_CHANNEL_DESC,
+  17: DEFAULT_GAME_CHANNEL_DESC,
 };
 
 const {
@@ -939,7 +968,7 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium, failedC
 
   const failedText =
     Array.isArray(failedChannels) && failedChannels.length > 0
-      ? `\n\n> ⚠️ **สร้างห้องไม่สำเร็จ (${failedChannels.length} เกม):** ${failedChannels.join(", ")}\n> กรุณาตรวจสอบสิทธิ์ \`Manage Channels\` / \`View Channel\` ในหมวดหมู่ หรือใช้คำสั่ง \`/ตั้งค่าเกม\` เพื่อผูกห้องเองค่ะ`
+      ? `\n\n> ⚠️ **สร้างห้องไม่สำเร็จ (${failedChannels.length} เกม):** ${failedChannels.join(", ")}\n> กรุณาตรวจสอบสิทธิ์ \`Manage Channels\` / \`View Channel\` ในหมวดหมู่ หรือใช้คำสั่ง \`/ตั้งค่าเกม\` เพื่อผูกห้องเองครับ`
       : "";
 
   const actionButtons = [];
@@ -987,7 +1016,7 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium, failedC
           {
             type: 10,
             content:
-              "## <:50121checkmark:1358584609087946867>︲__` 𝖲𝖾𝗍𝗎𝗉 𝖼𝗈𝗆𝗉𝗅𝖾𝗍𝖾 ₊ ติดตั้งมินิเกมสำเร็จ! 𓂃 `__\n-# คุมะติดตั้งระบบมินิเกมเรียบร้อยแล้ว ตอนนี้คุณสามารถเริ่มสนุกกับเกมต่าง ๆ ได้ทันที ดูรายละเอียดและวิธีเล่นได้จากด้านล่างเลยค่ะ <:cuteplant:1152834055528783872>",
+              "## <:50121checkmark:1358584609087946867>︲__` 𝖲𝖾𝗍𝗎𝗉 𝖼𝗈𝗆𝗉𝗅𝖾𝗍𝖾 ₊ ติดตั้งมินิเกมสำเร็จ! 𓂃 `__\n-# คุมะติดตั้งระบบมินิเกมเรียบร้อยแล้ว ตอนนี้คุณสามารถเริ่มสนุกกับเกมต่าง ๆ ได้ทันที ดูรายละเอียดและวิธีเล่นได้จากด้านล่างเลยครับ <:cuteplant:1152834055528783872>",
           },
           {
             type: 14,
@@ -2308,8 +2337,8 @@ async function handleSettingCurrencyModalSubmit(interaction, supabase) {
               type: 10,
               content:
                 `## <:lowwarning:1548772721679278180>︲__\` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ บอทไม่พบอิโมจินี้ 𓂃 \`__\n` +
-                `> อิโมจิ \`${input}\` อยู่คนละเซิร์ฟเวอร์ที่บอทคุมะไม่ได้อยู่ หรือถูกลบไปแล้วค่ะ\n` +
-                `> กรุณาใช้อิโมจิที่มีในเซิร์ฟเวอร์นี้ หรือใช้ **อิโมจิมาตรฐาน** (เช่น 🍓, 🪙, 💎) แทนนะคะ`,
+                `> อิโมจิ \`${input}\` อยู่คนละเซิร์ฟเวอร์ที่บอทคุมะไม่ได้อยู่ หรือถูกลบไปแล้วครับ\n` +
+                `> กรุณาใช้อิโมจิที่มีในเซิร์ฟเวอร์นี้ หรือใช้ **อิโมจิมาตรฐาน** (เช่น 🍓, 🪙, 💎) แทนนะครับ`,
             },
           ],
         },
@@ -2517,7 +2546,7 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
               type: 10,
               content:
                 "## <:lowwarning:1548772721679278180>︲__` 𝖶𝖺𝗋𝗇𝗂𝗇𝗀 ₊ ข้อความแจ้งเตือนไม่ถูกต้อง 𓂃 `__\n" +
-                "> ⚠️ ข้อความบทลงโทษต้องยาวไม่เกิน **500 ตัวอักษร** และห้ามมี `@everyone` หรือ `@here` ค่ะ",
+                "> ⚠️ ข้อความบทลงโทษต้องยาวไม่เกิน **500 ตัวอักษร** และห้ามมี `@everyone` หรือ `@here` ครับ",
             },
           ],
         },
@@ -2579,10 +2608,12 @@ async function handleSettingCooldownModalSubmit(interaction, supabase) {
   }
 
   // Update In-Memory cache หลัง DB สำเร็จแล้ว
+  const prevCfg = tenantPenaltyConfigCache.get(interaction.guildId);
   const newConfig = {
     cooldownStr: normalizedCooldown,
     penaltyTemplate: templateRaw,
     cooldownMs,
+    skipCost: prevCfg?.skipCost ?? 10,
   };
   tenantPenaltyConfigCache.set(interaction.guildId, newConfig);
 
@@ -3860,7 +3891,7 @@ async function handleRemoveGame(interaction, supabase) {
                   type: 10,
                   content:
                     `## <:lowwarning:1548772721679278180>︲__\` 𝖴𝗇𝗅𝗂𝗇𝗄 𝗀𝖺𝗆𝖾 𝖼𝗁𝖺𝗇𝗇𝖾𝗅 𓂃 \`__\n` +
-                    `# มินิเกม **${gameName}** ไม่ได้เปิดใช้งานอยู่ในห้องใดเลยในเซิร์ฟเวอร์นี้ค่ะ\n` +
+                    `# มินิเกม **${gameName}** ไม่ได้เปิดใช้งานอยู่ในห้องใดเลยในเซิร์ฟเวอร์นี้ครับ\n` +
                     `-# <<< กรุณาเลือกมินิเกมที่เปิดใช้งานอยู่จากรายการที่แนะนำ >>>`,
                 },
               ],
@@ -4430,6 +4461,7 @@ module.exports = {
   AKARI_GAME_NAMES,
   KUMA_GAME_NAMES: AKARI_GAME_NAMES,
   GAME_DESCRIPTIONS,
+  invalidateTenantPenaltyConfigCache,
   AKARI_SLASH_COMMANDS,
   KUMA_SLASH_COMMANDS: AKARI_SLASH_COMMANDS,
   KUMA_REVEAL_ALLOWED_GUILD_ID,

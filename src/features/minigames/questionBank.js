@@ -15,9 +15,12 @@ function shuffleArray(array) {
 }
 
 // Generate Math Problem (Game 3)
-function generateMathProblem() {
+function generateMathProblem(targetDifficulty = 'all') {
   const difficulties = ["easy", "medium", "hard"];
-  const diff = difficulties[Math.floor(Math.random() * difficulties.length)];
+  const normalized = String(targetDifficulty || 'all').toLowerCase();
+  const diff = difficulties.includes(normalized)
+    ? normalized
+    : difficulties[Math.floor(Math.random() * difficulties.length)];
 
   let num1, num2, op, answer, rewardPoints, diffLabel;
 
@@ -66,6 +69,95 @@ function generateMathProblem() {
     questionStr: `${num1} ${op} ${num2} = ?`,
     wordOrQuestion: `${num1} ${op} ${num2} = ?`,
     answer: String(answer)
+  };
+}
+
+// Generate Advanced Equation / Order-of-Operations Problem (Game 17)
+function generateEquationProblem(targetDifficulty = 'all') {
+  const difficulties = ["easy", "medium", "hard"];
+  const normalized = String(targetDifficulty || 'all').toLowerCase();
+  const diff = difficulties.includes(normalized)
+    ? normalized
+    : difficulties[Math.floor(Math.random() * difficulties.length)];
+
+  const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+  let questionStr = "";
+  let answer = 0;
+  let diffLabel = "ง่าย";
+
+  if (diff === "easy") {
+    diffLabel = "ง่าย";
+    const x = randInt(2, 18);
+    const mode = randInt(1, 3);
+    if (mode === 1) {
+      const a = randInt(3, 25);
+      questionStr = `จงหาค่า x:  x + ${a} = ${x + a}`;
+      answer = x;
+    } else if (mode === 2) {
+      const a = randInt(3, 20);
+      questionStr = `จงหาค่า x:  x - ${a} = ${x}`;
+      answer = x + a;
+    } else {
+      const a = randInt(2, 9);
+      questionStr = `จงหาค่า x:  ${a}x = ${a * x}`;
+      answer = x;
+    }
+  } else if (diff === "medium") {
+    diffLabel = "ปานกลาง";
+    const mode = randInt(1, 3);
+    if (mode === 1) {
+      const a = randInt(2, 6);
+      const x = randInt(2, 12);
+      const b = randInt(2, 15);
+      questionStr = `จงหาค่า x:  ${a}x + ${b} = ${a * x + b}`;
+      answer = x;
+    } else if (mode === 2) {
+      const a = randInt(2, 6);
+      const x = randInt(3, 12);
+      const b = randInt(1, a * x - 1);
+      questionStr = `จงหาค่า x:  ${a}x - ${b} = ${a * x - b}`;
+      answer = x;
+    } else {
+      const a = randInt(3, 18);
+      const b = randInt(2, 9);
+      const c = randInt(2, 9);
+      questionStr = `${a} + ${b} × ${c} = ?`;
+      answer = a + b * c;
+    }
+  } else {
+    diffLabel = "ยาก";
+    const mode = randInt(1, 3);
+    if (mode === 1) {
+      const a = randInt(2, 5);
+      const x = randInt(2, 10);
+      const b = randInt(2, 8);
+      questionStr = `จงหาค่า x:  ${a}(x + ${b}) = ${a * (x + b)}`;
+      answer = x;
+    } else if (mode === 2) {
+      const c = randInt(2, 4);
+      const a = c + randInt(1, 4);
+      const x = randInt(2, 10);
+      const b = randInt(1, 10);
+      const d = (a - c) * x + b;
+      questionStr = `จงหาค่า x:  ${a}x + ${b} = ${c}x + ${d}`;
+      answer = x;
+    } else {
+      const a = randInt(4, 12);
+      const b = randInt(3, 9);
+      const c = randInt(2, 6);
+      const d = randInt(2, 15);
+      questionStr = `(${a} + ${b}) × ${c} - ${d} = ?`;
+      answer = (a + b) * c - d;
+    }
+  }
+
+  return {
+    gameId: 17,
+    difficulty: diffLabel,
+    rewardPoints: 10,
+    questionStr,
+    wordOrQuestion: questionStr,
+    answer: String(answer),
   };
 }
 
@@ -716,8 +808,12 @@ function invalidateQuestionCache(tableName = null) {
  */
 async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptions = {}) {
   const targetId = Number(gameId);
+  const requestedDiff = String(gameSettings?.difficulty_mode || queryOptions?.difficulty_mode || 'all').toLowerCase();
   if (targetId === 3) {
-    return generateMathProblem();
+    return generateMathProblem(requestedDiff);
+  }
+  if (targetId === 17) {
+    return generateEquationProblem(requestedDiff);
   }
   if (targetId === 15) {
     return generateFlagProblem();
@@ -837,8 +933,14 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       const cleanW = word.replace(/\s+/g, '').trim();
       const len = getGraphemeClusters(cleanW).length;
       if (len <= 3 || len > 8) return null;
-      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป' };
+      const diffKey = len <= 5 ? 'easy' : len === 6 ? 'medium' : 'hard';
+      const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
+      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
+    if (['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => c.difficultyKey === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
     if (candidates.length === 0) return null;
   } else if (targetId === 2) {
     // Game 2 (Fill-in-the-Blank English): extract single English words (length 4-10)
@@ -870,8 +972,14 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
 
       const cleanW = String(word).trim().replace(/_/g, '').replace(/\s+/g, ' ');
       if (cleanW.length < 3) return null;
-      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General' };
+      const diffKey = cleanW.length <= 6 ? 'easy' : cleanW.length <= 10 ? 'medium' : 'hard';
+      const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
+      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
+    if (['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => c.difficultyKey === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
     if (candidates.length === 0) return null;
   } else if (targetId === 5) {
     // Game 5 (Standalone English Audio)
@@ -894,6 +1002,10 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     allTranslations = [...candidates];
   } else {
     candidates = questionsPool;
+    if (targetId === 4 && ['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => String(c.difficulty || 'medium').toLowerCase() === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
   }
 
   if (candidates.length === 0) {
@@ -952,11 +1064,13 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, '').trim();
     wordOrQuestion = clean;
     answer = clean;
+    difficulty = selected.difficulty || 'ปานกลาง';
   } else if (targetId === 7) {
     let clean = (selected.answer && !selected.answer.includes('_')) ? selected.answer : selected.word_or_question;
     clean = String(clean || '').replace(/_/g, '').replace(/\s+/g, ' ').trim();
     wordOrQuestion = clean;
     answer = clean;
+    difficulty = selected.difficulty || 'ปานกลาง';
   }
   if (targetId === 4) {
     const diff = selected.difficulty || "medium";
@@ -1269,6 +1383,7 @@ function generateHint(gameId, questionData, hintLevel, previousHintData = null) 
 module.exports = {
   getNextQuestion,
   generateMathProblem,
+  generateEquationProblem,
   generateFlagProblem,
   generateEmojiCountingProblem,
   maskWord,

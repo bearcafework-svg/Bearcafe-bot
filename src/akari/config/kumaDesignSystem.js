@@ -169,6 +169,7 @@ const KUMA_GAME_PREVIEW_IMAGES = Object.freeze({
   13: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116619840626800/11.png?ex=6b16aa74&is=6b1558f4&hm=686ecbb61b68419183c3d0d9daa5fa41a02168fef4639221d85d6b5c95ecb596&",
   15: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116620196872283/12.png?ex=6b16aa74&is=6b1558f4&hm=b56b40676f22aa52139101d611630b0e81cbef0a87039e18146f4dd61b927ad7&",
   16: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116650182217882/13.png?ex=6b16aa7b&is=6b1558fb&hm=100e49a22c49bf475634adca28b0a5a8720ee09ef345f7ac6c4849ff3633f63b&",
+  17: "https://media.discordapp.net/attachments/1566090110775328788/1582527009572134963/game14.png?ex=6b2312a1&is=6b21c121&hm=42252c49fb352c2943a77a427cefbb2677b3d5b81b44e4b58139c8d347af22e9&format=webp&quality=lossless&width=1250&height=663",
 });
 
 /**

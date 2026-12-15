@@ -33,6 +33,7 @@ const {
   handleSettingGamesV2,
   handleSettingV2Interaction,
   handleSettingV2PointsModal,
+  handleSettingV2SkipModal,
   handleRevealQuickInstall,
 } = require("./src/akari/commands/kumaMinigameFlowsV2");
 const {
@@ -316,6 +317,7 @@ const modalRoutes = [
     run: (i) => handleStoreModalSubmit(i, kumaSupabase),
   },
   { match: (id) => id.startsWith("kuma_setv2_points_modal:"), run: (i) => handleSettingV2PointsModal(i, kumaSupabase) },
+  { match: (id) => id.startsWith("kuma_setv2_skip_modal:"), run: (i) => handleSettingV2SkipModal(i, kumaSupabase) },
   { match: (id) => id.startsWith("item_"), run: (i) => handleItemModalSubmit(i, kumaSupabase) },
 ];
 

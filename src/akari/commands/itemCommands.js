@@ -729,7 +729,7 @@ async function handleItemModalSubmit(interaction, supabase) {
     if (isNaN(points) || points <= 0 || points > MAX_ITEM_POINTS) {
       return await interaction.reply(
         withEphemeralV2(
-          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ")
+          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ครับ")
         )
       );
     }
@@ -769,7 +769,7 @@ async function handleItemModalSubmit(interaction, supabase) {
     if (isNaN(points) || points <= 0 || points > 10_000_000) {
       return await interaction.reply(
         withEphemeralV2(
-          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ")
+          buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ครับ")
         )
       );
     }
@@ -856,7 +856,7 @@ async function handleItemModalSubmit(interaction, supabase) {
 
     if (!name || name.length > 100) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ชื่อไอเทมไม่ถูกต้อง", "กรุณาระบุชื่อไอเทมความยาว 1 ถึง 100 ตัวอักษรค่ะ"))
+        withEphemeralV2(buildErrorPayload("ชื่อไอเทมไม่ถูกต้อง", "กรุณาระบุชื่อไอเทมความยาว 1 ถึง 100 ตัวอักษรครับ"))
       );
     }
 
@@ -865,14 +865,14 @@ async function handleItemModalSubmit(interaction, supabase) {
       /^\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)*$/u.test(emoji);
     if (!isCustomItemEmoji && !isUnicodeItemEmoji) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("รูปแบบอิโมจิไม่ถูกต้อง", "กรุณาใส่อิโมจิเดี่ยว 1 ตัว (เช่น 🎁, 👑) หรือ Custom Emoji แบบเต็มค่ะ"))
+        withEphemeralV2(buildErrorPayload("รูปแบบอิโมจิไม่ถูกต้อง", "กรุณาใส่อิโมจิเดี่ยว 1 ตัว (เช่น 🎁, 👑) หรือ Custom Emoji แบบเต็มครับ"))
       );
     }
 
     const pointsCost = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
     if (isNaN(pointsCost) || pointsCost <= 0 || pointsCost > 10000000) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "จำนวนแต้มที่ต้องใช้ต้องเป็นตัวเลขระหว่าง 1 ถึง 10,000,000 ค่ะ"))
+        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "จำนวนแต้มที่ต้องใช้ต้องเป็นตัวเลขระหว่าง 1 ถึง 10,000,000 ครับ"))
       );
     }
 
@@ -951,7 +951,7 @@ async function handleItemModalSubmit(interaction, supabase) {
     const pointsCost = /^\d+$/.test(pointsRaw) ? parseInt(pointsRaw, 10) : NaN;
     if (isNaN(pointsCost) || pointsCost <= 0 || pointsCost > 10_000_000) {
       return await interaction.reply(
-        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ค่ะ"))
+        withEphemeralV2(buildErrorPayload("ข้อมูลไม่ถูกต้อง", "กรุณาระบุราคาไอเทมเป็นตัวเลขจำนวนเต็มระหว่าง 1 ถึง 10,000,000 ครับ"))
       );
     }
     session.points = pointsCost;

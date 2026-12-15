@@ -364,7 +364,7 @@ async function handlePointsButtonInteraction(interaction, supabase) {
 async function handleManagePointsCommand(interaction, supabase) {
   if (!interaction.guildId || !interaction.guild) {
     return interaction.reply({
-      content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นค่ะ",
+      content: "❌ คำสั่งนี้ใช้ได้เฉพาะภายในเซิร์ฟเวอร์เท่านั้นครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -399,14 +399,14 @@ async function handleManagePointsCommand(interaction, supabase) {
 
   if (targetUser.bot) {
     return interaction.reply({
-      content: "❌ ไม่สามารถจัดการแต้มให้กับบัญชีบอทได้ค่ะ",
+      content: "❌ ไม่สามารถจัดการแต้มให้กับบัญชีบอทได้ครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
 
   if ((action === "add" || action === "remove") && amount <= 0) {
     return interaction.reply({
-      content: "⚠️ กรุณาระบุจำนวนแต้มตั้งแต่ `1` ขึ้นไปสำหรับการเพิ่มหรือลดแต้มค่ะ",
+      content: "⚠️ กรุณาระบุจำนวนแต้มตั้งแต่ `1` ขึ้นไปสำหรับการเพิ่มหรือลดแต้มครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -415,14 +415,14 @@ async function handleManagePointsCommand(interaction, supabase) {
 
   if (amount < 0) {
     return interaction.reply({
-      content: "⚠️ จำนวนแต้มต้องไม่ติดลบค่ะ",
+      content: "⚠️ จำนวนแต้มต้องไม่ติดลบครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
 
   if (amount > MAX_SAFE_POINTS) {
     return interaction.reply({
-      content: `⚠️ จำนวนแต้มต้องไม่เกิน \`${MAX_SAFE_POINTS.toLocaleString()}\` ค่ะ`,
+      content: `⚠️ จำนวนแต้มต้องไม่เกิน \`${MAX_SAFE_POINTS.toLocaleString()}\` ครับ`,
       flags: MessageFlags.Ephemeral,
     });
   }

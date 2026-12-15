@@ -101,7 +101,7 @@ async function getOrCreateProfile(supabase, user) {
 async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
   if (!kumaSupabase) {
     return interaction.reply({
-      content: "❌ ระบบฐานข้อมูลไม่พร้อมใช้งานในขณะนี้ โปรดติดต่อผู้ดูแลระบบค่ะ",
+      content: "❌ ระบบฐานข้อมูลไม่พร้อมใช้งานในขณะนี้ โปรดติดต่อผู้ดูแลระบบครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -138,7 +138,7 @@ async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
       selectedMsg = candidates[randomIndex];
     } else {
       selectedMsg = {
-        message: "เธอทำดีที่สุดแล้วน้า หมีเป็นกำลังใจให้เสมอค่ะ สู้ๆ นะคะ! 🧸💛",
+        message: "เธอทำดีที่สุดแล้วน้า หมีเป็นกำลังใจให้เสมอครับ สู้ๆ นะครับ! 🧸💛",
         profiles: {
           username: "Bear Café Mascot",
           avatar_url: DEFAULT_AVATAR,
@@ -222,7 +222,7 @@ async function handleKumaHealingCommand(interaction, kumaSupabase, client) {
           components: [
             {
               type: 10,
-              content: "❌ เกิดข้อผิดพลาดในการดึงข้อความให้กำลังใจ โปรดลองใหม่อีกครั้งค่ะ",
+              content: "❌ เกิดข้อผิดพลาดในการดึงข้อความให้กำลังใจ โปรดลองใหม่อีกครั้งครับ",
             },
           ],
         },
@@ -257,7 +257,7 @@ async function handleKumaHealingButton(interaction, kumaSupabase) {
   if (now < cdExpiry) {
     const readyTimestamp = Math.floor(cdExpiry / 1000);
     return await interaction.reply({
-      content: `⏳ คุณเพิ่งส่งหรือแก้ไขข้อความไป กรุณารออีก <t:${readyTimestamp}:R> ก่อนเปิดแก้ไขใหม่นะคะ`,
+      content: `⏳ คุณเพิ่งส่งหรือแก้ไขข้อความไป กรุณารออีก <t:${readyTimestamp}:R> ก่อนเปิดแก้ไขใหม่นะครับ`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -266,7 +266,7 @@ async function handleKumaHealingButton(interaction, kumaSupabase) {
   const profile = await getOrCreateProfile(kumaSupabase, interaction.user);
   if (!profile) {
     return interaction.reply({
-      content: "❌ ไม่สามารถเข้าถึงโปรไฟล์ของคุณได้ โปรดลองใหม่อีกครั้งค่ะ",
+      content: "❌ ไม่สามารถเข้าถึงโปรไฟล์ของคุณได้ โปรดลองใหม่อีกครั้งครับ",
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -342,7 +342,7 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
   if (now < cdExpiry) {
     const readyTimestamp = Math.floor(cdExpiry / 1000);
     return await interaction.reply({
-      content: `⏳ คุณเพิ่งส่งแบบฟอร์มไป กรุณารออีก <t:${readyTimestamp}:R> ก่อนส่งใหม่อีกครั้งนะคะ`,
+      content: `⏳ คุณเพิ่งส่งแบบฟอร์มไป กรุณารออีก <t:${readyTimestamp}:R> ก่อนส่งใหม่อีกครั้งนะครับ`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -357,7 +357,7 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
   const profile = await getOrCreateProfile(kumaSupabase, interaction.user);
   if (!profile) {
     return await interaction.editReply({
-      content: "❌ ไม่สามารถเข้าถึงโปรไฟล์ของคุณได้ โปรดลองใหม่อีกครั้งค่ะ",
+      content: "❌ ไม่สามารถเข้าถึงโปรไฟล์ของคุณได้ โปรดลองใหม่อีกครั้งครับ",
     });
   }
 
@@ -399,12 +399,12 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
     if (val.length > 0) {
       if (val.length < 10) {
         return await interaction.editReply({
-          content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีความยาว ${val.length} ตัวอักษร (ต้องมีอย่างน้อย 10 ตัวอักษร หรือเว้นว่างหากต้องการลบออกค่ะ)`,
+          content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีความยาว ${val.length} ตัวอักษร (ต้องมีอย่างน้อย 10 ตัวอักษร หรือเว้นว่างหากต้องการลบออกครับ)`,
         });
       }
       if (val.length > 150) {
         return await interaction.editReply({
-          content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีความยาวเกิน 150 ตัวอักษรค่ะ`,
+          content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีความยาวเกิน 150 ตัวอักษรครับ`,
         });
       }
 
@@ -413,7 +413,7 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
       for (const bw of bannedWords) {
         if (lower.includes(bw)) {
           return await interaction.editReply({
-            content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีคำที่ไม่ได้รับอนุญาตให้ใช้งาน (${bw}) โปรดแก้ไขข้อความค่ะ`,
+            content: `❌ ข้อความใน **ช่องที่ ${i + 1}** มีคำที่ไม่ได้รับอนุญาตให้ใช้งาน (${bw}) โปรดแก้ไขข้อความครับ`,
           });
         }
       }
@@ -491,7 +491,7 @@ async function handleKumaHealingModalSubmit(interaction, kumaSupabase) {
 
   if (dbFailed) {
     return await interaction.editReply({
-      content: "❌ ไม่สามารถบันทึกข้อมูลลงฐานข้อมูลได้ในขณะนี้ โปรดลองใหม่อีกครั้งค่ะ",
+      content: "❌ ไม่สามารถบันทึกข้อมูลลงฐานข้อมูลได้ในขณะนี้ โปรดลองใหม่อีกครั้งครับ",
     });
   }
 

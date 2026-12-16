@@ -41,7 +41,6 @@ async function runSingleRollFlow(interaction) {
     userId: interaction.user.id,
     rewardName: result.rollData.reward_name,
     rewardType: result.rollData.reward_type,
-    hasClaimedFirstTime: result.hasClaimedFirstTime,
     expiryTimestamp: result.expiryTimestamp,
     fallbackNotice: result.fallbackNotice,
     remainingCoins: result.remainingCoins ?? 0
@@ -69,7 +68,6 @@ async function runMultiRollFlow(interaction, count = 5) {
   const payload = buildMultiResultPayload({
     userId: interaction.user.id,
     rolls: result.rolls,
-    hasClaimedFirstTime: result.hasClaimedFirstTime,
     summaryNotices: result.summaryNotices,
     remainingCoins: result.remainingCoins ?? 0
   });

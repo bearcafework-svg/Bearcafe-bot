@@ -2,11 +2,7 @@
 -- 🪙 ระบบหมีโยนเหรียญ (Coin Gacha System) - Database Migration
 -- ============================================================================
 
--- 1. เพิ่มคอลัมน์สถานะรับแต้มครั้งแรกในตาราง user_points (หากยังไม่มี)
-ALTER TABLE IF EXISTS public.user_points 
-ADD COLUMN IF NOT EXISTS has_claimed_gacha_first_time BOOLEAN DEFAULT false;
-
--- 2. ตารางรายการของรางวัลในตู้สุ่มเหรียญ (gacha_coin_rewards)
+-- 1. ตารางรายการของรางวัลในตู้สุ่มเหรียญ (gacha_coin_rewards)
 CREATE TABLE IF NOT EXISTS public.gacha_coin_rewards (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL,                                 -- ชื่อของรางวัลที่แสดงผลตอนสุ่มได้

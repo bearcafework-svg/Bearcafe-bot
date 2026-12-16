@@ -3,7 +3,7 @@
 
 const { getSupabaseClient } = require("../../services/supabaseClient");
 const { sendRollLogWebhook } = require("./coinGachaWebhook");
-const { ROLL_COOLDOWN_MS, ROLE_DUPLICATE_POINTS, ALLOWED_CLAIM_ROLES } = require("./coinGachaConfig");
+const { ROLL_COOLDOWN_MS, ROLE_DUPLICATE_POINTS } = require("./coinGachaConfig");
 const { addPointsWithCap } = require("../../utils/pointManager");
 
 // In-Memory Cooldown Tracking (4 วินาที ป้องกันการสแปมปุ่ม)
@@ -40,34 +40,7 @@ function setRollCooldown(userId) {
 }
 
 /**
- * 3. ตรวจสอบสถานะการรับแต้มครั้งแรกของผู้ใช้
- */
-async function getUserFirstTimeStatus(userId) {
-  try {
-    const sb = getSupabaseClient();
-    if (!sb) return false;
-
-    // ดึงเฉพาะ column ที่ต้องการ เพื่อลด Supabase Egress
-    const { data, error } = await sb
-      .from("user_points")
-      .select("has_claimed_gacha_first_time")
-      .eq("discord_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      console.error("[coinGachaService] getUserFirstTimeStatus error:", error.message);
-      return false;
-    }
-
-    return !!(data && data.has_claimed_gacha_first_time);
-  } catch (err) {
-    console.error("[coinGachaService] getUserFirstTimeStatus exception:", err.message);
-    return false;
-  }
-}
-
-/**
- * 4. เช็กยอดเหรียญคงเหลือของผู้ใช้
+ * 3. เช็กยอดเหรียญคงเหลือของผู้ใช้
  */
 async function getUserCoins(userId) {
   try {
@@ -143,9 +116,6 @@ async function executeCoinRoll(user, member) {
         remainingCoins: rollResult?.remaining_coins ?? 0
       };
     }
-
-    // ดึงสถานะรับแต้มครั้งแรก (มี try...catch ภายใน)
-    const hasClaimedFirstTime = await getUserFirstTimeStatus(userId);
 
     let fallbackNotice = null;
 
@@ -233,7 +203,6 @@ async function executeCoinRoll(user, member) {
     return {
       success: true,
       rollData: rollResult,
-      hasClaimedFirstTime,
       fallbackNotice,
       expiryTimestamp,
       remainingCoins: rollResult.remaining_coins ?? 0
@@ -299,7 +268,6 @@ async function executeCoinRollMulti(user, member, count = 5) {
     }
 
     const rolls = rpcRes.rolls;
-    const hasClaimedFirstTime = await getUserFirstTimeStatus(userId);
     const summaryNotices = [];
 
     let totalPointsToAdd = 0;
@@ -395,7 +363,6 @@ async function executeCoinRollMulti(user, member, count = 5) {
       success: true,
       rolls,
       highestTier,
-      hasClaimedFirstTime,
       summaryNotices,
       remainingCoins: rpcRes.remaining_coins ?? 0
     };
@@ -478,118 +445,11 @@ async function getUserRollHistory(userId, page = 1) {
   }
 }
 
-/**
- * 7. ให้แต้มครั้งแรกผ่านคำสั่ง /รับแต้มครั้งแรก
- */
-async function claimFirstTimeBonus(executorMember, targetUser) {
-  try {
-    // ตรวจสอบสิทธิ์ผู้ใช้คำสั่ง
-    const hasPermission = executorMember?.permissions?.has("Administrator") ||
-      executorMember?.roles?.cache?.some((r) => ALLOWED_CLAIM_ROLES.includes(r.id));
-
-    if (!hasPermission) {
-      return {
-        success: false,
-        error: "NO_PERMISSION",
-        message: "❌ ขออภัยค่ะ เฉพาะทีมงานที่มีสิทธิ์เท่านั้นที่สามารถใช้คำสั่งนี้ได้นะคะ"
-      };
-    }
-
-    const sb = getSupabaseClient();
-    if (!sb) {
-      return {
-        success: false,
-        error: "DATABASE_UNAVAILABLE",
-        message: "❌ ไม่สามารถเชื่อมต่อฐานข้อมูลได้ในขณะนี้"
-      };
-    }
-
-    const targetId = targetUser.id;
-
-    // ดึงเฉพาะ column ที่จำเป็นเพื่อประหยัด Egress
-    const { data: userData, error: fetchErr } = await sb
-      .from("user_points")
-      .select("points, has_claimed_gacha_first_time")
-      .eq("discord_id", targetId)
-      .maybeSingle();
-
-    if (fetchErr) {
-      console.error("[coinGachaService] claimFirstTimeBonus fetch error:", fetchErr.message);
-      return {
-        success: false,
-        error: "DB_FETCH_ERROR",
-        message: `❌ เกิดข้อผิดพลาดในการตรวจสอบข้อมูลผู้ใช้: ${fetchErr.message}`
-      };
-    }
-
-    if (userData && userData.has_claimed_gacha_first_time) {
-      return {
-        success: false,
-        error: "ALREADY_CLAIMED",
-        message: `⚠️ สมาชิก <@${targetId}> เคยได้รับแต้มโบนัสครั้งแรกไปแล้วค่ะ!`
-      };
-    }
-
-    // เพิ่มแต้มผ่าน pointManager หรือตรงลง DB
-    let newPoints = 500;
-    try {
-      if (typeof addPointsWithCap === "function") {
-        const targetMember = await executorMember?.guild?.members?.fetch(targetId).catch(() => null);
-        const pointRes = await addPointsWithCap(sb, targetMember, targetId, 500);
-        newPoints = pointRes?.points ?? 500;
-        await sb
-          .from("user_points")
-          .update({ has_claimed_gacha_first_time: true, updated_at: new Date().toISOString() })
-          .eq("discord_id", targetId);
-      } else {
-        const curPoints = (userData && userData.points) ? Number(userData.points) : 0;
-        newPoints = curPoints + 500;
-        if (!userData) {
-          await sb.from("user_points").insert({
-            discord_id: targetId,
-            points: 500,
-            has_claimed_gacha_first_time: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          });
-        } else {
-          await sb.from("user_points").update({
-            points: newPoints,
-            has_claimed_gacha_first_time: true,
-            updated_at: new Date().toISOString()
-          }).eq("discord_id", targetId);
-        }
-      }
-    } catch (saveErr) {
-      console.error("[coinGachaService] claimFirstTimeBonus save error:", saveErr.message);
-      return {
-        success: false,
-        error: "SAVE_ERROR",
-        message: `❌ เกิดข้อผิดพลาดในการบันทึกแต้ม: ${saveErr.message}`
-      };
-    }
-
-    return {
-      success: true,
-      message: `✅ มอบแต้มโบนัสครั้งแรก **+500 แต้ม** ให้แก่ <@${targetId}> สำเร็จเรียบร้อยแล้วค่ะ! (แต้มรวมปัจจุบัน: ${newPoints} แต้ม)`
-    };
-  } catch (err) {
-    console.error("[coinGachaService] claimFirstTimeBonus exception:", err.message);
-    return {
-      success: false,
-      error: "INTERNAL_ERROR",
-      message: `❌ เกิดข้อผิดพลาดในการมอบแต้ม: ${err.message}`
-    };
-  }
-}
-
 module.exports = {
   checkRollCooldown,
   setRollCooldown,
-  getUserFirstTimeStatus,
   getUserCoins,
   executeCoinRoll,
   executeCoinRollMulti,
-  getUserRollHistory,
-  claimFirstTimeBonus
+  getUserRollHistory
 };

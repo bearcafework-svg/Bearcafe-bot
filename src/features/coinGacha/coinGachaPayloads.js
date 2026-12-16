@@ -213,12 +213,11 @@ function buildRollingAnimationPayload(tier = "common") {
  * @param {string} [params.userId] - Discord User ID
  * @param {string} params.rewardName - ชื่อของรางวัล
  * @param {string} params.rewardType - 'auto' หรือ 'manual'
- * @param {boolean} params.hasClaimedFirstTime - สมาชิกเคยรับแต้มครั้งแรกหรือไม่
  * @param {number|null} params.expiryTimestamp - Unix Timestamp วันหมดเขต (กรณี manual)
  * @param {string|null} params.fallbackNotice - ข้อความแจ้งเตือนกรณีแปลงยศเป็นแต้มสำรอง
  * @param {number} [params.remainingCoins=0] - จำนวนเหรียญคงเหลือ
  */
-function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTime, expiryTimestamp, fallbackNotice, remainingCoins = 0 }) {
+function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, fallbackNotice, remainingCoins = 0 }) {
   const userMention = userId ? `<@${userId}>` : "คุณ";
   let contentText = `### ${userMention} ได้รับ ${rewardName}\n`;
 
@@ -234,39 +233,12 @@ function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTim
     contentText += `- ติดต่อรับรางวัลผ่านห้อง <#${CHANNELS.STAFF_CLAIM}> ควรรับภายใน ${expiryStr}\n`;
   }
 
-  const containerComponents = [];
-
-  // หากยังไม่เคยรับแต้มครั้งแรก ให้เพิ่มข้อความแจ้งและแบนเนอร์ด้านล่าง
-  if (!hasClaimedFirstTime) {
-    contentText += `- แคปหน้านี้แล้วอวดที่ห้อง <#1524124134387224828> หลังจากนั้นจากนั้นแคปส่งที่ <#${CHANNELS.FIRST_TIME_CLAIM}> เพื่อรับรางวัล (ได้ครั้งเดียว)`;
-
-    containerComponents.push(
-      {
-        type: 10,
-        content: contentText
-      },
-      {
-        type: 14,
-        divider: false
-      },
-      {
-        type: 12,
-        items: [
-          {
-            media: {
-              url: MEDIA.FIRST_TIME_BANNER
-            }
-          }
-        ]
-      }
-    );
-  } else {
-    // หากเคยรับแต้มครั้งแรกแล้ว แสดงเฉพาะข้อความ ไม่แสดงแบนเนอร์
-    containerComponents.push({
+  const containerComponents = [
+    {
       type: 10,
       content: contentText.trim()
-    });
-  }
+    }
+  ];
 
   // ปุ่มกดอีกครั้งตามจำนวนเหรียญคงเหลือ:
   // - 0 เหรียญ: ไม่แสดงปุ่ม
@@ -327,7 +299,7 @@ function buildResultPayload({ userId, rewardName, rewardType, hasClaimedFirstTim
 /**
  * 3.5 การ์ดแสดงผลลัพธ์แบบหลายครั้ง (Multi-Roll Result Card)
  */
-function buildMultiResultPayload({ userId, rolls = [], hasClaimedFirstTime = true, summaryNotices = [], remainingCoins = 0 }) {
+function buildMultiResultPayload({ userId, rolls = [], summaryNotices = [], remainingCoins = 0 }) {
   const userMention = userId ? `<@${userId}>` : "คุณ";
   let contentText = `### ${userMention} โยนเหรียญทั้งหมด ${rolls.length} ครั้ง ได้รับรางวัลดังนี้:\n`;
 
@@ -343,17 +315,9 @@ function buildMultiResultPayload({ userId, rolls = [], hasClaimedFirstTime = tru
   }
   contentText += `\n- เหรียญคงเหลือ: **${remainingCoins.toLocaleString()} เหรียญ**\n`;
 
-  const containerComponents = [];
-  if (!hasClaimedFirstTime) {
-    contentText += `- แคปหน้านี้แล้วอวดที่ห้อง <#1524124134387224828> หลังจากนั้นแคปส่งที่ <#${CHANNELS.FIRST_TIME_CLAIM}> เพื่อรับรางวัล (ได้ครั้งเดียว)`;
-    containerComponents.push(
-      { type: 10, content: contentText.trim() },
-      { type: 14, divider: false },
-      { type: 12, items: [{ media: { url: MEDIA.FIRST_TIME_BANNER } }] }
-    );
-  } else {
-    containerComponents.push({ type: 10, content: contentText.trim() });
-  }
+  const containerComponents = [
+    { type: 10, content: contentText.trim() }
+  ];
 
   if (remainingCoins > 0) {
     const repeatButtons = [

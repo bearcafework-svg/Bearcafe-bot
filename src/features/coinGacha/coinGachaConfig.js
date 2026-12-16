@@ -7,17 +7,9 @@ module.exports = {
 
   // ช่องทางต่างๆ
   CHANNELS: {
-    FIRST_TIME_CLAIM: "1524124172580814979", // ห้องรับรางวัลครั้งแรก
     STAFF_CLAIM: "1524124116053917747",      // ห้องติดต่อรับรางวัลกับทีมงาน
     COIN_DROP_ALERT: "1569377817131487374",  // ห้องแจ้งเตือนดรอปเหรียญ
   },
-
-  // Role IDs ที่มีสิทธิ์ใช้คำสั่ง /รับแต้มครั้งแรก
-  ALLOWED_CLAIM_ROLES: [
-    "1144676811838599188",
-    "1168088416437665903",
-    "1205512963058962482"
-  ],
 
   // Role ID ที่มีสิทธิ์กดปุ่มแก้ไขหน้าตู้สุ่ม
   EDIT_PANEL_ROLE_ID: "1144676811838599188",
@@ -39,9 +31,6 @@ module.exports = {
       epic: "https://cdn.discordapp.com/attachments/1565856976552988804/1572480702719463496/2.gif",
       god: "https://cdn.discordapp.com/attachments/1565856976552988804/1572480702337786037/3.gif",
     },
-
-    // รูปแบนเนอร์ด้านล่างสำหรับผู้ใช้ที่ยังไม่เคยรับแต้มครั้งแรก
-    FIRST_TIME_BANNER: "https://media.discordapp.net/attachments/1565840974737973428/1572484043075887114/1552e4e858635584.png?ex=6afe8963&is=6afd37e3&hm=db429e40488b2d1d0796cacbebd5c8de3de53563bf4205cb7717c1ab1fd8c862&format=webp&quality=lossless&width=550&height=220"
   },
 
   // Custom IDs สำหรับปุ่มกด

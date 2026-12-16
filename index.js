@@ -131,7 +131,6 @@ if (process.env.ENABLE_DAILY_QUEST === "true") {
 setupFeature("moveMembers", "./src/commands/moveMembers", "setupMoveMembers");
 setupFeature("gachapon", "./src/features/gachapon", "setupGachapon", supabaseEnvKeys);
 setupFeature("coinGacha", "./src/features/coinGacha", "setupCoinGacha", supabaseEnvKeys);
-setupFeature("coinGachaClaim", "./src/commands/coinGachaClaimCommand", "setupCoinGachaClaimCommand", supabaseEnvKeys);
 setupFeature("starCoin", "./src/features/starCoin", "setupStarCoin", supabaseEnvKeys);
 setupFeature("emojiManager", "./src/commands/emojiManager", "setupEmojiManager");
 setupFeature("mainQuest", "./src/features/mainQuest", "setupMainQuest", supabaseEnvKeys);

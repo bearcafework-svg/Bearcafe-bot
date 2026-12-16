@@ -253,7 +253,7 @@ const BEARCAFE_SLASH_COMMANDS = [
     options: [
       {
         name: "เกม",
-        description: "เลือกชื่อมินิเกม 1-16",
+        description: "เลือกชื่อมินิเกม 1-17",
         type: ApplicationCommandOptionType.Integer,
         required: true,
         choices: [
@@ -272,6 +272,7 @@ const BEARCAFE_SLASH_COMMANDS = [
           { name: "13. เรียงประโยคภาษาอังกฤษ", value: 13 },
           { name: "15. ทายธงประเทศ", value: 15 },
           { name: "16. นับจำนวนอีโมจิ", value: 16 },
+          { name: "17. แก้สมการ & ลำดับคณิต", value: 17 },
         ],
       },
     ],
@@ -304,6 +305,7 @@ const BEARCAFE_SLASH_COMMANDS = [
           { name: "13. เรียงประโยคภาษาอังกฤษ", value: 13 },
           { name: "15. ทายธงประเทศ", value: 15 },
           { name: "16. นับจำนวนอีโมจิ", value: 16 },
+          { name: "17. แก้สมการ & ลำดับคณิต", value: 17 },
         ],
       },
       {
@@ -505,20 +507,6 @@ const BEARCAFE_SLASH_COMMANDS = [
   {
     name: "ขอกำลังใจ",
     description: "สุ่มรับข้อความและพลังบวกจากสมาชิกในคอมมูนิตี้ 🧸💛",
-  },
-
-  // 25. /รับแต้มครั้งแรก (Coin Gacha First Time Bonus)
-  {
-    name: "รับแต้มครั้งแรก",
-    description: "มอบแต้มโบนัสครั้งแรก +500 แต้มให้แก่สมาชิกจากการสุ่มโยนเหรียญ (เฉพาะทีมงาน)",
-    options: [
-      {
-        name: "user",
-        description: "เลือกสมาชิกที่ต้องการมอบแต้มโบนัสครั้งแรก",
-        type: ApplicationCommandOptionType.User,
-        required: true,
-      },
-    ],
   },
 
   // 26. /อิโมจิ (Server Emoji Manager - Single Guild High Security)

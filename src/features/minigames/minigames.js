@@ -53,7 +53,8 @@ const GAME_CHANNELS = {
   12: { id: '1536934867256868885', name: 'จริงหรือเท็จ' },
   13: { id: process.env.GAME_13_CHANNEL_ID || '1524123413122125964', name: 'เรียงประโยคภาษาอังกฤษ' },
   15: { id: process.env.GAME_15_CHANNEL_ID || '', name: 'ทายธงประเทศ' },
-  16: { id: process.env.GAME_16_CHANNEL_ID || '', name: 'นับจำนวนอีโมจิ' }
+  16: { id: process.env.GAME_16_CHANNEL_ID || '', name: 'นับจำนวนอีโมจิ' },
+  17: { id: process.env.GAME_17_CHANNEL_ID || '', name: 'แก้สมการ & ลำดับคณิต' }
 };
 
 // Memory cache for active game session per channel ID
@@ -426,6 +427,14 @@ function buildGamePayload(gameId, questionData) {
       mediaItem = null;
       break;
     }
+    case 17: { // แก้สมการ & ลำดับคณิต
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
+      contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ แก้สมการ & ลำดับคณิต 𓂃 \`__\n` +
+        `# \`${questionData.wordOrQuestion}\`\n` +
+        `-# - ระดับ: ${diffLabel}`;
+      break;
+    }
   }
 
   const containerComponents = [];
@@ -574,6 +583,7 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   else if (gameId === 13) titleText = 'เรียงประโยคภาษาอังกฤษ';
   else if (gameId === 15) titleText = 'ทายธงประเทศ';
   else if (gameId === 16) titleText = 'นับจำนวนอีโมจิ';
+  else if (gameId === 17) titleText = 'แก้สมการ & ลำดับคณิต';
 
   let contentText = '';
   if (gameId === 10) {

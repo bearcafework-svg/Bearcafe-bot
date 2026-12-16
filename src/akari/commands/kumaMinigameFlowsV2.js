@@ -1732,6 +1732,7 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     const mainMsgId = interaction.message?.id || "";
 
     return safeEditReply(interaction, {
+      flags: FLAG_V2,
       components: [
         {
           type: 17,

@@ -16,9 +16,8 @@ function setupClearMessages(client) {
     // 1. ตรวจสอบสิทธิ์แอดมิน / ManageMessages
     const isOwner = (process.env.OWNER_ID && interaction.user.id === process.env.OWNER_ID) ||
                     (interaction.guild && interaction.guild.ownerId === interaction.user.id);
-    const staffRoleId = (config.healJai && config.healJai.staffRoleId) || "1536208040582316032";
     const hasStaffRole = interaction.member?.roles?.cache?.some((r) =>
-      [staffRoleId, "1144701361448038512", "1144697989986791576", "1144698080239829092"].includes(r.id)
+      ["1144701361448038512", "1144697989986791576", "1144698080239829092"].includes(r.id)
     );
     const hasPermission = interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages) ||
                           interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels) ||

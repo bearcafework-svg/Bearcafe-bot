@@ -21,7 +21,7 @@ const {
 } = require('../../features/minigames/questionBank');
 const { createTextImageBuffer, createSentenceBuilderImageBuffer } = require('../../features/minigames/canvasGenerator');
 const { trackGameWin, trackGameWrong } = require('../services/kumaAnalyticsService');
-const { getServerEntitlement, invalidateEntitlementCache } = require('../services/entitlementService');
+const { getServerEntitlement, preloadEntitlements, invalidateEntitlementCache } = require('../services/entitlementService');
 const { recordValidMinigameWin } = require('../services/kumaActivityRewardService');
 const {
   GAME_TYPES,
@@ -246,6 +246,8 @@ const LIGHTWEIGHT_GAMES = [3, 4, 8, 9, 10, 12, 15, 16, 17];
 const HEAVYWEIGHT_GAMES = [5, 6, 7, 11, 13];
 const FREE_QUOTA_LIMIT = 5;
 const channelSkipCooldowns = new Map(); // sessionKey -> timestamp (ms)
+const knownBoundChannelIds = new Set(); // channelId -> ทราบว่าเป็นห้องมินิเกมที่ผูกไว้ (ลด DELETE ยิง DB ตอน channelDelete)
+let hasLoadedBoundChannels = false;
 
 // Cache สำหรับเก็บข้อมูลแผนสมาชิกของแต่ละ Guild: guildId -> { plan, expiresAt, status, cachedAt }
 const tenantPlanCache = new Map();
@@ -1226,6 +1228,7 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
     return null;
   }
 
+  if (channel?.id) knownBoundChannelIds.add(channel.id);
   const sessionKey = `${guildId}:${channel.id}`;
   // ส่งคำขอโจทย์ไปยัง minigame_questions บน Main Supabase
   const questionObj = await getNextQuestion(supabase, gameId, gameSettings, { tableName: 'minigame_questions' });
@@ -1439,13 +1442,16 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
       const cacheExpiry = Date.now() + CHANNELS_CACHE_TTL_MS;
       const byGuild = new Map();
       for (const ch of channels) {
+        if (ch?.channel_id) knownBoundChannelIds.add(ch.channel_id);
         if (!byGuild.has(ch.guild_id)) byGuild.set(ch.guild_id, []);
         byGuild.get(ch.guild_id).push({ game_id: ch.game_id, created_at: ch.created_at });
       }
       for (const [gId, list] of byGuild.entries()) {
         guildChannelsCache.set(gId, { data: list, expiresAt: cacheExpiry });
       }
+      await preloadEntitlements(supabase, [...byGuild.keys()]);
     }
+    hasLoadedBoundChannels = true;
 
     const validChannelKeys = new Set(
       Array.isArray(channels) ? channels.map(c => `${c.guild_id}:${c.channel_id}`) : []
@@ -1614,6 +1620,13 @@ function setupKumaMinigames(client, supabase, options = {}) {
     if (!channel || !channel.guild) return;
     const guildId = channel.guild.id;
     const sessionKey = `${guildId}:${channel.id}`;
+
+    // ข้ามการยิง DELETE ไป Supabase หากทราบแน่นอนว่าไม่ใช่ห้องมินิเกมที่ผูกไว้
+    if (hasLoadedBoundChannels && !activeTenantSessions.has(sessionKey) && !knownBoundChannelIds.has(channel.id)) {
+      return;
+    }
+    knownBoundChannelIds.delete(channel.id);
+    guildChannelsCache.delete(guildId);
 
     if (activeTenantSessions.has(sessionKey)) {
       activeTenantSessions.delete(sessionKey);

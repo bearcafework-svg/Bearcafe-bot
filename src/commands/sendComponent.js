@@ -1,6 +1,5 @@
 // src/commands/sendComponent.js
 // คำสั่ง Slash Command /send-component สำหรับส่งบอร์ดระบบและการ์ด Component V2
-// รองรับทั้งระบบ Bear Cafe หลัก และโปรเจกต์ฮิลใจ (Heal Jai) อย่างเป็นอิสระ
 
 const {
   PermissionFlagsBits,
@@ -19,9 +18,8 @@ function setupSendComponent(client) {
 
     const isOwner = (process.env.OWNER_ID && interaction.user.id === process.env.OWNER_ID) ||
                     (interaction.guild && interaction.guild.ownerId === interaction.user.id);
-    const staffRoleId = (config.healJai && config.healJai.staffRoleId) || "1536208040582316032";
     const hasStaffRole = interaction.member?.roles?.cache?.some((r) =>
-      [staffRoleId, "1144701361448038512", "1144697989986791576", "1144698080239829092"].includes(r.id)
+      ["1144701361448038512", "1144697989986791576", "1144698080239829092"].includes(r.id)
     );
     const hasPermission = interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
                           interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
@@ -49,40 +47,6 @@ function setupSendComponent(client) {
 
     try {
       switch (componentChoice) {
-        // ── 💚 Heal Jai Components ─────────────────────────────────
-        case "terms": {
-          const { buildAgreementPayload } = require("../features/healJai/healJaiPayloads");
-          payload = buildAgreementPayload();
-          componentName = "1️⃣︰บอร์ดอ่านข้อตกลงและนโยบาย (Terms)";
-          break;
-        }
-        case "menu": {
-          const { buildMainMenuPayload } = require("../features/healJai/healJaiPayloads");
-          payload = buildMainMenuPayload();
-          componentName = "2️⃣︰บอร์ดเมนูเครื่องดื่มและสั่งบริการ (Menu)";
-          break;
-        }
-        case "shift": {
-          const { buildShiftPanelPayload } = require("../features/healJai/healJaiPayloads");
-          payload = buildShiftPanelPayload();
-          componentName = "3️⃣︰แผงตอกบัตรเข้ากะของทีมงาน (Shift)";
-          break;
-        }
-        case "feedback": {
-          const { buildPublicReviewShowcasePayload } = require("../features/healJai/healJaiPayloads");
-          payload = buildPublicReviewShowcasePayload({
-            counselorId: interaction.user.id,
-            customerId: interaction.user.id,
-            rating: 5,
-            comment: "ตัวอย่างข้อความรีวิวความประทับใจจากผู้รับบริการ...",
-            packageName: "โกโก้พักใจ 30 นาที",
-            isAnonymous: true,
-            sessionNumber: 1
-          });
-          componentName = "4️⃣︰กล่องความประทับใจ (พรีวิว)";
-          break;
-        }
-
         // ── ☕ Bear Cafe Main Components ───────────────────────────
         case "verify_panel": {
           const { buildRegistrationPanelPayload } = require("../features/verification");
@@ -223,13 +187,11 @@ function setupSendComponent(client) {
     }
   };
 
-  // /send-component ให้ลงทะเบียนเฉพาะบอทหลัก (Main Bot) เท่านั้น (บอท Dev ใช้ /heal-component)
   if (process.env.DEV_MODE !== "true") {
     registerCommand("send-component", handleComponentDispatch);
   }
-  registerCommand("heal-component", handleComponentDispatch);
 
-  console.log(`🛠️ [sendComponent] Slash command ${process.env.DEV_MODE !== "true" ? "/send-component and /heal-component" : "/heal-component"} registered successfully.`);
+  console.log(`🛠️ [sendComponent] Slash command ${process.env.DEV_MODE !== "true" ? "/send-component" : "(disabled in DEV_MODE)"} registered.`);
 }
 
 module.exports = {

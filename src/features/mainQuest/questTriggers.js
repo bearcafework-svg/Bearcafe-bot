@@ -117,9 +117,6 @@ function setupMainQuestTriggers(client, supabase) {
       }
 
       for (const guild of client.guilds.cache.values()) {
-        // ข้ามเซิร์ฟเวอร์ที่ไม่เกี่ยวข้อง (เช่น ฮิลใจ)
-        if (guild.id === "1536199707922141254") continue;
-
         for (const [userId, vs] of guild.voiceStates.cache) {
           if (!vs.channelId || vs.member?.user?.bot) continue;
 

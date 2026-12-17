@@ -27,7 +27,7 @@ const isLocalFastStart = isDevMode || process.env.LOCAL_FAST_START === "true" ||
 const supabaseEnvKeys = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
 
 const activeBotToken = isDevMode
-  ? (process.env.DISCORD_HEALJAI_TOKEN || process.env.SECONDARY_BOT_TOKEN || process.env.BOT_TOKEN)
+  ? (process.env.SECONDARY_BOT_TOKEN || process.env.BOT_TOKEN)
   : process.env.BOT_TOKEN;
 
 if (!activeBotToken) {
@@ -116,7 +116,6 @@ setupFeature("boostNotification", "./src/features/boostNotification", "setupBoos
 setupFeature("stickyPanels", "./src/features/stickyPanels", "setupStickyPanels", supabaseEnvKeys);
 setupFeature("bees", "./src/bees", "setupBees", supabaseEnvKeys);
 setupFeature("minigames", "./src/features/minigames/minigames", "setupMinigames", supabaseEnvKeys);
-setupFeature("healJai", "./src/features/healJai", "setupHealJai", supabaseEnvKeys);
 setupFeature("voiceHistory", "./src/commands/voiceHistory", "setupVoiceHistory", supabaseEnvKeys);
 setupFeature("security", "./src/features/security", "setupSecurity", supabaseEnvKeys);
 setupFeature("cafe", "./src/features/cafe", "setupCafe");
@@ -142,7 +141,7 @@ setupFeature("loyKrathong", "./src/features/loyKrathong", "setupLoyKrathong", su
 
 function setupFeature(name, modulePath, setupName, requiredEnv = []) {
   // 🛡️ ป้องกันบอทหลักโหลดระบบฮีลใจและคำสั่ง Dev-only
-  if ((name === "healJai" || name === "clearMessages") && !isDevMode) {
+  if (name === "clearMessages" && !isDevMode) {
     return;
   }
 
@@ -216,13 +215,11 @@ client.once("clientReady", async () => {
 
   // 1. ตั้งค่าสถานะบอทเริ่มต้นทันที และตั้งเวลาอัปเดตทุก 10 นาที (บอท Dev ใช้ออนไลน์ปกติ ไม่โหลดสถานะสตรีมมิ่ง)
   if (isDevMode) {
-    if (devAllowedFeatures && !devAllowedFeatures.includes("healJai")) {
-      client.user.setPresence({
-        status: "online",
-        activities: [],
-      });
-      console.log(`[presence] 🛠️ Dev bot presence set to normal online.`);
-    }
+    client.user.setPresence({
+      status: "online",
+      activities: [],
+    });
+    console.log(`[presence] 🛠️ Dev bot presence set to normal online.`);
   } else {
     updateBotPresence(client);
     setInterval(() => updateBotPresence(client), 10 * 60 * 1000);

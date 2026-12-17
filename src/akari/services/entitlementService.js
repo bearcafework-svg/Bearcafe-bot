@@ -5,8 +5,9 @@
 // พร้อม RAM Cache 60 วินาทีเพื่อประหยัด Supabase Egress
 // =============================================================================
 
-const ENTITLEMENT_CACHE_TTL_MS = 60 * 1000; // 60 วินาที
+const ENTITLEMENT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 นาที (ประหยัด Supabase Egress)
 const entitlementCache = new Map();
+const inFlightEntitlementRequests = new Map(); // guildId -> Promise
 
 const DEFAULT_STANDARD_ENTITLEMENT = Object.freeze({
   plan: "standard",
@@ -129,6 +130,11 @@ async function getServerEntitlement(guildId, supabase, force = false) {
     return fallback;
   }
 
+  if (!force && inFlightEntitlementRequests.has(key)) {
+    return inFlightEntitlementRequests.get(key);
+  }
+
+  const fetchPromise = (async () => {
   try {
     // 1. Primary path: read from Unified View v_server_entitlements
     const { data: viewRow, error: viewErr } = await supabase
@@ -205,6 +211,51 @@ async function getServerEntitlement(guildId, supabase, force = false) {
     entitlementCache.set(key, { data: fallback, cachedAt: Date.now() });
     return fallback;
   }
+  })();
+
+  if (!force) {
+    inFlightEntitlementRequests.set(key, fetchPromise);
+  }
+  try {
+    return await fetchPromise;
+  } finally {
+    inFlightEntitlementRequests.delete(key);
+  }
+}
+
+/**
+ * โหลดสิทธิ์หลายกิลด์พร้อมกันแบบ Batch (ใช้ตอน Startup เพื่อลด Burst Request)
+ */
+async function preloadEntitlements(supabase, guildIds = []) {
+  if (!supabase || !Array.isArray(guildIds) || guildIds.length === 0) return;
+  const uniqueIds = [...new Set(guildIds.map(String).filter(Boolean))];
+  const now = Date.now();
+  const CHUNK_SIZE = 100;
+
+  for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+    try {
+      const { data, error } = await supabase
+        .from("v_server_entitlements")
+        .select("*")
+        .in("guild_id", chunk);
+
+      if (error || !Array.isArray(data)) continue;
+      const seen = new Set();
+      for (const row of data) {
+        if (!row?.guild_id) continue;
+        const gid = String(row.guild_id);
+        seen.add(gid);
+        entitlementCache.set(gid, { data: normalizeViewRow(row), cachedAt: now });
+      }
+      // สำหรับกิลด์ที่ยังไม่มีแถวใน v_server_entitlements ให้ cache default ไว้ชั่วคราว (ไม่ยิงซ้ำทันที)
+      for (const gid of chunk) {
+        if (!seen.has(gid) && !entitlementCache.has(gid)) {
+          entitlementCache.set(gid, { data: { ...DEFAULT_STANDARD_ENTITLEMENT }, cachedAt: now });
+        }
+      }
+    } catch (_) {}
+  }
 }
 
 function invalidateEntitlementCache(guildId = null) {
@@ -218,5 +269,6 @@ function invalidateEntitlementCache(guildId = null) {
 module.exports = {
   DEFAULT_STANDARD_ENTITLEMENT,
   getServerEntitlement,
+  preloadEntitlements,
   invalidateEntitlementCache,
 };

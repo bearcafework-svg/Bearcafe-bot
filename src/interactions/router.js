@@ -103,26 +103,16 @@ function initInteractionRouter(client) {
 
       if (isDevMode && devAllowedChannels.length > 0) {
         const chId = interaction.channelId || interaction.channel?.id;
-        const guildId = interaction.guildId || interaction.guild?.id;
-        const isHealJaiGuild = guildId && (guildId === process.env.HEALJAI_GUILD_ID || guildId === "1536199707922141254");
-        const customId = interaction.customId || "";
         const cmdName = interaction.commandName || "";
         const allowedDevCommands = process.env.DEV_SLASH_COMMANDS
           ? process.env.DEV_SLASH_COMMANDS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
           : null;
 
-        const isHealJaiInteraction =
-          isHealJaiGuild ||
-          customId.startsWith("heal_jai_") ||
-          customId.startsWith("btn_cancel_order") ||
-          customId.startsWith("btn_call_admin") ||
-          cmdName.startsWith("heal") ||
-          cmdName.startsWith("ฮิลใจ") ||
+        const isAllowedDevInteraction =
           cmdName === "clear" ||
-          (allowedDevCommands && allowedDevCommands.includes(cmdName.toLowerCase())) ||
-          ["heal-component", "แก้ไขพนักงาน", "แก้ไขที่ปรึกษา", "บัตรพนักงาน", "ยืนยันการโอน", "อนุมัติสลิป", "clear", "healjai-admin", "จบเคส"].includes(cmdName);
+          (allowedDevCommands && allowedDevCommands.includes(cmdName.toLowerCase()));
 
-        if (chId && !devAllowedChannels.includes(chId) && !isHealJaiInteraction) {
+        if (chId && !devAllowedChannels.includes(chId) && !isAllowedDevInteraction) {
           return;
         }
       }

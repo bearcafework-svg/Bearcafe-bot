@@ -537,26 +537,6 @@ async function registerKumaCommands(client, options = {}) {
           console.warn(`⚠️ [KumaCommands] Failed to register guild-specific commands for ${gId}:`, guildCmdErr.message);
         }
       }
-
-      // ล้างคำสั่งที่อาจค้างอยู่ในกิลด์เก่าที่ยกเลิกการทดสอบ
-      const staleGuildsToClear = ["1536199707922141254"];
-      for (const staleGuildId of staleGuildsToClear) {
-        if (!guildCommandsMap.has(staleGuildId)) {
-          try {
-            const staleGuild = client.guilds.cache.get(staleGuildId) ||
-              await client.guilds.fetch(staleGuildId).catch(() => null);
-            if (staleGuild) {
-              const currentGuildCmds = await staleGuild.commands.fetch().catch(() => null);
-              if (currentGuildCmds && currentGuildCmds.size > 0) {
-                await staleGuild.commands.set([]);
-                console.log(`🧹 [KumaCommands] ล้างคำสั่ง Guild เก่าออกจากกิลด์ ${staleGuildId} เรียบร้อยแล้ว`);
-              }
-            }
-          } catch (staleErr) {
-            // ignore
-          }
-        }
-      }
     } catch (e) {
       console.error("❌ [KumaCommands] Register Slash Commands Error:", e.message);
     }

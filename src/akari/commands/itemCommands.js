@@ -1913,9 +1913,13 @@ async function handleItemInteraction(interaction, supabase, client) {
       .setCustomId("item_name")
       .setLabel("ชื่อไอเทม")
       .setStyle(TextInputStyle.Short)
-      .setValue(session.name || "")
+      .setPlaceholder("ระบุชื่อไอเทม (1 - 100 ตัวอักษร)")
       .setRequired(true)
       .setMaxLength(100);
+    const safeNameVal = String(session.name || "").trim().slice(0, 100);
+    if (safeNameVal) {
+      nameInput.setValue(safeNameVal);
+    }
 
     modal.addComponents(new ActionRowBuilder().addComponents(nameInput));
     return await interaction.showModal(modal);
@@ -1953,9 +1957,13 @@ async function handleItemInteraction(interaction, supabase, client) {
       .setCustomId("item_points")
       .setLabel("ราคาไอเทม (จำนวนแต้มที่ต้องใช้)")
       .setStyle(TextInputStyle.Short)
-      .setValue(session.points ? String(session.points) : "")
+      .setPlaceholder("เช่น 100")
       .setRequired(true)
       .setMaxLength(10);
+    const safePointsVal = session.points != null && session.points !== "" ? String(session.points).slice(0, 10) : "";
+    if (safePointsVal) {
+      pointsInput.setValue(safePointsVal);
+    }
 
     modal.addComponents(new ActionRowBuilder().addComponents(pointsInput));
     return await interaction.showModal(modal);

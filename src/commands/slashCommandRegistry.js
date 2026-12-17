@@ -2,12 +2,28 @@
 // ศูนย์กลางจัดการและลงทะเบียน Slash Commands ของทุกบอท (Hub & Router)
 // แยกชุดคำสั่งออกเป็น 3 ไฟล์:
 // 1. bearcafeSlashCommands.js — บอทหลัก Bear Café
-// 2. healjaiSlashCommands.js  — บอทฮีลใจ (Heal Jai) และ Dev Sandbox
-// 3. kumaSlashCommands.js     — บอทคุมะ (Kuma Bot)
+// 2. kumaSlashCommands.js     — บอทคุมะ (Kuma Bot)
 
+const { ApplicationCommandOptionType } = require("discord.js");
 const { BEARCAFE_SLASH_COMMANDS, GUILD_SLASH_COMMANDS } = require("./bearcafeSlashCommands");
-const { HEAL_JAI_SLASH_COMMANDS, DEV_ONLY_SLASH_COMMANDS } = require("./healjaiSlashCommands");
 const { KUMA_SLASH_COMMANDS, AKARI_SLASH_COMMANDS } = require("./kumaSlashCommands");
+
+const DEV_ONLY_SLASH_COMMANDS = [
+  {
+    name: "clear",
+    description: "🧹 [Admin/Dev] ลบข้อความตามจำนวนที่ต้องการในห้อง (1-100)",
+    options: [
+      {
+        name: "amount",
+        description: "จำนวนข้อความที่ต้องการลบ (1-100 ข้อความ)",
+        type: ApplicationCommandOptionType.Integer,
+        required: true,
+        minValue: 1,
+        maxValue: 100,
+      },
+    ],
+  },
+];
 
 /**
  * เปรียบเทียบชุดคำสั่งที่มีอยู่ใน Discord กับคำสั่งเป้าหมายว่าตรงกันหรือไม่
@@ -58,25 +74,13 @@ async function registerAllGuildCommands(guild) {
   }
 
   const isDevMode = process.env.DEV_MODE === "true";
-  const healJaiGuildId = process.env.HEALJAI_GUILD_ID || "1536199707922141254";
 
   try {
     const startTime = Date.now();
-    const isHealJaiGuild = guild.id === healJaiGuildId;
-
-    // 🛑 บอทหลัก (Production Mode: DEV_MODE=false) ห้ามแตะต้องคำสั่งบนเซิร์ฟเวอร์ฮิลใจโดยเด็ดขาด
-    if (!isDevMode && isHealJaiGuild) {
-      console.log(`[slash] 🛑 Main Bot does not manage commands on Heal Jai Guild ("${guild.name}"). Skipping.`);
-      return;
-    }
-
-    let targetCommands = isHealJaiGuild ? HEAL_JAI_SLASH_COMMANDS : GUILD_SLASH_COMMANDS;
+    let targetCommands = GUILD_SLASH_COMMANDS;
 
     if (isDevMode) {
-      if (isHealJaiGuild) {
-        // บนเซิร์ฟเวอร์ฮิลใจ: บอท Dev ดูแลคำสั่งของฮิลใจทั้งหมด + คำสั่ง Dev
-        targetCommands = [...HEAL_JAI_SLASH_COMMANDS, ...DEV_ONLY_SLASH_COMMANDS];
-      } else if (guild.id === "1144251788493602848") {
+      if (guild.id === "1144251788493602848") {
         // 🛑 บนกิลด์ Bear Cafe (1144251788493602848): ห้ามมีคำสั่ง /slash ของบอท Dev โดยเด็ดขาด
         targetCommands = [];
       } else {
@@ -128,7 +132,6 @@ async function registerAllGuildCommands(guild) {
 module.exports = {
   BEARCAFE_SLASH_COMMANDS,
   GUILD_SLASH_COMMANDS,
-  HEAL_JAI_SLASH_COMMANDS,
   DEV_ONLY_SLASH_COMMANDS,
   KUMA_SLASH_COMMANDS,
   AKARI_SLASH_COMMANDS,

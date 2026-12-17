@@ -35,13 +35,17 @@ const MAX_EMOJI_BYTES = 256 * 1024; // 256 KB Discord limit
 const MAX_ZIP_BYTES = 6 * 1024 * 1024; // 6 MB cap for emoji.gg pack zip
 const MAX_BATCH_COUNT = 30;
 const PACE_DELAY_MS = 1800;
+const SLOW_PACE_DELAY_MS = 2500;
+const RATE_WINDOW_MS = 60 * 60 * 1000; // Rolling 60-minute window
+const SAFE_HOURLY_BUDGET = 45; // Safe margin below Discord's ~50/hour guild emoji mutation limit
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const PAGE_SIZE = 50; // 2 Select Menus x 25 options (หลีกเลี่ยงขีดจำกัดจำนวนอิโมจิใน Component V2)
 
 const BOOST_EMOJI_LIMITS = { 0: 50, 1: 100, 2: 150, 3: 250 };
 
-const sessions = new Map(); // sessionId -> { userId, guildId, page, search, pendingDeleteIds, updatedAt }
+const sessions = new Map(); // sessionId -> { userId, guildId, page, search, pendingDeleteIds, cartNotice, updatedAt }
 const activeGuildOps = new Set();
+const guildRateHistory = new Map(); // guildId -> { ops: number[], cooldownUntil: number }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,6 +68,78 @@ function isAuthorized(interaction) {
     return { ok: false, reason: "ต้องมีสิทธิ์ **Manage Expressions (จัดการอิโมจิ)** หรือ **Administrator** ค่ะ" };
   }
   return { ok: true };
+}
+
+function getGuildRateEntry(guildId) {
+  const now = Date.now();
+  let entry = guildRateHistory.get(guildId);
+  if (!entry) {
+    entry = { ops: [], cooldownUntil: 0 };
+    guildRateHistory.set(guildId, entry);
+  }
+  entry.ops = entry.ops.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (entry.cooldownUntil && now >= entry.cooldownUntil) {
+    entry.cooldownUntil = 0;
+  }
+  return entry;
+}
+
+function recordEmojiOp(guildId) {
+  const entry = getGuildRateEntry(guildId);
+  entry.ops.push(Date.now());
+}
+
+function recordRateLimit429(guildId, retryAfterSecOrMs = 60) {
+  const entry = getGuildRateEntry(guildId);
+  const ms = retryAfterSecOrMs > 1000 ? retryAfterSecOrMs : retryAfterSecOrMs * 1000;
+  entry.cooldownUntil = Date.now() + Math.max(ms, 60000);
+}
+
+function analyzeGuildRateLimit(guildId, plannedCount = 0) {
+  const now = Date.now();
+  const entry = getGuildRateEntry(guildId);
+  const usedLastHour = entry.ops.length;
+  const remainingBudget = Math.max(0, SAFE_HOURLY_BUDGET - usedLastHour);
+  const cooldownActive = entry.cooldownUntil > now;
+  const cooldownUntilTs = cooldownActive ? Math.ceil(entry.cooldownUntil / 1000) : null;
+  const nextSlotFreeTs = entry.ops.length > 0 ? Math.ceil((entry.ops[0] + RATE_WINDOW_MS) / 1000) : null;
+  const paceDelayMs = usedLastHour >= 25 ? SLOW_PACE_DELAY_MS : PACE_DELAY_MS;
+
+  let status = "ok";
+  let badge = "🟢 ปกติ";
+  if (cooldownActive) {
+    status = "cooldown";
+    badge = "🔴 ติดคูลดาวน์ 429";
+  } else if (remainingBudget === 0) {
+    status = "exhausted";
+    badge = "🔴 เต็มโควตาปลอดภัยแล้ว";
+  } else if (remainingBudget <= 5 || (plannedCount > 0 && plannedCount > remainingBudget)) {
+    status = "warning";
+    badge = "🟠 ใกล้ถึงลิมิต";
+  } else if (usedLastHour >= 25) {
+    status = "caution";
+    badge = "🟡 ใช้งานต่อเนื่อง (หน่วงเพิ่มเป็น 2.5 วิ/ตัว)";
+  }
+
+  let summaryLine = `📊 **วิเคราะห์ Rate Limit (1 ชม.):** ${badge} — ใช้ไป **${usedLastHour}/${SAFE_HOURLY_BUDGET}** ครั้ง (เหลือ **${remainingBudget}** ครั้ง)`;
+  if (cooldownActive) {
+    summaryLine += `\n  - ⏳ กรุณารอปลดล็อก <t:${cooldownUntilTs}:R> เพื่อป้องกันการโดน Discord บล็อกชั่วคราว`;
+  } else if (remainingBudget === 0 && nextSlotFreeTs) {
+    summaryLine += `\n  - ⏳ โควตาจะเริ่มคืน <t:${nextSlotFreeTs}:R>`;
+  } else if (plannedCount > remainingBudget) {
+    summaryLine += `\n  - ⚠️ คุณเลือก **${plannedCount}** ตัว แต่เหลือโควตาปลอดภัย **${remainingBudget}** ตัว (ระบบจะทำเฉพาะส่วนที่ปลอดภัยให้ก่อน)`;
+  }
+
+  return {
+    usedLastHour,
+    remainingBudget,
+    cooldownActive,
+    cooldownUntilTs,
+    nextSlotFreeTs,
+    paceDelayMs,
+    status,
+    summaryLine,
+  };
 }
 
 function getEmojiSlotsInfo(guild) {
@@ -291,6 +367,10 @@ function sanitizeEmojiName(raw, existingNamesSet) {
 // ─── UI Builders (Component V2) ──────────────────────────────────────────────
 function buildHomePayload(guild, sessionId) {
   const slots = getEmojiSlotsInfo(guild);
+  const rate = analyzeGuildRateLimit(guild.id);
+  const session = sessions.get(sessionId);
+  const cartCount = Array.isArray(session?.pendingDeleteIds) ? session.pendingDeleteIds.length : 0;
+
   return {
     flags: FLAG_V2 | MessageFlags.Ephemeral,
     components: [
@@ -304,7 +384,9 @@ function buildHomePayload(guild, sessionId) {
               `-# เฉพาะทีมงานที่มีสิทธิ์ในเซิร์ฟเวอร์ **${guild.name}** (Boost Level ${slots.tier})\n\n` +
               `- 🖼️ **ภาพนิ่ง (Static):** ใช้แล้ว **${slots.staticUsed}/${slots.maxPerType}** (ว่าง **${slots.staticFree}**)\n` +
               `- ✨ **ภาพเคลื่อนไหว (GIF):** ใช้แล้ว **${slots.animatedUsed}/${slots.maxPerType}** (ว่าง **${slots.animatedFree}**)\n` +
-              `- 🔒 **ความปลอดภัย:** ตรวจ URL Allowlist, Magic Bytes, จำกัด ≤ 256 KB, หน่วง 1.8 วิ/ตัว และบันทึก Audit Log ทุกครั้ง`,
+              `- ${rate.summaryLine}\n` +
+              (cartCount > 0 ? `- 🛒 **ตะกร้าเตรียมลบ:** มีค้างอยู่ **${cartCount}** ตัว\n` : "") +
+              `- 🔒 **ความปลอดภัย:** ตรวจ URL Allowlist, Magic Bytes, จำกัด ≤ 256 KB และบันทึก Audit Log ทุกครั้ง`,
           },
           { type: 14, spacing: 2, divider: true },
           {
@@ -345,18 +427,26 @@ function buildDeleteBrowserPayload(guild, sessionId, session, includeEmoji = tru
   const query = (session.search || "").trim().toLowerCase();
   const filtered = query ? allEmojis.filter((e) => e.name.toLowerCase().includes(query)) : allEmojis;
 
+  const cartIds = Array.isArray(session.pendingDeleteIds) ? session.pendingDeleteIds : [];
+  const cartSet = new Set(cartIds);
+  const rate = analyzeGuildRateLimit(guild.id, cartIds.length);
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.max(1, Math.min(totalPages, session.page || 1));
   session.page = page;
 
   const slice = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const noticeLine = session.cartNotice ? `\n> ${session.cartNotice}` : "";
+  session.cartNotice = null;
+
   const containerComponents = [
     {
       type: 10,
       content:
-        `## 🗑️︲__\` เลือกอิโมจิที่ต้องการลบ \`__ (หน้า ${page}/${totalPages})\n` +
+        `## 🗑️︲__\` เลือกอิโมจิใส่ตะกร้าลบ \`__ (หน้า ${page}/${totalPages})\n` +
         (query ? `- 🔍 กำลังกรองคำว่า: \`${query}\` (พบ **${filtered.length}** ตัว)\n` : `- อิโมจิทั้งหมดในเซิร์ฟเวอร์: **${filtered.length}** ตัว\n`) +
-        `-# เลือกจากเมนูด้านล่าง (สูงสุด ${PAGE_SIZE} ตัว/หน้า) แล้วระบบจะให้ยืนยันอีกครั้งก่อนลบถาวรค่ะ`,
+        `- 🛒 **ตะกร้าเตรียมลบ:** **${cartIds.length}/${MAX_BATCH_COUNT}** ตัว (เลือกข้ามหน้า/ค้นหาได้ และกดซ้ำเพื่อเอาออก)\n` +
+        `- ${rate.summaryLine}${noticeLine}`,
     },
     { type: 14, spacing: 1, divider: true },
   ];
@@ -379,15 +469,19 @@ function buildDeleteBrowserPayload(guild, sessionId, session, includeEmoji = tru
           {
             type: 3,
             custom_id: `bc_emoji_del_select:${sessionId}:${rowIdx}`,
-            placeholder: `เลือกอิโมจิชุดที่ ${rowIdx + 1} (ลำดับ ${startNum}–${endNum})`,
+            placeholder: `เพิ่ม/นำออกจากตะกร้า ชุดที่ ${rowIdx + 1} (ลำดับ ${startNum}–${endNum})`,
             min_values: 1,
             max_values: chunk.length,
             options: chunk.map((e) => {
+              const inCart = cartSet.has(e.id);
               const baseDesc = e.animated ? "GIF (Animated)" : "ภาพนิ่ง (Static)";
+              const descParts = [baseDesc];
+              if (inCart) descParts.push("อยู่ในตะกร้าแล้ว");
+              if (e.available === false) descParts.push("ไม่พร้อมใช้งาน");
               const option = {
-                label: `:${e.name}:`.slice(0, 100),
+                label: `${inCart ? "[🛒] " : ""}:${e.name}:`.slice(0, 100),
                 value: e.id,
-                description: e.available === false ? `${baseDesc} • ไม่พร้อมใช้งาน` : baseDesc,
+                description: descParts.join(" • ").slice(0, 100),
               };
               if (includeEmoji && e.available !== false && e.id && e.name) {
                 option.emoji = { id: e.id, name: e.name, animated: Boolean(e.animated) };
@@ -428,6 +522,102 @@ function buildDeleteBrowserPayload(guild, sessionId, session, includeEmoji = tru
         style: 2,
         custom_id: `bc_emoji_home:${sessionId}`,
         label: "🏠 หน้าหลัก",
+      },
+    ],
+  });
+
+  containerComponents.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 4,
+        custom_id: `bc_emoji_cart_view:${sessionId}`,
+        label: `🛒 ดูตะกร้า & ลบ (${cartIds.length})`,
+        disabled: cartIds.length === 0,
+      },
+      {
+        type: 2,
+        style: 2,
+        custom_id: `bc_emoji_cart_clear:${sessionId}`,
+        label: "🧹 ล้างตะกร้า",
+        disabled: cartIds.length === 0,
+      },
+    ],
+  });
+
+  return {
+    flags: FLAG_V2 | MessageFlags.Ephemeral,
+    components: [{ type: 17, components: containerComponents }],
+  };
+}
+
+function buildCartConfirmPayload(guild, sessionId, session) {
+  const validIds = (Array.isArray(session.pendingDeleteIds) ? session.pendingDeleteIds : [])
+    .filter((id) => guild.emojis.cache.has(id))
+    .slice(0, MAX_BATCH_COUNT);
+  session.pendingDeleteIds = validIds;
+
+  const rate = analyzeGuildRateLimit(guild.id, validIds.length);
+  const emojis = validIds.map((id) => guild.emojis.cache.get(id)).filter(Boolean);
+  const previewList = emojis.length > 0
+    ? emojis.map((e) => `${e.available !== false ? e.toString() : "🖼️"} \`:${e.name}:\``).join(" ")
+    : "> ยังไม่มีอิโมจิในตะกร้าค่ะ";
+
+  const containerComponents = [
+    {
+      type: 10,
+      content:
+        `## 🛒︲__\` ตะกร้าเตรียมลบอิโมจิ (${validIds.length}/${MAX_BATCH_COUNT} ตัว) \`__\n` +
+        `${previewList}\n\n` +
+        `- ${rate.summaryLine}\n` +
+        `-# เมื่อกดยืนยันลบแล้วไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนกดนะคะ`,
+    },
+  ];
+
+  if (emojis.length > 0) {
+    const removable = emojis.slice(0, 25);
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: `bc_emoji_cart_remove:${sessionId}`,
+          placeholder: `นำอิโมจิออกจากตะกร้า${emojis.length > 25 ? " (แสดง 25 ตัวแรก)" : ""}`,
+          min_values: 1,
+          max_values: removable.length,
+          options: removable.map((e) => ({
+            label: `นำออก :${e.name}:`.slice(0, 100),
+            value: e.id,
+            description: e.animated ? "GIF (Animated)" : "ภาพนิ่ง (Static)",
+          })),
+        },
+      ],
+    });
+  }
+
+  containerComponents.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 4,
+        custom_id: `bc_emoji_del_confirm:${sessionId}`,
+        label: `🔥 ยืนยันลบทั้งหมด (${validIds.length} ตัว)`,
+        disabled: validIds.length === 0 || rate.cooldownActive || rate.remainingBudget === 0,
+      },
+      {
+        type: 2,
+        style: 2,
+        custom_id: `bc_emoji_open_delete_keep:${sessionId}`,
+        label: "➕ เลือกเพิ่มต่อ",
+      },
+      {
+        type: 2,
+        style: 2,
+        custom_id: `bc_emoji_cart_clear:${sessionId}`,
+        label: "🧹 ล้างตะกร้า",
+        disabled: validIds.length === 0,
       },
     ],
   });
@@ -487,15 +677,34 @@ async function runBatchCreate(interaction, guild, items, preSkipped = []) {
     });
   }
 
+  const rate = analyzeGuildRateLimit(guild.id, items.length);
+  if (rate.cooldownActive || rate.remainingBudget === 0) {
+    return safeEditReply(interaction, {
+      flags: FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [{ type: 10, content: `## ⏳︲หยุดชั่วคราวเพื่อป้องกัน Rate Limit\n- ${rate.summaryLine}` }],
+        },
+      ],
+    });
+  }
+
+  const processItems = items.slice(0, rate.remainingBudget);
+  const deferredForRate = items.slice(rate.remainingBudget);
+
   activeGuildOps.add(guild.id);
   const existingNames = new Set(slots.all.map((e) => e.name.toLowerCase()));
   const created = [];
-  const skipped = [...preSkipped];
+  const skipped = [
+    ...preSkipped,
+    ...deferredForRate.map((x) => `${x.name} (พักไว้ก่อน: เกินโควตาปลอดภัย ${rate.remainingBudget} ตัว/ชม.)`),
+  ];
   let rateLimited = false;
 
   try {
-    for (let i = 0; i < items.length; i++) {
-      const entry = items[i];
+    for (let i = 0; i < processItems.length; i++) {
+      const entry = processItems[i];
       const safeName = sanitizeEmojiName(entry.name, existingNames);
       try {
         const createdEmoji = await guild.emojis.create({
@@ -503,24 +712,28 @@ async function runBatchCreate(interaction, guild, items, preSkipped = []) {
           name: safeName,
           reason: `Emoji Manager by ${interaction.user.tag} (${interaction.user.id})`,
         });
+        recordEmojiOp(guild.id);
         created.push(`${createdEmoji.toString()} \`:${createdEmoji.name}:\``);
       } catch (err) {
         if (err?.status === 429 || err?.code === 429) {
           rateLimited = true;
+          recordRateLimit429(guild.id, err?.retryAfter || err?.rawError?.retry_after || 60);
           skipped.push(`${safeName} (หยุดทันที: Discord Rate Limit 429)`);
           break;
         }
         skipped.push(`${safeName} (${err.message})`);
       }
-      if (i < items.length - 1) await sleep(PACE_DELAY_MS);
+      if (i < processItems.length - 1) await sleep(rate.paceDelayMs);
     }
   } finally {
     activeGuildOps.delete(guild.id);
   }
 
+  const postRate = analyzeGuildRateLimit(guild.id);
   const lines = [
     `## ${rateLimited ? "⚠️" : "✅"}︲__\` สรุปผลการเพิ่มอิโมจิ \`__`,
     `- สำเร็จ: **${created.length}** ตัว${created.length ? `\n  ${created.slice(0, 25).join(" ")}${created.length > 25 ? ` ... (+${created.length - 25})` : ""}` : ""}`,
+    `- ${postRate.summaryLine}`,
   ];
   if (skipped.length > 0) {
     lines.push(`- ข้าม / ไม่สำเร็จ (**${skipped.length}** รายการ):\n  • ${skipped.slice(0, 12).join("\n  • ")}`);
@@ -676,6 +889,20 @@ function setupEmojiManager() {
       return updateDeleteBrowser(interaction, sessionId, session, true);
     }
 
+    if (action === "bc_emoji_open_delete_keep") {
+      return updateDeleteBrowser(interaction, sessionId, session, false);
+    }
+
+    if (action === "bc_emoji_cart_view") {
+      return interaction.update(buildCartConfirmPayload(interaction.guild, sessionId, session));
+    }
+
+    if (action === "bc_emoji_cart_clear") {
+      session.pendingDeleteIds = [];
+      session.cartNotice = "🧹 ล้างตะกร้าลบเรียบร้อยแล้วค่ะ";
+      return updateDeleteBrowser(interaction, sessionId, session, false);
+    }
+
     if (action === "bc_emoji_del_prev") {
       session.page = Math.max(1, (session.page || 1) - 1);
       return updateDeleteBrowser(interaction, sessionId, session, false);
@@ -721,31 +948,43 @@ function setupEmojiManager() {
         return safeFollowUp(interaction, { content: "⏳ มีงานจัดการอิโมจิกำลังทำงานอยู่ค่ะ", flags: MessageFlags.Ephemeral });
       }
 
+      const rate = analyzeGuildRateLimit(interaction.guildId, ids.length);
+      if (rate.cooldownActive || rate.remainingBudget === 0) {
+        return safeEditReply(interaction, buildCartConfirmPayload(interaction.guild, sessionId, session));
+      }
+
+      const processIds = ids.slice(0, rate.remainingBudget);
+      const remainingCartIds = ids.slice(rate.remainingBudget);
+
       activeGuildOps.add(interaction.guildId);
       const deletedNames = [];
       const failed = [];
       try {
-        for (let i = 0; i < ids.length; i++) {
-          const emojiObj = interaction.guild.emojis.cache.get(ids[i]);
+        for (let i = 0; i < processIds.length; i++) {
+          const emojiObj = interaction.guild.emojis.cache.get(processIds[i]);
           if (!emojiObj) continue;
           const label = `:${emojiObj.name}:`;
           try {
             await emojiObj.delete(`Emoji Manager by ${interaction.user.tag} (${interaction.user.id})`);
+            recordEmojiOp(interaction.guildId);
             deletedNames.push(label);
           } catch (err) {
             if (err?.status === 429 || err?.code === 429) {
+              recordRateLimit429(interaction.guildId, err?.retryAfter || err?.rawError?.retry_after || 60);
               failed.push(`${label} (หยุดทันที: Rate Limit 429)`);
+              remainingCartIds.unshift(...processIds.slice(i));
               break;
             }
             failed.push(`${label} (${err.message})`);
           }
-          if (i < ids.length - 1) await sleep(PACE_DELAY_MS);
+          if (i < processIds.length - 1) await sleep(rate.paceDelayMs);
         }
       } finally {
         activeGuildOps.delete(interaction.guildId);
-        session.pendingDeleteIds = [];
+        session.pendingDeleteIds = remainingCartIds;
       }
 
+      const postRate = analyzeGuildRateLimit(interaction.guildId);
       return safeEditReply(interaction, {
         flags: FLAG_V2,
         components: [
@@ -757,12 +996,19 @@ function setupEmojiManager() {
                 content:
                   `## 🗑️︲__\` ลบอิโมจิเรียบร้อยแล้ว \`__\n` +
                   `- ลบสำเร็จ: **${deletedNames.length}** ตัว (${deletedNames.join(", ") || "-"})\n` +
-                  (failed.length ? `- ไม่สำเร็จ (**${failed.length}**): ${failed.join(", ")}` : ""),
+                  (failed.length ? `- ไม่สำเร็จ (**${failed.length}**): ${failed.join(", ")}\n` : "") +
+                  (remainingCartIds.length ? `- 🛒 เหลือค้างในตะกร้า **${remainingCartIds.length}** ตัว (พักไว้เพื่อป้องกัน Rate Limit)\n` : "") +
+                  `- ${postRate.summaryLine}`,
               },
               { type: 14, spacing: 1, divider: false },
               {
                 type: 1,
-                components: [{ type: 2, style: 2, custom_id: `bc_emoji_home:${sessionId}`, label: "🏠 กลับหน้าหลัก" }],
+                components: [
+                  { type: 2, style: 2, custom_id: `bc_emoji_home:${sessionId}`, label: "🏠 กลับหน้าหลัก" },
+                  ...(remainingCartIds.length > 0
+                    ? [{ type: 2, style: 4, custom_id: `bc_emoji_cart_view:${sessionId}`, label: `🛒 ดูตะกร้าที่เหลือ (${remainingCartIds.length})` }]
+                    : []),
+                ],
               },
             ],
           },
@@ -771,7 +1017,7 @@ function setupEmojiManager() {
     }
   });
 
-  // Select Menus (Multi-Select Delete -> Step 2 Confirmation)
+  // Select Menus (Toggle/Add to Cart + Remove from Cart)
   registerSelectMenu("bc_emoji_del_select:", async (interaction) => {
     cleanupSessions();
     const auth = isAuthorized(interaction);
@@ -784,49 +1030,49 @@ function setupEmojiManager() {
     }
     session.updatedAt = Date.now();
 
-    const pickedIds = (interaction.values || []).slice(0, MAX_BATCH_COUNT);
-    session.pendingDeleteIds = pickedIds;
-    const previewList = pickedIds
-      .map((id) => interaction.guild.emojis.cache.get(id))
-      .filter(Boolean)
-      .map((e) => `${e.toString()} \`:${e.name}:\``)
-      .join(" ");
+    const cart = new Set(Array.isArray(session.pendingDeleteIds) ? session.pendingDeleteIds : []);
+    let added = 0;
+    let removed = 0;
+    let capped = false;
 
-    return interaction.update({
-      flags: FLAG_V2 | MessageFlags.Ephemeral,
-      components: [
-        {
-          type: 17,
-          components: [
-            {
-              type: 10,
-              content:
-                `## ⚠️︲__\` ยืนยันการลบอิโมจิถาวร (${pickedIds.length} ตัว) \`__\n` +
-                `${previewList}\n\n` +
-                `-# เมื่อลบแล้วไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนกดยืนยันค่ะ`,
-            },
-            { type: 14, spacing: 1, divider: false },
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 4,
-                  custom_id: `bc_emoji_del_confirm:${sessionId}`,
-                  label: `✅ ยืนยันลบถาวร (${pickedIds.length} ตัว)`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  custom_id: `bc_emoji_open_delete:${sessionId}`,
-                  label: "❌ ยกเลิก / เลือกใหม่",
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
+    for (const id of interaction.values || []) {
+      if (cart.has(id)) {
+        cart.delete(id);
+        removed++;
+      } else if (cart.size < MAX_BATCH_COUNT) {
+        cart.add(id);
+        added++;
+      } else {
+        capped = true;
+      }
+    }
+
+    session.pendingDeleteIds = Array.from(cart);
+    const notices = [];
+    if (added > 0) notices.push(`เพิ่มเข้าตะกร้า +${added} ตัว`);
+    if (removed > 0) notices.push(`นำออกจากตะกร้า -${removed} ตัว`);
+    if (capped) notices.push(`ตะกร้าเต็มสูงสุด ${MAX_BATCH_COUNT} ตัว/รอบแล้วค่ะ`);
+    session.cartNotice = notices.length ? `🛒 ${notices.join(" • ")}` : null;
+
+    return updateDeleteBrowser(interaction, sessionId, session, false);
+  });
+
+  registerSelectMenu("bc_emoji_cart_remove:", async (interaction) => {
+    cleanupSessions();
+    const auth = isAuthorized(interaction);
+    if (!auth.ok) return interaction.reply({ content: `⛔ ${auth.reason}`, flags: MessageFlags.Ephemeral });
+
+    const [, sessionId] = interaction.customId.split(":");
+    const session = sessions.get(sessionId);
+    if (!session || session.userId !== interaction.user.id || session.guildId !== interaction.guildId) {
+      return interaction.reply({ content: "⏳ เซสชันหมดอายุค่ะ กรุณาพิมพ์ `/อิโมจิ` ใหม่", flags: MessageFlags.Ephemeral });
+    }
+    session.updatedAt = Date.now();
+
+    const removeSet = new Set(interaction.values || []);
+    session.pendingDeleteIds = (session.pendingDeleteIds || []).filter((id) => !removeSet.has(id));
+
+    return interaction.update(buildCartConfirmPayload(interaction.guild, sessionId, session));
   });
 
   // Modals

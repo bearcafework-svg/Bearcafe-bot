@@ -324,16 +324,15 @@ function setupTarot1(client) {
       amount: 1
     }).catch(err => console.error('[tarot1] processTriggerEvent error:', err.message));
 
-    // ── ลบ loading + ส่ง result พร้อมกัน (ไม่มี gap) ─────────────────────────
-    const deletePromise = loadingMsg.deletable
-      ? loadingMsg.delete().catch(err => console.error('[tarot1] delete loading error:', err.message))
-      : Promise.resolve();
+    // ── แก้ไขข้อความ loading เป็นผลคำทำนาย (ถ้าแก้ไขไม่ได้ให้ reply ใหม่แทน) ──
+    const resultPayload = alreadyClaimed
+      ? buildCardPayload(card, earnedPoints)
+      : buildCombinedPayload(card, earnedPoints, newTarotPoint, missionComplete);
 
-    const sendPromise = alreadyClaimed
-      ? message.reply(buildCardPayload(card, earnedPoints))
-      : message.reply(buildCombinedPayload(card, earnedPoints, newTarotPoint, missionComplete));
-
-    await Promise.all([deletePromise, sendPromise]);
+    await loadingMsg.edit(resultPayload).catch(async (err) => {
+      console.error('[tarot1] edit loading error:', err.message);
+      await message.reply(resultPayload).catch(() => { });
+    });
   });
 
   // ── Listener: Interaction (ปุ่ม) ────────────────────────────────────────────

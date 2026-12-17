@@ -377,7 +377,7 @@ async function executeCoinRollMulti(user, member, count = 5) {
 }
 
 /**
- * 6. ดึงประวัติการสุ่มของผู้ใช้ (แยกรางวัลรอรับ และแบ่งหน้ารางวัลที่รับแล้ว)
+ * 6. ดึงรายการรางวัลที่รอการรับของผู้ใช้ (แบ่งหน้าละ 15 รายการ)
  */
 async function getUserRollHistory(userId, page = 1) {
   try {
@@ -389,55 +389,30 @@ async function getUserRollHistory(userId, page = 1) {
     const from = (pageNum - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
-    // 1. ดึงรางวัลที่รอการรับทั้งหมด (Pending manual rewards)
-    const { data: pendingItems, error: pendingErr } = await sb
+    // ดึงรางวัลที่รอการรับ (Pending manual rewards) พร้อมนับจำนวนทั้งหมดใน query เดียว
+    const { data: pendingItems, count: pendingCount, error: pendingErr } = await sb
       .from("gacha_coin_rolls")
-      .select("id, tier, reward_name, history_name, reward_type, is_claimed, expires_at, created_at")
+      .select("id, tier, reward_name, history_name, reward_type, is_claimed, expires_at, created_at", { count: "exact" })
       .eq("discord_id", userId)
       .eq("reward_type", "manual")
       .eq("is_claimed", false)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .range(from, to);
 
     if (pendingErr) {
       console.error("[coinGachaService] Error fetching pending roll history:", pendingErr.message);
     }
 
-    // 2. นับจำนวนรางวัลที่รับเรียบร้อยแล้วทั้งหมด เพื่อคำนวณจำนวนหน้า
-    const { count: claimedCount, error: countErr } = await sb
-      .from("gacha_coin_rolls")
-      .select("*", { count: "exact", head: true })
-      .eq("discord_id", userId)
-      .or("reward_type.eq.auto,is_claimed.eq.true");
-
-    if (countErr) {
-      console.error("[coinGachaService] Error counting claimed roll history:", countErr.message);
-    }
-
-    const totalCount = claimedCount || 0;
+    const totalCount = pendingCount || 0;
     const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-    // 3. ดึงรายการที่รับเรียบร้อยแล้วตามหน้าที่เลือก (Claimed items)
-    const { data: claimedItems, error: claimedErr } = await sb
-      .from("gacha_coin_rolls")
-      .select("id, tier, reward_name, history_name, reward_type, is_claimed, expires_at, created_at")
-      .eq("discord_id", userId)
-      .or("reward_type.eq.auto,is_claimed.eq.true")
-      .order("created_at", { ascending: false })
-      .range(from, to);
-
-    if (claimedErr) {
-      console.error("[coinGachaService] Error fetching claimed roll history:", claimedErr.message);
-    }
-
     const pItems = pendingItems || [];
-    const cItems = claimedItems || [];
 
     return {
       pendingItems: pItems,
-      claimedItems: cItems,
-      items: [...pItems, ...cItems],
+      claimedItems: [],
+      items: pItems,
       totalPages,
-      currentPage: pageNum
+      currentPage: Math.min(pageNum, totalPages)
     };
   } catch (err) {
     console.error("[coinGachaService] getUserRollHistory exception:", err.message);

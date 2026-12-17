@@ -36,7 +36,7 @@ const MAX_ZIP_BYTES = 6 * 1024 * 1024; // 6 MB cap for emoji.gg pack zip
 const MAX_BATCH_COUNT = 30;
 const PACE_DELAY_MS = 1800;
 const SESSION_TTL_MS = 10 * 60 * 1000;
-const PAGE_SIZE = 75; // 3 Select Menus x 25 options
+const PAGE_SIZE = 50; // 2 Select Menus x 25 options (หลีกเลี่ยงขีดจำกัดจำนวนอิโมจิใน Component V2)
 
 const BOOST_EMOJI_LIMITS = { 0: 50, 1: 100, 2: 150, 3: 250 };
 
@@ -340,7 +340,7 @@ function buildHomePayload(guild, sessionId) {
   };
 }
 
-function buildDeleteBrowserPayload(guild, sessionId, session) {
+function buildDeleteBrowserPayload(guild, sessionId, session, includeEmoji = true) {
   const allEmojis = Array.from(guild.emojis.cache.values()).sort((a, b) => a.name.localeCompare(b.name));
   const query = (session.search || "").trim().toLowerCase();
   const filtered = query ? allEmojis.filter((e) => e.name.toLowerCase().includes(query)) : allEmojis;
@@ -356,7 +356,7 @@ function buildDeleteBrowserPayload(guild, sessionId, session) {
       content:
         `## 🗑️︲__\` เลือกอิโมจิที่ต้องการลบ \`__ (หน้า ${page}/${totalPages})\n` +
         (query ? `- 🔍 กำลังกรองคำว่า: \`${query}\` (พบ **${filtered.length}** ตัว)\n` : `- อิโมจิทั้งหมดในเซิร์ฟเวอร์: **${filtered.length}** ตัว\n`) +
-        `-# เลือกจากเมนูด้านล่าง (สูงสุด 75 ตัว/หน้า) แล้วระบบจะให้ยืนยันอีกครั้งก่อนลบถาวรค่ะ`,
+        `-# เลือกจากเมนูด้านล่าง (สูงสุด ${PAGE_SIZE} ตัว/หน้า) แล้วระบบจะให้ยืนยันอีกครั้งก่อนลบถาวรค่ะ`,
     },
     { type: 14, spacing: 1, divider: true },
   ];
@@ -367,8 +367,8 @@ function buildDeleteBrowserPayload(guild, sessionId, session) {
       content: "> ⚠️ ไม่พบอิโมจิที่ตรงกับคำค้นหาค่ะ กดปุ่ม **ค้นหา / ข้ามหน้า** เพื่อล้างคำค้นได้นะคะ",
     });
   } else {
-    // แตก Select Menu สูงสุด 3 แถว (แถวละ 25 ตัว = 75 ตัว/หน้า)
-    for (let rowIdx = 0; rowIdx < 3; rowIdx++) {
+    // แตก Select Menu สูงสุด 2 แถว (แถวละ 25 ตัว = 50 ตัว/หน้า)
+    for (let rowIdx = 0; rowIdx < 2; rowIdx++) {
       const chunk = slice.slice(rowIdx * 25, (rowIdx + 1) * 25);
       if (chunk.length === 0) break;
       const startNum = (page - 1) * PAGE_SIZE + rowIdx * 25 + 1;
@@ -382,12 +382,18 @@ function buildDeleteBrowserPayload(guild, sessionId, session) {
             placeholder: `เลือกอิโมจิชุดที่ ${rowIdx + 1} (ลำดับ ${startNum}–${endNum})`,
             min_values: 1,
             max_values: chunk.length,
-            options: chunk.map((e) => ({
-              label: `:${e.name}:`.slice(0, 100),
-              value: e.id,
-              description: e.animated ? "GIF (Animated)" : "ภาพนิ่ง (Static)",
-              emoji: { id: e.id, name: e.name, animated: Boolean(e.animated) },
-            })),
+            options: chunk.map((e) => {
+              const baseDesc = e.animated ? "GIF (Animated)" : "ภาพนิ่ง (Static)";
+              const option = {
+                label: `:${e.name}:`.slice(0, 100),
+                value: e.id,
+                description: e.available === false ? `${baseDesc} • ไม่พร้อมใช้งาน` : baseDesc,
+              };
+              if (includeEmoji && e.available !== false && e.id && e.name) {
+                option.emoji = { id: e.id, name: e.name, animated: Boolean(e.animated) };
+              }
+              return option;
+            }),
           },
         ],
       });
@@ -430,6 +436,21 @@ function buildDeleteBrowserPayload(guild, sessionId, session) {
     flags: FLAG_V2 | MessageFlags.Ephemeral,
     components: [{ type: 17, components: containerComponents }],
   };
+}
+
+async function updateDeleteBrowser(interaction, sessionId, session, useEditReply = false) {
+  const send = (payload) =>
+    useEditReply ? interaction.editReply(payload) : interaction.update(payload);
+
+  try {
+    return await send(buildDeleteBrowserPayload(interaction.guild, sessionId, session, true));
+  } catch (err) {
+    if (err?.code === 50035) {
+      const fallbackPayload = buildDeleteBrowserPayload(interaction.guild, sessionId, session, false);
+      return useEditReply ? safeEditReply(interaction, fallbackPayload) : interaction.update(fallbackPayload);
+    }
+    throw err;
+  }
 }
 
 // ─── Batch Executor (Add & Delete) ───────────────────────────────────────────
@@ -648,19 +669,21 @@ function setupEmojiManager() {
     }
 
     if (action === "bc_emoji_open_delete") {
+      if (!(await safeDeferUpdate(interaction))) return;
+      await interaction.guild.emojis.fetch().catch(() => {});
       session.page = 1;
       session.search = "";
-      return interaction.update(buildDeleteBrowserPayload(interaction.guild, sessionId, session));
+      return updateDeleteBrowser(interaction, sessionId, session, true);
     }
 
     if (action === "bc_emoji_del_prev") {
       session.page = Math.max(1, (session.page || 1) - 1);
-      return interaction.update(buildDeleteBrowserPayload(interaction.guild, sessionId, session));
+      return updateDeleteBrowser(interaction, sessionId, session, false);
     }
 
     if (action === "bc_emoji_del_next") {
       session.page = (session.page || 1) + 1;
-      return interaction.update(buildDeleteBrowserPayload(interaction.guild, sessionId, session));
+      return updateDeleteBrowser(interaction, sessionId, session, false);
     }
 
     if (action === "bc_emoji_del_search") {
@@ -692,7 +715,7 @@ function setupEmojiManager() {
       if (!(await safeDeferUpdate(interaction))) return;
       const ids = Array.isArray(session.pendingDeleteIds) ? session.pendingDeleteIds.slice(0, MAX_BATCH_COUNT) : [];
       if (ids.length === 0) {
-        return safeEditReply(interaction, buildDeleteBrowserPayload(interaction.guild, sessionId, session));
+        return updateDeleteBrowser(interaction, sessionId, session, true);
       }
       if (activeGuildOps.has(interaction.guildId)) {
         return safeFollowUp(interaction, { content: "⏳ มีงานจัดการอิโมจิกำลังทำงานอยู่ค่ะ", flags: MessageFlags.Ephemeral });
@@ -824,7 +847,7 @@ function setupEmojiManager() {
       const pageRaw = interaction.fields.getTextInputValue("page_num")?.trim() || "1";
       session.search = search;
       session.page = /^\d+$/.test(pageRaw) ? Math.max(1, parseInt(pageRaw, 10)) : 1;
-      return interaction.update(buildDeleteBrowserPayload(interaction.guild, sessionId, session));
+      return updateDeleteBrowser(interaction, sessionId, session, false);
     }
 
     if (action === "bc_emoji_modal_link") {

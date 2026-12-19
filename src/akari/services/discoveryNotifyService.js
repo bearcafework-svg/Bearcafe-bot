@@ -498,8 +498,9 @@ function setupDiscoveryNotifyListener(client, supabase) {
 
   client.on("guildMemberAdd", onGuildMemberAdd);
 
-  // 1. Startup sweep for recent unprocessed events (last 15 minutes)
-  (async () => {
+  // 1. Reusable sweep for recent unprocessed events (last 15 minutes)
+  let hadRealtimeDisconnect = false;
+  const sweepPendingEvents = async (reason = "startup") => {
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const { data, error } = await supabase
@@ -511,15 +512,17 @@ function setupDiscoveryNotifyListener(client, supabase) {
         .limit(30);
 
       if (!error && Array.isArray(data) && data.length > 0) {
-        console.log(`🔄 [DiscoveryNotify] พบ ${data.length} เหตุการณ์ค้างส่ง กำลังดำเนินการ...`);
+        console.log(`🔄 [DiscoveryNotify] (${reason}) พบ ${data.length} เหตุการณ์ค้างส่ง กำลังดำเนินการ...`);
         for (const evt of data) {
           await handleDiscoveryEvent(client, supabase, evt);
         }
       }
     } catch (err) {
-      console.warn("⚠️ [DiscoveryNotify] Startup sweep skipped:", err.message);
+      console.warn(`⚠️ [DiscoveryNotify] ${reason} sweep skipped:`, err.message);
     }
-  })();
+  };
+
+  sweepPendingEvents("startup");
 
   // 2. Realtime subscription on kuma_discovery_events
   const channel = supabase
@@ -542,7 +545,12 @@ function setupDiscoveryNotifyListener(client, supabase) {
     .subscribe((status, err) => {
       if (status === "SUBSCRIBED") {
         console.log("📡 [DiscoveryNotify] เชื่อมต่อ Realtime (kuma_discovery_events) + Real Join Verifier สำเร็จแล้ว");
+        if (hadRealtimeDisconnect) {
+          hadRealtimeDisconnect = false;
+          sweepPendingEvents("reconnect");
+        }
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        hadRealtimeDisconnect = true;
         console.warn(`⚠️ [DiscoveryNotify] Realtime status=${status}`, err?.message || "");
       }
     });

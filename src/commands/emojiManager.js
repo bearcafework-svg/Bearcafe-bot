@@ -39,7 +39,7 @@ const SLOW_PACE_DELAY_MS = 2500;
 const RATE_WINDOW_MS = 60 * 60 * 1000; // Rolling 60-minute window
 const SAFE_HOURLY_BUDGET = 45; // Safe margin below Discord's ~50/hour guild emoji mutation limit
 const SESSION_TTL_MS = 10 * 60 * 1000;
-const PAGE_SIZE = 50; // 2 Select Menus x 25 options (หลีกเลี่ยงขีดจำกัดจำนวนอิโมจิใน Component V2)
+const PAGE_SIZE = 25; // 1 Select Menu x 25 options (ไม่เกินลิมิต 40 Custom Emoji ต่อข้อความของ Discord)
 
 const BOOST_EMOJI_LIMITS = { 0: 50, 1: 100, 2: 150, 3: 250 };
 

@@ -219,7 +219,7 @@ function getTransientKind(logText) {
 }
 
 // ─── Telegram API Helpers ───────────────────────────────────
-async function tgApi(method, payload = {}, timeoutMs = 15000) {
+async function tgApi(method, payload = {}, timeoutMs = 15000, silent = false) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -230,12 +230,12 @@ async function tgApi(method, payload = {}, timeoutMs = 15000) {
       signal: controller.signal,
     });
     const data = await res.json();
-    if (!data.ok) {
+    if (!data.ok && !silent) {
       console.error(`[TelegramMonitor] API ${method} error:`, data.description);
     }
     return data;
   } catch (err) {
-    if (err.name !== 'AbortError') {
+    if (err.name !== 'AbortError' && !silent) {
       console.error(`[TelegramMonitor] Network ${method} error:`, err.message);
     }
     return { ok: false, error: err.message };
@@ -688,14 +688,18 @@ async function startTelegramPolling() {
     lastUpdateId = init.result[init.result.length - 1].update_id;
   }
 
+  let consecutivePollFailures = 0;
+
   while (!pollingStopped) {
     try {
       const res = await tgApi(
         'getUpdates',
         { offset: lastUpdateId + 1, timeout: 25, allowed_updates: ['message', 'callback_query'] },
-        35000
+        35000,
+        true
       );
       if (res.ok && Array.isArray(res.result)) {
+        consecutivePollFailures = 0;
         for (const upd of res.result) {
           lastUpdateId = Math.max(lastUpdateId, upd.update_id);
           await processTelegramUpdate(upd).catch((err) => {
@@ -703,10 +707,23 @@ async function startTelegramPolling() {
           });
         }
       } else {
-        await new Promise((r) => setTimeout(r, 3000));
+        consecutivePollFailures++;
+        if (consecutivePollFailures === 3 || consecutivePollFailures % 10 === 0) {
+          console.error(
+            `[TelegramMonitor] getUpdates failed (${consecutivePollFailures}x):`,
+            res.description || res.error || 'unknown error'
+          );
+        }
+        const backoffMs = Math.min(30000, 5000 * Math.pow(2, Math.min(consecutivePollFailures - 1, 3)));
+        await new Promise((r) => setTimeout(r, backoffMs));
       }
-    } catch {
-      await new Promise((r) => setTimeout(r, 3000));
+    } catch (err) {
+      consecutivePollFailures++;
+      if (consecutivePollFailures === 3 || consecutivePollFailures % 10 === 0) {
+        console.error(`[TelegramMonitor] getUpdates exception (${consecutivePollFailures}x):`, err?.message || err);
+      }
+      const backoffMs = Math.min(30000, 5000 * Math.pow(2, Math.min(consecutivePollFailures - 1, 3)));
+      await new Promise((r) => setTimeout(r, backoffMs));
     }
   }
 }

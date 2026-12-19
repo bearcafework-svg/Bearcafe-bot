@@ -94,18 +94,7 @@ async function changeColorRole(member, targetColorValue, supabase) {
     }
   }
 
-  // 4. อัปเดตข้อมูลลงฐานข้อมูล Supabase
-  if (supabase) {
-    try {
-      await supabase.from("user_color_roles").upsert(
-        { discord_id: member.id, color_code: targetColorObj ? targetColorObj.code : null },
-        { onConflict: "discord_id" }
-      );
-    } catch (dbErr) {
-      console.error(`[colorRoles] Database error updating color for ${member.id}:`, dbErr.message);
-    }
-  }
-
+  // 4. ยศสีถูกจัดการผ่าน Discord Role โดยตรง (ไม่ต้องยิง upsert user_color_roles ที่ไม่ได้ใช้งาน)
   return targetColorObj;
 }
 

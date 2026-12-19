@@ -246,8 +246,116 @@ const LIGHTWEIGHT_GAMES = [3, 4, 8, 9, 10, 12, 15, 16, 17];
 const HEAVYWEIGHT_GAMES = [5, 6, 7, 11, 13];
 const FREE_QUOTA_LIMIT = 5;
 const channelSkipCooldowns = new Map(); // sessionKey -> timestamp (ms)
-const knownBoundChannelIds = new Set(); // channelId -> ทราบว่าเป็นห้องมินิเกมที่ผูกไว้ (ลด DELETE ยิง DB ตอน channelDelete)
+const knownBoundChannels = new Map(); // channelId -> { guildId, gameId } (ลด DELETE ยิง DB และรองรับ Lazy-Load)
+const inFlightSessionLoads = new Map(); // sessionKey -> Promise<session|null>
+const HOT_SESSION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // โหลดเข้า RAM ตอน Startup เฉพาะเซสชันที่มีกิจกรรมใน 7 วันล่าสุด
+const IDLE_SESSION_EVICT_MS = 6 * 60 * 60 * 1000; // พักเซสชันที่เงียบเกิน 6 ชม. ออกจาก RAM (ข้อมูลยังอยู่ใน DB)
 let hasLoadedBoundChannels = false;
+
+/**
+ * ดึงข้อมูลจาก Supabase แบบแบ่งหน้า (Pagination) ปลดล็อกเพดาน 1,000 แถว
+ */
+async function fetchAllPaginated(queryFactory, pageSize = 1000) {
+  const allRows = [];
+  let from = 0;
+  while (true) {
+    const { data, error } = await queryFactory(from, from + pageSize - 1);
+    if (error) {
+      console.warn('[kuma-minigames] fetchAllPaginated error:', error.message);
+      break;
+    }
+    if (!Array.isArray(data) || data.length === 0) break;
+    allRows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return allRows;
+}
+
+/**
+ * ปลุกเซสชันจาก Supabase DB กลับเข้า RAM แบบ On-Demand (Lazy Restore + In-Flight Dedup)
+ */
+async function ensureSessionLoaded(guildId, channelId, supabase) {
+  const sessionKey = `${guildId}:${channelId}`;
+  const existing = activeTenantSessions.get(sessionKey);
+  if (existing) {
+    existing.lastActivityAt = Date.now();
+    return existing;
+  }
+  if (!supabase) return null;
+  if (inFlightSessionLoads.has(sessionKey)) {
+    return inFlightSessionLoads.get(sessionKey);
+  }
+
+  const loadPromise = (async () => {
+    try {
+      const { data: row, error } = await supabase
+        .from('tenant_minigame_active_sessions')
+        .select('guild_id, channel_id, game_id, session_data')
+        .eq('guild_id', guildId)
+        .eq('channel_id', channelId)
+        .maybeSingle();
+
+      if (error || !row?.session_data) return null;
+
+      let sessionData = row.session_data;
+      if (typeof sessionData === 'string') {
+        try { sessionData = JSON.parse(sessionData); } catch (_) { sessionData = null; }
+      }
+      const hasAnswer = sessionData && String(sessionData?.answer || sessionData?.displayAnswer || '').trim() !== '';
+      if (!hasAnswer) return null;
+
+      const planInfo = await getTenantPlan(guildId, supabase);
+      sessionData.isPremium = planInfo.isPremium;
+      sessionData.lastActivityAt = Date.now();
+      activeTenantSessions.set(sessionKey, sessionData);
+
+      const resolvedGameId = Number(row.game_id || sessionData.gameId);
+      if (channelId && resolvedGameId) {
+        knownBoundChannels.set(channelId, { guildId, gameId: resolvedGameId });
+      }
+      return sessionData;
+    } catch (err) {
+      console.warn(`[kuma-minigames] ensureSessionLoaded error (${sessionKey}):`, err.message);
+      return null;
+    }
+  })();
+
+  inFlightSessionLoads.set(sessionKey, loadPromise);
+  try {
+    return await loadPromise;
+  } finally {
+    inFlightSessionLoads.delete(sessionKey);
+  }
+}
+
+/**
+ * พักเซสชันที่ไม่มีการใช้งานเกิน 6 ชม. ออกจาก RAM เพื่อลดหน่วยความจำ (ข้อมูลยังคงอยู่ใน DB)
+ */
+function evictIdleSessionsFromRam(now = Date.now()) {
+  let evicted = 0;
+  const evictedMsgIds = new Set();
+  for (const [key, sess] of activeTenantSessions.entries()) {
+    const lastActive = Number(sess?.lastActivityAt || sess?.createdAt || 0);
+    if (lastActive > 0 && now - lastActive > IDLE_SESSION_EVICT_MS) {
+      if (sess?.messageId) evictedMsgIds.add(sess.messageId);
+      activeTenantSessions.delete(key);
+      evicted++;
+    }
+  }
+  if (evictedMsgIds.size > 0) {
+    for (const k of userSentenceProgress.keys()) {
+      const msgId = k.split(':')[2];
+      if (evictedMsgIds.has(msgId)) {
+        userSentenceProgress.delete(k);
+      }
+    }
+  }
+  if (evicted > 0) {
+    console.log(`[kuma-minigames] 💤 [Hibernation] พักเซสชันที่เงียบเกิน 6 ชม. ออกจาก RAM จำนวน ${evicted} ห้อง (คงเหลือใน RAM ${activeTenantSessions.size} ห้อง)`);
+  }
+  return evicted;
+}
 
 // Cache สำหรับเก็บข้อมูลแผนสมาชิกของแต่ละ Guild: guildId -> { plan, expiresAt, status, cachedAt }
 const tenantPlanCache = new Map();
@@ -1228,7 +1336,7 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
     return null;
   }
 
-  if (channel?.id) knownBoundChannelIds.add(channel.id);
+  if (channel?.id) knownBoundChannels.set(channel.id, { guildId, gameId: Number(gameId) });
   const sessionKey = `${guildId}:${channel.id}`;
   // ส่งคำขอโจทย์ไปยัง minigame_questions บน Main Supabase
   const questionObj = await getNextQuestion(supabase, gameId, gameSettings, { tableName: 'minigame_questions' });
@@ -1397,13 +1505,14 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
     channelId: channel.id,
     isPremium,
     createdAt: Date.now(),
+    lastActivityAt: Date.now(),
   };
 
   activeTenantSessions.set(sessionKey, session);
 
   if (supabase) {
     try {
-      await supabase.from('tenant_minigame_active_sessions').upsert(
+      const { error: upsertErr } = await supabase.from('tenant_minigame_active_sessions').upsert(
         {
           guild_id: guildId,
           channel_id: channel.id,
@@ -1413,7 +1522,12 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
         },
         { onConflict: 'guild_id,channel_id' }
       );
-    } catch (_) {}
+      if (upsertErr) {
+        console.warn(`[kuma-minigames] ⚠️ บันทึกเซสชันลง DB ไม่สำเร็จ (${sessionKey}):`, upsertErr.message);
+      }
+    } catch (upsertEx) {
+      console.warn(`[kuma-minigames] ⚠️ บันทึกเซสชันลง DB เกิดข้อยกเว้น (${sessionKey}):`, upsertEx.message);
+    }
   }
 
   return session;
@@ -1433,16 +1547,31 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
   const devGuildId = process.env.DEV_GUILD_ID || "1493110432347459627";
 
   try {
-    const { data: channels } = await supabase
-      .from('tenant_minigame_channels')
-      .select('guild_id, game_id, channel_id, created_at')
-      .order('created_at', { ascending: true });
+    // 1. โหลดรายชื่อห้องเกมทั้งหมดแบบ Paginated (ปลดล็อกเพดาน 1,000 แถว)
+    const channels = await fetchAllPaginated((from, to) =>
+      supabase
+        .from('tenant_minigame_channels')
+        .select('guild_id, game_id, channel_id, created_at')
+        .order('created_at', { ascending: true })
+        .order('channel_id', { ascending: true })
+        .range(from, to)
+    );
 
-    if (Array.isArray(channels) && channels.length > 0) {
+    const activeGuildIds = new Set(client.guilds.cache.keys());
+    const validChannelKeys = new Set();
+    const byGuild = new Map();
+
+    if (channels.length > 0) {
       const cacheExpiry = Date.now() + CHANNELS_CACHE_TTL_MS;
-      const byGuild = new Map();
       for (const ch of channels) {
-        if (ch?.channel_id) knownBoundChannelIds.add(ch.channel_id);
+        if (!ch?.guild_id || !ch?.channel_id) continue;
+        if (isExcludedGuild(ch.guild_id)) continue;
+        if (isDev && ch.guild_id !== devGuildId) continue;
+        // ข้ามเซิร์ฟเวอร์ที่บอทไม่ได้อยู่แล้ว (ลดโหลด RAM และ API)
+        if (activeGuildIds.size > 0 && !activeGuildIds.has(ch.guild_id)) continue;
+
+        knownBoundChannels.set(ch.channel_id, { guildId: ch.guild_id, gameId: Number(ch.game_id) });
+        validChannelKeys.add(`${ch.guild_id}:${ch.channel_id}`);
         if (!byGuild.has(ch.guild_id)) byGuild.set(ch.guild_id, []);
         byGuild.get(ch.guild_id).push({ game_id: ch.game_id, created_at: ch.created_at });
       }
@@ -1453,137 +1582,40 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
     }
     hasLoadedBoundChannels = true;
 
-    const validChannelKeys = new Set(
-      Array.isArray(channels) ? channels.map(c => `${c.guild_id}:${c.channel_id}`) : []
+    // 2. โหลดเฉพาะ Hot Sessions (ที่มีการเล่นใน 7 วันล่าสุด) แบบ Paginated เข้า RAM
+    // ส่วนห้องที่เงียบเกิน 7 วันจะถูกปลุกอัตโนมัติแบบ Lazy-Load ทันทีที่มีคนกดปุ่มหรือพิมพ์ตอบ
+    const hotCutoffIso = new Date(Date.now() - HOT_SESSION_WINDOW_MS).toISOString();
+    const dbSessions = await fetchAllPaginated((from, to) =>
+      supabase
+        .from('tenant_minigame_active_sessions')
+        .select('guild_id, channel_id, game_id, session_data, created_at')
+        .gte('created_at', hotCutoffIso)
+        .order('created_at', { ascending: false })
+        .range(from, to)
     );
 
-    const { data: dbSessions } = await supabase
-      .from('tenant_minigame_active_sessions')
-      .select('guild_id, channel_id, game_id, session_data');
+    for (const row of dbSessions) {
+      if (!row?.guild_id || !row?.channel_id || !row?.session_data) continue;
+      const sessionKey = `${row.guild_id}:${row.channel_id}`;
+      if (!validChannelKeys.has(sessionKey)) continue;
 
-    const orphanChannelIds = [];
-
-    if (Array.isArray(dbSessions) && dbSessions.length > 0) {
-      for (const row of dbSessions) {
-        if (row && row.guild_id && row.channel_id && row.session_data) {
-          const sessionKey = `${row.guild_id}:${row.channel_id}`;
-          if (validChannelKeys.has(sessionKey)) {
-            let sessionData = row.session_data;
-            if (typeof sessionData === 'string') {
-              try { sessionData = JSON.parse(sessionData); } catch (_) { sessionData = null; }
-            }
-            const hasAnswer = sessionData && String(sessionData?.answer || sessionData?.displayAnswer || '').trim() !== '';
-            if (hasAnswer) {
-              const planInfo = await getTenantPlan(row.guild_id, supabase);
-              sessionData.isPremium = planInfo.isPremium;
-              activeTenantSessions.set(sessionKey, sessionData);
-            }
-          } else {
-            orphanChannelIds.push(row.channel_id);
-          }
-        }
+      let sessionData = row.session_data;
+      if (typeof sessionData === 'string') {
+        try { sessionData = JSON.parse(sessionData); } catch (_) { sessionData = null; }
       }
-      console.log(`[kuma-minigames] ⚡ โหลด ${activeTenantSessions.size} เซสชันเกมที่ถูกต้องจาก DB เข้าสู่ RAM`);
+      const hasAnswer = sessionData && String(sessionData?.answer || sessionData?.displayAnswer || '').trim() !== '';
+      if (!hasAnswer) continue;
+
+      const planInfo = await getTenantPlan(row.guild_id, supabase);
+      sessionData.isPremium = planInfo.isPremium;
+      sessionData.lastActivityAt = row.created_at ? new Date(row.created_at).getTime() : Date.now();
+      activeTenantSessions.set(sessionKey, sessionData);
     }
 
-    if (orphanChannelIds.length > 0 && !isDev) {
-      console.log(`[kuma-minigames] 🧹 [Startup] ตรวจพบเซสชันค้างเก่าที่ไม่มีการผูกห้อง ${orphanChannelIds.length} รายการ — กำลังลบออกจาก DB...`);
-      try {
-        const { error: delErr } = await supabase
-          .from('tenant_minigame_active_sessions')
-          .delete()
-          .in('channel_id', orphanChannelIds);
-        if (delErr) {
-          console.error('[kuma-minigames] Error cleaning up orphan sessions:', delErr.message);
-        }
-      } catch (delErr) {
-        console.error('[kuma-minigames] Error cleaning up orphan sessions:', delErr.message);
-      }
-    }
-
-    if (Array.isArray(channels) && channels.length > 0) {
-      let newlySpawned = 0;
-      const missingChannelIds = [];
-      const affectedGuildIds = new Set();
-
-      const channelsToProcess = (isDev
-        ? channels.filter((row) => row.guild_id === devGuildId)
-        : channels
-      ).filter((row) => !isExcludedGuild(row.guild_id) && !DISABLED_MINIGAME_IDS.includes(Number(row.game_id)));
-
-      if (isDev) {
-        console.log(`[kuma-minigames] ⚡ Dev Mode: ฟื้นฟูเฉพาะช่องในเซิร์ฟเวอร์ทดสอบ (${channelsToProcess.length} ช่อง) ข้ามการสแกนทุกเซิร์ฟเวอร์`);
-      }
-
-      for (const row of channelsToProcess) {
-        const { guild_id, game_id, channel_id } = row;
-        const sessionKey = `${guild_id}:${channel_id}`;
-
-        if (activeTenantSessions.has(sessionKey)) continue;
-
-        try {
-          const channel = await client.channels.fetch(channel_id).catch(() => null);
-          if (!channel) {
-            missingChannelIds.push(channel_id);
-            affectedGuildIds.add(guild_id);
-            continue;
-          }
-
-          // Smart Guard: ตรวจสอบข้อความล่าสุดในห้องก่อน spawn ซ้ำ
-          if (channel.isTextBased && channel.isTextBased()) {
-            const recentMsgs = await channel.messages.fetch({ limit: 5 }).catch(() => null);
-            if (recentMsgs && recentMsgs.size > 0) {
-              const lastBotMsg = recentMsgs.find(m => m.author.id === client.user.id);
-              if (lastBotMsg) {
-                const checkComponentIsWinner = (comp) => {
-                  if (!comp) return false;
-                  if (typeof comp.content === 'string' && (comp.content.includes('เฉลย:') || comp.content.includes('ตอบถูก'))) {
-                    return true;
-                  }
-                  if (typeof comp.customId === 'string' && (comp.customId.includes('winner') || comp.customId.includes('done'))) {
-                    return true;
-                  }
-                  if (typeof comp.label === 'string' && comp.label.includes('ตอบถูก')) {
-                    return true;
-                  }
-                  if (Array.isArray(comp.components)) {
-                    return comp.components.some(checkComponentIsWinner);
-                  }
-                  return false;
-                };
-                const isWinnerMsg =
-                  Boolean(lastBotMsg.content?.includes('เฉลย:')) ||
-                  Boolean(lastBotMsg.components?.some(checkComponentIsWinner));
-
-                if (!isWinnerMsg) {
-                  console.log(`[kuma-minigames] 🛡️ Smart Guard: พบโจทย์เดิมค้างอยู่ใน <#${channel_id}> (Msg: ${lastBotMsg.id}) ข้ามการส่งโจทย์ซ้ำ`);
-                  continue;
-                }
-              }
-            }
-          }
-
-          const session = await spawnQuestion(client, channel, game_id, guild_id, supabase);
-          if (session) newlySpawned++;
-        } catch (chErr) {
-          console.error(`[kuma-minigames] Restore error for channel ${channel_id}:`, chErr.message);
-        }
-      }
-
-      if (missingChannelIds.length > 0) {
-        await Promise.all([
-          supabase.from('tenant_minigame_channels').delete().in('channel_id', missingChannelIds),
-          supabase.from('tenant_minigame_active_sessions').delete().in('channel_id', missingChannelIds),
-        ]).catch(() => {});
-        for (const gId of affectedGuildIds) {
-          guildChannelsCache.delete(gId);
-        }
-      }
-
-      if (newlySpawned > 0) {
-        console.log(`[kuma-minigames] ✅ สปอว์นโจทย์ครั้งแรกสำหรับช่องใหม่สำเร็จ ${newlySpawned} ช่อง`);
-      }
-    }
+    console.log(
+      `[kuma-minigames] ⚡ Cold Boot สำเร็จ: โหลด ${knownBoundChannels.size} ห้องเกม (${byGuild.size} กิลด์ที่ออนไลน์) ` +
+      `และ ${activeTenantSessions.size} Hot Sessions เข้า RAM (ห้องที่เงียบจะ Lazy-Load อัตโนมัติเมื่อมีคนเล่น)`
+    );
   } catch (err) {
     console.error('[kuma-minigames] Startup restoration error:', err.message);
   }
@@ -1592,6 +1624,7 @@ async function restoreTenantChannelsOnStartup(client, supabase, options = {}) {
 // ─── Setup Event Listeners ─────────────────────────────────────────────
 
 let scoreFlushTimer = null;
+let idleEvictTimer = null;
 
 function setupKumaMinigames(client, supabase, options = {}) {
   if (supabase && !scoreFlushTimer) {
@@ -1602,6 +1635,15 @@ function setupKumaMinigames(client, supabase, options = {}) {
     }, 60000);
     if (typeof scoreFlushTimer.unref === 'function') {
       scoreFlushTimer.unref();
+    }
+  }
+
+  if (!idleEvictTimer) {
+    idleEvictTimer = setInterval(() => {
+      evictIdleSessionsFromRam();
+    }, 30 * 60 * 1000);
+    if (typeof idleEvictTimer.unref === 'function') {
+      idleEvictTimer.unref();
     }
   }
 
@@ -1622,10 +1664,10 @@ function setupKumaMinigames(client, supabase, options = {}) {
     const sessionKey = `${guildId}:${channel.id}`;
 
     // ข้ามการยิง DELETE ไป Supabase หากทราบแน่นอนว่าไม่ใช่ห้องมินิเกมที่ผูกไว้
-    if (hasLoadedBoundChannels && !activeTenantSessions.has(sessionKey) && !knownBoundChannelIds.has(channel.id)) {
+    if (hasLoadedBoundChannels && !activeTenantSessions.has(sessionKey) && !knownBoundChannels.has(channel.id)) {
       return;
     }
-    knownBoundChannelIds.delete(channel.id);
+    knownBoundChannels.delete(channel.id);
     guildChannelsCache.delete(guildId);
 
     if (activeTenantSessions.has(sessionKey)) {
@@ -1676,8 +1718,27 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     const guildId = message.guild.id;
     const sessionKey = `${guildId}:${message.channel.id}`;
-    const session = activeTenantSessions.get(sessionKey);
-    if (!session) return;
+    let session = activeTenantSessions.get(sessionKey);
+    if (!session) {
+      const boundInfo = knownBoundChannels.get(message.channel.id);
+      if (!boundInfo || [8, 9, 10, 12, 13, 15, 16].includes(boundInfo.gameId)) return;
+      session = await ensureSessionLoaded(guildId, message.channel.id, supabase);
+      if (!session) {
+        if (!processingChannels.has(sessionKey)) {
+          processingChannels.add(sessionKey);
+          try {
+            const access = await validateGameAccess(guildId, boundInfo.gameId, supabase);
+            if (access.allowed) {
+              await spawnQuestion(client, message.channel, boundInfo.gameId, guildId, supabase);
+            }
+          } finally {
+            processingChannels.delete(sessionKey);
+          }
+        }
+        return;
+      }
+    }
+    session.lastActivityAt = Date.now();
 
     // ข้ามเกมที่ตอบด้วยปุ่ม (เกม 8, 9, 10, 12, 13, 15, 16)
     if ([8, 9, 10, 12, 13, 15, 16].includes(session.gameId)) return;
@@ -1846,7 +1907,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
 
     const guildId = guild.id;
     const sessionKey = `${guildId}:${channel.id}`;
-    const session = activeTenantSessions.get(sessionKey);
+    let session = activeTenantSessions.get(sessionKey);
 
     // ── ปุ่ม Leaderboard ──────────────────────────────────────
     if (normalizedId.startsWith('kuma_mg_top')) {
@@ -2033,6 +2094,10 @@ function setupKumaMinigames(client, supabase, options = {}) {
       } finally {
         processingChannels.delete(sessionKey);
       }
+    }
+
+    if (!session) {
+      session = await ensureSessionLoaded(guildId, channel.id, supabase);
     }
 
     if (!session) {
@@ -2882,6 +2947,9 @@ module.exports = {
   flushTenantPoints,
   buildKumaGamePayload,
   buildAkariGamePayload: buildKumaGamePayload,
+  fetchAllPaginated,
+  ensureSessionLoaded,
+  evictIdleSessionsFromRam,
   buildKumaWinnerPayload,
   buildAkariWinnerPayload: buildKumaWinnerPayload,
   logKumaInteractionError,

@@ -516,6 +516,13 @@ const BEARCAFE_SLASH_COMMANDS = [
     defaultMemberPermissions: PermissionFlagsBits.ManageEmojisAndStickers,
     dmPermission: false,
   },
+
+  // 27. /จัดการปุ่มต้อนรับ (Welcome Link Buttons Manager)
+  {
+    name: "จัดการปุ่มต้อนรับ",
+    description: "เพิ่ม แก้ไข หรือลบปุ่มลิงก์ใต้การ์ดต้อนรับหลังลงทะเบียนสำเร็จ",
+    dmPermission: false,
+  },
 ];
 
 module.exports = {

@@ -78,37 +78,8 @@ function getRegPanelPayload() {
   };
 }
 
-// 4 Link buttons for greeting new members (we'll pick 2 at random)
-const WELCOME_BUTTON_POOL = [
-  {
-    type: 2,
-    style: 5,
-    label: "︲ซื้อยศลิมิเต็ด 2026",
-    emoji: { id: "1542162263253848164", name: "Limited_26", animated: false },
-    url: "https://discord.com/channels/1144251788493602848/1542161645243998392"
-  },
-  {
-    type: 2,
-    style: 5,
-    label: "︲สินค้าคาเฟ่เริ่มต้น 15 บาท",
-    emoji: { id: "1548947725133942824", name: "643900sevlev", animated: true },
-    url: "https://discord.com/channels/1144251788493602848/1524124124836790294"
-  },
-  {
-    type: 2,
-    style: 5,
-    label: "︲ดูดวงกับบอทฟรี",
-    emoji: { id: "1428305761783517204", name: "58991purpleween", animated: false },
-    url: "https://discord.com/channels/1144251788493602848/1524122936183754893"
-  },
-  {
-    type: 2,
-    style: 5,
-    label: "︲หาคนรับฟังอยู่ใช่มั้ยคะ คลิกเลย!",
-    emoji: { id: "1531390206614311033", name: "184293bunnywave", animated: true },
-    url: "https://discord.gg/EbH2m6PBvy"
-  }
-];
+// 4 Link buttons for greeting new members are managed via /จัดการปุ่มต้อนรับ (Supabase + RAM cache)
+const { getRandomWelcomeButtons } = require("../../commands/welcomeButtonsManager");
 
 /**
  * Checks if the user's name matches/contains any banned words from Supabase table 'banned_words'
@@ -233,29 +204,29 @@ async function completeVerification(interaction) {
       console.error("[verification] Error fetching staff_members for welcome notes:", err);
     }
 
-    // 3. Generate and send welcome message with 2 random buttons
-    const shuffled = [...WELCOME_BUTTON_POOL].sort(() => 0.5 - Math.random());
-    const selectedButtons = shuffled.slice(0, 2);
+    // 3. Generate and send welcome message with up to 2 random link buttons from Supabase
+    const selectedButtons = await getRandomWelcomeButtons(supabase, 2);
+
+    const welcomeContainerComponents = [
+      {
+        type: 10,
+        content: `## <a:bear_hi:1144698250306257037>︲<@${member.user.id}>  เธอคือหมีตัวใหม่หรอ ยินดีต้อนรับน้า!\n> (<a:27073hispeechbubble:1518217054711189644>)⠀**คุณ${staffName}** บอกว่า ${staffNotes}\n> (<:bearcafe_star:1212856675053346897>)⠀อย่าลืมอ่าน <#1524123185325543587> ด้วยนะคะ ขอบคุณค่ะ!\n> (<a:59217leaf:1512014878796152862>)⠀เปิดการมองเห็นห้อง <#1524122867178930237>`
+      }
+    ];
+
+    if (selectedButtons.length > 0) {
+      welcomeContainerComponents.push(
+        { type: 14, spacing: 2 },
+        { type: 1, components: selectedButtons }
+      );
+    }
 
     const welcomePayload = {
       flags: 32768, // V2 Components
       components: [
         {
           type: 17,
-          components: [
-            {
-              type: 10,
-              content: `## <a:bear_hi:1144698250306257037>︲<@${member.user.id}>  เธอคือหมีตัวใหม่หรอ ยินดีต้อนรับน้า!\n> (<a:27073hispeechbubble:1518217054711189644>)⠀**คุณ${staffName}** บอกว่า ${staffNotes}\n> (<:bearcafe_star:1212856675053346897>)⠀อย่าลืมอ่าน <#1524123185325543587> ด้วยนะคะ ขอบคุณค่ะ!\n> (<a:59217leaf:1512014878796152862>)⠀เปิดการมองเห็นห้อง <#1524122867178930237>`
-            },
-            {
-              type: 14,
-              spacing: 2
-            },
-            {
-              type: 1,
-              components: selectedButtons
-            }
-          ]
+          components: welcomeContainerComponents
         }
       ]
     };

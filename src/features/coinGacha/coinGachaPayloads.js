@@ -23,10 +23,35 @@ const DEFAULT_REWARDS_TEXT =
   "5. <a:bearg1:1396016097777422386> **__น้ำยาหมีเด้งก้น__** (+300/วัน 3 วัน)\n" +
   "6. <:bagpack_icon:1522154708200849449> **__น้ำยาขยายกระเป๋า__** (+1,500 กระเป๋า 7 วัน)";
 
+const DEFAULT_SPONSOR_IMAGES = [
+  MEDIA.SPONSOR_BANNER_1,
+  MEDIA.SPONSOR_BANNER_2
+].filter(Boolean);
+
 /**
  * 1. แผงหน้าตู้สุ่มหลักสำหรับคำสั่ง /send-component options: ตู้สุ่มโยนเหรียญ (Coin Machine)
  */
-function buildMainMachinePayload(rewardsContent = DEFAULT_REWARDS_TEXT) {
+function buildMainMachinePayload(rewardsContent = DEFAULT_REWARDS_TEXT, sponsorImages = DEFAULT_SPONSOR_IMAGES) {
+  const validSponsorImages = Array.isArray(sponsorImages)
+    ? sponsorImages.map((u) => String(u || "").trim()).filter(Boolean).slice(0, 10)
+    : DEFAULT_SPONSOR_IMAGES;
+
+  const sponsorContainerComponents = [
+    {
+      type: 10,
+      content: "## <a:bearg23:1396016002818506754> ผู้สนับสนุนรางวัล:\n- หากต้องการสนับสนุนของรางวัลให้น้อง ๆ ติดต่อ <@944920660759707658> ผ่านแชทส่วนตัวได้เลยค่ะ ขอบคุณค่ะ *!*"
+    }
+  ];
+
+  if (validSponsorImages.length > 0) {
+    sponsorContainerComponents.push({
+      type: 12,
+      items: validSponsorImages.map((url) => ({
+        media: { url }
+      }))
+    });
+  }
+
   return {
     flags: FLAG_V2_PUBLIC,
     components: [
@@ -97,27 +122,7 @@ function buildMainMachinePayload(rewardsContent = DEFAULT_REWARDS_TEXT) {
       },
       {
         type: 17,
-        components: [
-          {
-            type: 10,
-            content: "## <a:bearg23:1396016002818506754> ผู้สนับสนุนรางวัล:\n- หากต้องการสนับสนุนของรางวัลให้น้อง ๆ ติดต่อ <@944920660759707658> ผ่านแชทส่วนตัวได้เลยค่ะ ขอบคุณค่ะ *!*"
-          },
-          {
-            type: 12,
-            items: [
-              {
-                media: {
-                  url: MEDIA.SPONSOR_BANNER_1
-                }
-              },
-              {
-                media: {
-                  url: MEDIA.SPONSOR_BANNER_2
-                }
-              }
-            ]
-          }
-        ]
+        components: sponsorContainerComponents
       }
     ]
   };
@@ -511,6 +516,7 @@ function buildHistoryPayload(historyData = [], currentPage = 1, totalPages = 1) 
 
 module.exports = {
   DEFAULT_REWARDS_TEXT,
+  DEFAULT_SPONSOR_IMAGES,
   buildMainMachinePayload,
   buildRollModeSelectPayload,
   buildRollingAnimationPayload,

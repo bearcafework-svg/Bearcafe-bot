@@ -4,6 +4,7 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require("discord.js");
 const {
   DEFAULT_REWARDS_TEXT,
+  DEFAULT_SPONSOR_IMAGES,
   buildMainMachinePayload,
   buildRollModeSelectPayload,
   buildRollingAnimationPayload,
@@ -97,6 +98,35 @@ function setupCoinGacha(client) {
         const targetChannelId = parts[0];
         const targetMessageId = parts[1];
         const newRewardsContent = interaction.fields.getTextInputValue("rewards_content") || DEFAULT_REWARDS_TEXT;
+        const rawSponsorImages = interaction.fields.getTextInputValue("sponsor_images") || "";
+
+        const parsedSponsorUrls = rawSponsorImages
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+        if (parsedSponsorUrls.length > 10) {
+          return interaction.editReply({
+            flags: FLAG_V2_EPHEMERAL,
+            components: [{ type: 17, components: [{ type: 10, content: "❌ สามารถใส่ลิงก์ภาพผู้สนับสนุนได้สูงสุด **10 ภาพ** ค่ะ (ตามขีดจำกัดของ Discord Media Gallery)" }] }]
+          }).catch(() => {});
+        }
+
+        const invalidUrl = parsedSponsorUrls.find((u) => {
+          try {
+            const parsed = new URL(u);
+            return parsed.protocol !== "https:" && parsed.protocol !== "http:";
+          } catch {
+            return true;
+          }
+        });
+
+        if (invalidUrl) {
+          return interaction.editReply({
+            flags: FLAG_V2_EPHEMERAL,
+            components: [{ type: 17, components: [{ type: 10, content: `❌ พบลิงก์ภาพที่ไม่ถูกต้องค่ะ:\n\`${invalidUrl.slice(0, 150)}\`\n-# กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย \`https://\` บรรทัดละ 1 ลิงก์นะคะ` }] }]
+          }).catch(() => {});
+        }
 
         const targetChannel = interaction.guild?.channels?.cache?.get(targetChannelId)
           || await client.channels.fetch(targetChannelId).catch(() => null);
@@ -111,11 +141,11 @@ function setupCoinGacha(client) {
           }).catch(() => {});
         }
 
-        await targetMessage.edit(buildMainMachinePayload(newRewardsContent));
+        await targetMessage.edit(buildMainMachinePayload(newRewardsContent, parsedSponsorUrls));
 
         return interaction.editReply({
           flags: FLAG_V2_EPHEMERAL,
-          components: [{ type: 17, components: [{ type: 10, content: "✅ แก้ไขข้อความหน้าตู้สุ่มโยนเหรียญเรียบร้อยแล้วค่ะ!" }] }]
+          components: [{ type: 17, components: [{ type: 10, content: `✅ แก้ไขหน้าตู้สุ่มโยนเหรียญเรียบร้อยแล้วค่ะ! (ภาพผู้สนับสนุน: **${parsedSponsorUrls.length}** ภาพ)` }] }]
         }).catch(() => {});
       }
 
@@ -138,9 +168,16 @@ function setupCoinGacha(client) {
         const textDisplays = innerComps.filter((c) => c.type === 10);
         const currentRewardsText = (textDisplays.length >= 2 ? textDisplays[1]?.content : textDisplays[0]?.content) || DEFAULT_REWARDS_TEXT;
 
+        const secondContainer = interaction.message?.components?.[1];
+        const secondInnerComps = Array.isArray(secondContainer?.components) ? secondContainer.components : [];
+        const sponsorGallery = secondInnerComps.find((c) => c.type === 12);
+        const currentSponsorUrls = Array.isArray(sponsorGallery?.items)
+          ? sponsorGallery.items.map((item) => item?.media?.url).filter(Boolean)
+          : (secondContainer ? [] : DEFAULT_SPONSOR_IMAGES);
+
         const modal = new ModalBuilder()
           .setCustomId(`${CUSTOM_IDS.EDIT_PANEL_MODAL}_${interaction.channelId}_${interaction.message.id}`)
-          .setTitle("แก้ไขรายการรางวัลหน้าตู้สุ่ม");
+          .setTitle("แก้ไขหน้าตู้สุ่มโยนเหรียญ");
 
         const contentInput = new TextInputBuilder()
           .setCustomId("rewards_content")
@@ -150,7 +187,21 @@ function setupCoinGacha(client) {
           .setMaxLength(4000)
           .setValue(String(currentRewardsText).slice(0, 4000));
 
-        modal.addComponents(new ActionRowBuilder().addComponents(contentInput));
+        const sponsorImagesInput = new TextInputBuilder()
+          .setCustomId("sponsor_images")
+          .setLabel("ลิงก์ภาพผู้สนับสนุนด้านล่าง (บรรทัดละ 1 ลิงก์ สูงสุด 10)")
+          .setPlaceholder("วางลิงก์ https://... บรรทัดละ 1 ภาพ (เว้นว่างเพื่อซ่อนภาพ)")
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(false)
+          .setMaxLength(4000);
+        if (currentSponsorUrls.length > 0) {
+          sponsorImagesInput.setValue(currentSponsorUrls.join("\n").slice(0, 4000));
+        }
+
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(contentInput),
+          new ActionRowBuilder().addComponents(sponsorImagesInput)
+        );
         return interaction.showModal(modal).catch((err) => {
           console.error("[coinGacha] showModal error:", err.message);
         });

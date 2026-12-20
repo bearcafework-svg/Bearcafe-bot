@@ -315,7 +315,7 @@ function buildButtonModal(customId, title, initial = {}) {
 
   const emojiInput = new TextInputBuilder()
     .setCustomId("btn_emoji")
-    .setLabel("อิโมจิบนปุ่ม (ไม่บังคับ — วาง <:name:id> หรือ Emoji)")
+    .setLabel("อิโมจิบนปุ่ม (ไม่บังคับ)")
     .setPlaceholder("เช่น <:Limited_26:1542162263253848164> หรือ 🎁 (เว้นว่างได้)")
     .setStyle(TextInputStyle.Short)
     .setRequired(false);

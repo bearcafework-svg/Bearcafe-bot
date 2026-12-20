@@ -101,7 +101,7 @@ function setupCoinGacha(client) {
         const rawSponsorImages = interaction.fields.getTextInputValue("sponsor_images") || "";
 
         const parsedSponsorUrls = rawSponsorImages
-          .split(/\r?\n/)
+          .split(/[,\r\n]+/)
           .map((line) => line.trim())
           .filter(Boolean);
 
@@ -124,7 +124,7 @@ function setupCoinGacha(client) {
         if (invalidUrl) {
           return interaction.editReply({
             flags: FLAG_V2_EPHEMERAL,
-            components: [{ type: 17, components: [{ type: 10, content: `❌ พบลิงก์ภาพที่ไม่ถูกต้องค่ะ:\n\`${invalidUrl.slice(0, 150)}\`\n-# กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย \`https://\` บรรทัดละ 1 ลิงก์นะคะ` }] }]
+            components: [{ type: 17, components: [{ type: 10, content: `❌ พบลิงก์ภาพที่ไม่ถูกต้องค่ะ:\n\`${invalidUrl.slice(0, 150)}\`\n-# กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย \`https://\` คั่นด้วย \`,\` หรือขึ้นบรรทัดใหม่นะคะ` }] }]
           }).catch(() => {});
         }
 
@@ -189,13 +189,13 @@ function setupCoinGacha(client) {
 
         const sponsorImagesInput = new TextInputBuilder()
           .setCustomId("sponsor_images")
-          .setLabel("ลิงก์ภาพผู้สนับสนุนด้านล่าง (บรรทัดละ 1 ลิงก์ สูงสุด 10)")
-          .setPlaceholder("วางลิงก์ https://... บรรทัดละ 1 ภาพ (เว้นว่างเพื่อซ่อนภาพ)")
+          .setLabel("ลิงก์ภาพผู้สนับสนุน (คั่นด้วย , )")
+          .setPlaceholder("เช่น https://img1.png, https://img2.gif (สูงสุด 10 ภาพ, เว้นว่างเพื่อซ่อน)")
           .setStyle(TextInputStyle.Paragraph)
           .setRequired(false)
           .setMaxLength(4000);
         if (currentSponsorUrls.length > 0) {
-          sponsorImagesInput.setValue(currentSponsorUrls.join("\n").slice(0, 4000));
+          sponsorImagesInput.setValue(currentSponsorUrls.join(", ").slice(0, 4000));
         }
 
         modal.addComponents(

@@ -19,7 +19,7 @@ const {
 
 const FLAG_V2 = MessageFlags.IsComponentsV2 || 32768;
 const FLAG_V2_EPHEMERAL = FLAG_V2 | MessageFlags.Ephemeral;
-const ALLOWED_USER_ID = "1584187038029189262";
+const ALLOWED_USER_ID = "944920660759707658";
 const MAX_BUTTONS = 25;
 
 // Fallback หากฐานข้อมูลขัดข้องชั่วคราว

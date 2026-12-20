@@ -88,7 +88,6 @@ async function restoreArchivedRentHouse(ownerId, newChannelId) {
     const restoredRecord = {
       channel_id: newChannelId,
       owner_id: ownerId,
-      password: oldSettings.password || null,
       locked: Boolean(oldSettings.locked),
       hidden: Boolean(oldSettings.hidden),
       trusted_user_ids: oldSettings.trusted_user_ids || [],
@@ -99,8 +98,14 @@ async function restoreArchivedRentHouse(ownerId, newChannelId) {
       updated_at: new Date().toISOString(),
     };
 
-    await client.from("rent_house_settings").upsert(restoredRecord);
-    // ลบข้อมูลออกจาก Archive หลังจากกู้คืนสำเร็จ
+    const { error: restoreErr } = await client
+      .from("rent_house_settings")
+      .upsert(restoredRecord, { onConflict: "owner_id" });
+    if (restoreErr) {
+      console.error(`❌ [RentHouseArchive] กู้คืนข้อมูลบ้านเช่าของ <@${ownerId}> ลง rent_house_settings ล้มเหลว:`, restoreErr.message);
+      return null;
+    }
+    // ลบข้อมูลออกจาก Archive หลังจากกู้คืนสำเร็จเท่านั้น
     await client.from("archived_rent_house_settings").delete().eq("id", archived.id);
 
     console.log(`✨ [RentHouseArchive] กู้คืนการตั้งค่าบ้านเช่าของ <@${ownerId}> สำเร็จเรียบร้อย`);

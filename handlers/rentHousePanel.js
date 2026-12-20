@@ -397,7 +397,12 @@ async function handleRentHousePanelInteraction(interaction) {
 
     const supabase = getSupabaseClient();
     if (supabase) {
-      await supabase.from("rent_house_settings").upsert(updatedSetting);
+      const { error: upsertErr } = await supabase
+        .from("rent_house_settings")
+        .upsert(updatedSetting, { onConflict: "owner_id" });
+      if (upsertErr) {
+        console.error("[rentHousePanel] applyRentHousePresetToChannel upsert error:", upsertErr.message);
+      }
     }
 
     await syncRentHousePermissions(channel, updatedSetting);
@@ -584,17 +589,33 @@ async function handleRentHousePanelInteraction(interaction) {
     const res = await processRentUserSelect(channel, interaction.user.id, customId, targetUserIds, interaction.guild);
     await refreshRentHousePanelMessage(channel, interaction.member);
 
+    if (res.saveError) {
+      return await sendInteractionResponse(
+        interaction,
+        createV2CardResponse("บันทึกข้อมูลไม่สำเร็จ", `> ❌ เกิดข้อผิดพลาดในการบันทึกสิทธิ์ลงฐานข้อมูล: \`${res.saveError}\``, "⚠️")
+      );
+    }
+
+    const skippedNote = res.skippedFullNames
+      ? `\n> ⚠️ ไม่สามารถเพิ่ม ${res.skippedFullNames} ได้ เนื่องจากรายชื่อเต็มโควตาสูงสุด **15 คน** แล้วค่ะ`
+      : "";
+
     if (customId === RENT_CUSTOM_IDS.selectTrust) {
-      return await sendInteractionResponse(interaction, createV2CardResponse("การจัดการสิทธิ์สำเร็จ", `> ➕ เพิ่มสิทธิ์อนุญาตให้ ${res.processedNames} เรียบร้อยแล้วค่ะ`, "➕"));
+      const msg = res.processedNames
+        ? `> ➕ เพิ่มสิทธิ์อนุญาตให้ ${res.processedNames} เรียบร้อยแล้วค่ะ${skippedNote}`
+        : `> ⚠️ ไม่สามารถเพิ่ม ${res.skippedFullNames} ได้ เนื่องจากรายชื่ออนุญาตเต็มโควตาสูงสุด **15 คน** แล้วค่ะ`;
+      return await sendInteractionResponse(interaction, createV2CardResponse("การจัดการสิทธิ์สำเร็จ", msg, "➕"));
     }
     if (customId === RENT_CUSTOM_IDS.selectUntrust) {
       return await sendInteractionResponse(interaction, createV2CardResponse("การจัดการสิทธิ์สำเร็จ", `> ➖ ลบสิทธิ์พิเศษของ ${res.processedNames} เรียบร้อยแล้วค่ะ`, "➖"));
     }
     if (customId === RENT_CUSTOM_IDS.selectBlock) {
-      const msg = res.kickedNames.length > 0
-        ? `> 🙈 ซ่อนห้องและตัดสาย ${res.processedNames} ออกจากบ้านเช่าเรียบร้อยแล้วค่ะ`
-        : `> 🙈 ซ่อนห้องจาก ${res.processedNames} เรียบร้อยแล้วค่ะ`;
-      return await sendInteractionResponse(interaction, createV2CardResponse("บล็อคสมาชิกสำเร็จ", msg, "🙈"));
+      const baseMsg = res.processedNames
+        ? (res.kickedNames.length > 0
+            ? `> 🙈 ซ่อนห้องและตัดสาย ${res.processedNames} ออกจากบ้านเช่าเรียบร้อยแล้วค่ะ`
+            : `> 🙈 ซ่อนห้องจาก ${res.processedNames} เรียบร้อยแล้วค่ะ`)
+        : "";
+      return await sendInteractionResponse(interaction, createV2CardResponse("บล็อคสมาชิกสำเร็จ", `${baseMsg}${skippedNote}`.trim(), "🙈"));
     }
     if (customId === RENT_CUSTOM_IDS.selectUnblock) {
       return await sendInteractionResponse(interaction, createV2CardResponse("เลิกซ่อนห้องสำเร็จ", `> 👁️ ยกเลิกการซ่อนห้อง ให้ ${res.processedNames} กลับมามองเห็นห้องได้แล้วค่ะ`, "👁️"));

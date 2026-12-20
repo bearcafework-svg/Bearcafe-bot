@@ -19,6 +19,7 @@ function getSupabase() {
 
 const MEMBER_ALLOW_PERMISSIONS = [
   PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.Connect,
   PermissionFlagsBits.Speak,
   PermissionFlagsBits.Stream,
   PermissionFlagsBits.UseVAD,
@@ -157,7 +158,9 @@ async function syncRentHousePermissions(channel, setting = null) {
       editOptions[key] = !deniedPermissions.includes(perm);
     }
   }
-  await channel.permissionOverwrites.edit(memberRole, editOptions).catch(() => {});
+  await channel.permissionOverwrites.edit(memberRole, editOptions).catch((err) => {
+    console.error(`[rentHouseService] edit memberRole overwrite failed (${channel.id}):`, err.message);
+  });
 
   // 2. ซิงค์สิทธิ์รายบุคคลสำหรับ Trusted Users (trusted_user_ids)
   const trustedIds = new Set(currentSetting?.trusted_user_ids || []);
@@ -169,7 +172,9 @@ async function syncRentHousePermissions(channel, setting = null) {
       Stream: true,
       SendMessages: true,
       ReadMessageHistory: true,
-    }).catch(() => {});
+    }).catch((err) => {
+      console.error(`[rentHouseService] edit trusted overwrite failed (${channel.id}, user ${tId}):`, err.message);
+    });
   }
 
   // 3. ซิงค์สิทธิ์รายบุคคลสำหรับ Blocked Users (blocked_user_ids)
@@ -179,7 +184,9 @@ async function syncRentHousePermissions(channel, setting = null) {
       ViewChannel: false,
       Connect: false,
       Speak: false,
-    }).catch(() => {});
+    }).catch((err) => {
+      console.error(`[rentHouseService] edit blocked overwrite failed (${channel.id}, user ${bId}):`, err.message);
+    });
   }
 
   // 4. ลบ overwrite ของสมาชิกที่ไม่ใช่ bot, owner, trusted หรือ blocked
@@ -226,7 +233,12 @@ async function toggleRentHouseLock(channel, ownerId) {
   };
 
   if (supabase) {
-    await supabase.from("rent_house_settings").upsert(newSetting);
+    const { error: upsertErr } = await supabase
+      .from("rent_house_settings")
+      .upsert(newSetting, { onConflict: "owner_id" });
+    if (upsertErr) {
+      console.error("[rentHouseService] toggleRentHouseLock upsert error:", upsertErr.message);
+    }
   }
 
   await syncRentHousePermissions(channel, newSetting);
@@ -265,7 +277,12 @@ async function toggleRentHouseHide(channel, ownerId) {
   };
 
   if (supabase) {
-    await supabase.from("rent_house_settings").upsert(newSetting);
+    const { error: upsertErr } = await supabase
+      .from("rent_house_settings")
+      .upsert(newSetting, { onConflict: "owner_id" });
+    if (upsertErr) {
+      console.error("[rentHouseService] toggleRentHouseHide upsert error:", upsertErr.message);
+    }
   }
 
   await syncRentHousePermissions(channel, newSetting);
@@ -308,23 +325,30 @@ async function processRentUserSelect(channel, ownerId, customId, targetUserIds, 
   let blockedSet = new Set(currentSetting?.blocked_user_ids || []);
   const kickedNames = [];
   const processedNames = [];
+  const skippedFullNames = [];
 
   for (const userId of targetUserIds) {
     const userMention = `<@${userId}>`;
-    processedNames.push(userMention);
 
     if (customId.includes("trust") && !customId.includes("untrust")) {
       blockedSet.delete(userId);
-      if (trustedSet.size < 15) {
+      if (trustedSet.has(userId) || trustedSet.size < 15) {
         trustedSet.add(userId);
+        processedNames.push(userMention);
+      } else {
+        skippedFullNames.push(userMention);
       }
     } else if (customId.includes("untrust")) {
       trustedSet.delete(userId);
+      processedNames.push(userMention);
       await channel.permissionOverwrites.delete(userId).catch(() => {});
     } else if (customId.includes("block") && !customId.includes("unblock")) {
       trustedSet.delete(userId);
-      if (blockedSet.size < 15) {
+      if (blockedSet.has(userId) || blockedSet.size < 15) {
         blockedSet.add(userId);
+        processedNames.push(userMention);
+      } else {
+        skippedFullNames.push(userMention);
       }
       const member = guild?.members?.cache?.get(userId);
       if (member && member.voice?.channelId === channel.id) {
@@ -333,9 +357,11 @@ async function processRentUserSelect(channel, ownerId, customId, targetUserIds, 
       }
     } else if (customId.includes("unblock")) {
       blockedSet.delete(userId);
+      processedNames.push(userMention);
       await channel.permissionOverwrites.delete(userId).catch(() => {});
     } else if (customId.includes("kick")) {
       trustedSet.delete(userId);
+      processedNames.push(userMention);
       const member = guild?.members?.cache?.get(userId);
       if (member && member.voice?.channelId === channel.id) {
         await member.voice.disconnect("Kicked by rent house owner").catch(() => {});
@@ -356,15 +382,24 @@ async function processRentUserSelect(channel, ownerId, customId, targetUserIds, 
     updated_at: new Date().toISOString(),
   };
 
+  let saveError = null;
   if (supabase) {
-    await supabase.from("rent_house_settings").upsert(updatedSetting);
+    const { error: upsertErr } = await supabase
+      .from("rent_house_settings")
+      .upsert(updatedSetting, { onConflict: "owner_id" });
+    if (upsertErr) {
+      saveError = upsertErr.message;
+      console.error("[rentHouseService] processRentUserSelect upsert error:", upsertErr.message);
+    }
   }
 
   await syncRentHousePermissions(channel, updatedSetting);
 
   return {
     processedNames: processedNames.join(", "),
+    skippedFullNames: skippedFullNames.join(", "),
     kickedNames,
+    saveError,
     updatedSetting,
   };
 }
@@ -387,11 +422,18 @@ async function saveRentHouseImage(channelId, ownerId, imageUrl) {
       locked: current?.locked || false,
       hidden: current?.hidden || false,
       trusted_user_ids: current?.trusted_user_ids || [],
+      blocked_user_ids: current?.blocked_user_ids || [],
+      permission_presets: current?.permission_presets || [],
       image_url: imageUrl,
       updated_at: new Date().toISOString(),
     };
 
-    await supabase.from("rent_house_settings").upsert(newSetting);
+    const { error: upsertErr } = await supabase
+      .from("rent_house_settings")
+      .upsert(newSetting, { onConflict: "owner_id" });
+    if (upsertErr) {
+      console.error("[rentHouseService] saveRentHouseImage upsert error:", upsertErr.message);
+    }
 
     // Auto-sync ไปยังห้อง VIP (smart_room_presets) ของ owner เดียวกัน
     try {

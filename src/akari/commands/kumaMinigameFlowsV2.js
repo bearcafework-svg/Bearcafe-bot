@@ -420,6 +420,20 @@ function buildSetupFinishedPayload(guild, session, catName, createdList) {
   };
 }
 
+const SETUP_REQUIRED_BOT_PERMS = [
+  { flag: PermissionFlagsBits.ViewChannel, label: "View Channels (ดูช่องแชท)" },
+  { flag: PermissionFlagsBits.ManageChannels, label: "Manage Channels (จัดการช่องแชท)" },
+  { flag: PermissionFlagsBits.SendMessages, label: "Send Messages (ส่งข้อความ)" },
+  { flag: PermissionFlagsBits.EmbedLinks, label: "Embed Links (แนบลิงก์และการ์ด)" },
+  { flag: PermissionFlagsBits.AttachFiles, label: "Attach Files (แนบไฟล์รูปและเสียงโจทย์)" },
+  { flag: PermissionFlagsBits.ReadMessageHistory, label: "Read Message History (อ่านประวัติข้อความ)" },
+];
+
+function getMissingSetupBotPerms(perms) {
+  if (!perms) return SETUP_REQUIRED_BOT_PERMS.map((p) => p.label);
+  return SETUP_REQUIRED_BOT_PERMS.filter((p) => !perms.has(p.flag)).map((p) => p.label);
+}
+
 async function handleSetupGamesV2(interaction, supabase) {
   cleanupExpiredSessions();
   const { guild, member } = interaction;
@@ -438,13 +452,15 @@ async function handleSetupGamesV2(interaction, supabase) {
   }
 
   const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
-  if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
+  const missingGuildPerms = getMissingSetupBotPerms(botMember?.permissions);
+  if (missingGuildPerms.length > 0) {
     return interaction.reply(
       buildKumaNoticeCard({
         variant: "warning",
-        title: "สิทธิ์บอทไม่เพียงพอ",
+        title: "สิทธิ์ยศของบอทคุมะยังไม่ครบครับ",
         description:
-          "คุมะไม่มีสิทธิ์ **Manage Channels** ในเซิร์ฟเวอร์นี้ครับ\nลองเช็กให้แน่ใจว่ายศของคุมะมีสิทธิ์จัดการช่องก่อนนะครับ",
+          "กรุณาเปิดสิทธิ์ต่อไปนี้ให้ยศของบอทคุมะใน **Server Settings → Roles** ก่อนใช้ `/ติดตั้งเกม` นะครับ:\n" +
+          missingGuildPerms.map((p) => `- **${p}**`).join("\n"),
         withSupportButton: true,
         ephemeral: true,
       })
@@ -456,7 +472,7 @@ async function handleSetupGamesV2(interaction, supabase) {
 
   const plan = await getTenantPlan(guild.id, supabase);
   const isPremium = Boolean(plan?.isPremium);
-  const maxGames = isPremium ? 13 : 5;
+  const maxGames = isPremium ? 14 : 5;
 
   const session = {
     step: 1,
@@ -669,20 +685,15 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     const total = gamesToInstall.length;
     const logs = ["$ kuma install --minigames", "> กำลังเตรียมหมวดหมู่และตรวจสอบสิทธิ์..."];
 
-    // ใช้ Bot Token message.edit เป็น fallback เมื่อ Webhook Token หมดอายุ/ไม่ถูกต้อง (กัน Invalid Webhook Token ซ้ำในลูป)
+    // ใช้ Bot Token (message.edit) เป็นหลักสำหรับแผง Public เพื่อหลีกเลี่ยง Invalid Webhook Token (50027) เมื่อเปิดแผงค้างไว้เกิน 15 นาที
     const fallbackMsg = session.mainMessage || interaction.message || null;
-    let useMessageEditOnly = false;
     const updateProgress = async (payload) => {
-      if (!useMessageEditOnly) {
-        const ok = await safeEditReply(interaction, payload);
-        if (ok) return true;
-        useMessageEditOnly = true;
-      }
       if (fallbackMsg && typeof fallbackMsg.edit === "function") {
-        await fallbackMsg.edit(payload).catch(() => null);
-        return true;
+        const edited = await fallbackMsg.edit(payload).catch(() => null);
+        if (edited) return true;
       }
-      return false;
+      const ok = await safeEditReply(interaction, payload);
+      return Boolean(ok);
     };
 
     await updateProgress(buildSetupInstallingPayload(guild, session, 0, total, logs));
@@ -704,6 +715,23 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
           variant: "warning",
           title: "คุมะสร้างหมวดหมู่ไม่สำเร็จครับ",
           description: "ลองเช็กสิทธิ์ Manage Channels ของคุมะแล้วลองใหม่อีกครั้งนะครับ",
+          withSupportButton: true,
+          ephemeral: false,
+        })
+      );
+    }
+
+    // ตรวจสิทธิ์ของบอทในหมวดหมู่เป้าหมาย (กันกรณีหมวดหมู่ปิด ViewChannel / SendMessages ของบอทไว้)
+    const botMemberConfirm = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+    const missingCatPerms = getMissingSetupBotPerms(targetCategory.permissionsFor(botMemberConfirm));
+    if (missingCatPerms.length > 0) {
+      return updateProgress(
+        buildKumaNoticeCard({
+          variant: "warning",
+          title: `สิทธิ์ของบอทในหมวดหมู่ "${targetCategory.name}" ไม่ครบครับ`,
+          description:
+            "กรุณาเพิ่มสิทธิ์ต่อไปนี้ให้บอทคุมะในหมวดหมู่นี้ (หรือเลือกสร้างหมวดหมู่ใหม่) แล้วกดติดตั้งอีกครั้งนะครับ:\n" +
+            missingCatPerms.map((p) => `- **${p}**`).join("\n"),
           withSupportButton: true,
           ephemeral: false,
         })
@@ -1659,7 +1687,15 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
     }
 
     const updatedState = await fetchGuildMinigameState(guild, supabase);
-    await safeEditReply(interaction, buildSettingGameDetailPayload(guild, updatedState, gameId));
+    const updatedPayload = buildSettingGameDetailPayload(guild, updatedState, gameId);
+    let panelUpdated = false;
+    if (interaction.message && typeof interaction.message.edit === "function") {
+      const edited = await interaction.message.edit(updatedPayload).catch(() => null);
+      if (edited) panelUpdated = true;
+    }
+    if (!panelUpdated) {
+      await safeEditReply(interaction, updatedPayload);
+    }
     return safeFollowUp(
       interaction,
       buildKumaNoticeCard({

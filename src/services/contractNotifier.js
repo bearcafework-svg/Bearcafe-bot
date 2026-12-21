@@ -70,6 +70,17 @@ async function checkAndNotifyContracts(client) {
 
       const endUnix = Math.floor(endMs / 1000);
 
+      // ดึงรูปโปรไฟล์ของผู้เช่าจาก Discord เพื่อส่งไปแสดงใน Section Thumbnail (type 11)
+      let avatarUrl = "https://cdn.discordapp.com/embed/avatars/0.png";
+      try {
+        const targetUser = await client.users.fetch(contract.member_id).catch(() => null);
+        if (targetUser) {
+          avatarUrl = targetUser.displayAvatarURL({ size: 256, extension: "png" });
+        }
+      } catch {
+        // ใช้ default avatar ด้านบน
+      }
+
       let notifySuccess = false;
 
       // 1. ลองเรียกใช้ Edge Function "send-contract-notify" เพื่อให้รูปแบบการ์ดตรงกับฝั่งเว็บ 100%
@@ -80,6 +91,7 @@ async function checkAndNotifyContracts(client) {
             end_unix: endUnix,
             room_link: contract.room_link || "-",
             channel_id: targetChannelId,
+            avatar_url: avatarUrl,
           },
         });
         if (!fnError) {
@@ -96,10 +108,12 @@ async function checkAndNotifyContracts(client) {
       if (!notifySuccess) {
         const targetChannel = await client.channels.fetch(targetChannelId).catch(() => null);
         if (targetChannel) {
-          const textContent = [
-            `## <a:bearg11:1396016056035840140>︲__\` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ จากเซอร์วิส 𓂃 \`__`,
-            `-# **สาเหตุ:** บ้านเช่าของคุณใกล้หมดแล้ว หากไม่อยากให้บ้านถูกยึด ต่อด่วน ต่อด่วน ต่อด่วน! <:cuteplant:1152834055528783872>`,
-            ``,
+          const headerText = [
+            `## <a:bearg11:1396016056035840140>︲__\` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ แจ้งเตือนสัญญาใกล้หมดอายุ 𓂃 \`__`,
+            `-# **สาเหตุ:** *บ้านเช่าของคุณใกล้หมดแล้ว หากไม่อยากให้บ้านถูกยึด ต่อด่วน ต่อด่วน ต่อด่วน!* <:cuteplant:1152834055528783872>`,
+          ].join("\n");
+
+          const detailText = [
             `> (👤)︰<@${contract.member_id}> — ${contract.member_id}`,
             `> (⏰)︰<t:${endUnix}:F> (<t:${endUnix}:R>)`,
             `> (🏡)︰${contract.room_link || "-"}`,
@@ -112,21 +126,47 @@ async function checkAndNotifyContracts(client) {
                 type: 17,
                 components: [
                   {
-                    type: 12,
-                    items: [{ media: { url: BANNER_URL } }],
+                    type: 10,
+                    content: headerText,
                   },
-                  { type: 14, spacing: 2 },
-                  { type: 10, content: textContent },
-                  { type: 14, spacing: 2 },
+                  {
+                    type: 14,
+                    spacing: 2,
+                    divider: true,
+                  },
+                  {
+                    type: 9,
+                    components: [
+                      {
+                        type: 10,
+                        content: detailText,
+                      },
+                    ],
+                    accessory: {
+                      type: 11,
+                      media: {
+                        url: avatarUrl,
+                      },
+                    },
+                  },
+                  {
+                    type: 14,
+                    spacing: 1,
+                    divider: false,
+                  },
                   {
                     type: 1,
                     components: [
                       {
                         type: 2,
                         style: 5,
-                        label: "︲คลิกเพื่อต่อบ้านเช่า",
-                        emoji: { id: "1520507942842007694", name: "54879croissant", animated: true },
+                        label: "︲ต่อสัญญา",
                         url: RENEW_URL,
+                        emoji: {
+                          id: "1212856675053346897",
+                          name: "bearcafe_star",
+                          animated: false,
+                        },
                       },
                     ],
                   },

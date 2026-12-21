@@ -916,6 +916,8 @@ function setupMyPoints(client) {
         // 🟢 ดำเนินการมอบรางวัล
         const granted = {};
         let pointsAdded = 0;
+        let gachaCoinsAdded = 0;
+        let currentGachaCoins = 0;
         let roleGranted = null;
         let roleAddSuccess = true;
 
@@ -924,12 +926,46 @@ function setupMyPoints(client) {
         let newOverflowPoints = 0;
         const maxCap = getMaxPoints(interaction.member);
         const overflowCap = getOverflowCap(maxCap, interaction.member);
-        if (codeData.reward_type === 'points' || codeData.reward_type === 'both') {
-          pointsAdded = codeData.points ?? 0;
+        if ((codeData.reward_type === 'points' || codeData.reward_type === 'both') && Number(codeData.points ?? 0) > 0) {
+          pointsAdded = Number(codeData.points ?? 0);
           const pointRes = await addPointsWithCap(supabase, interaction.member, userId, pointsAdded);
           granted.pointsAdded = pointRes?.awarded ?? 0;
           currentPoints = pointRes?.points ?? 0;
           newOverflowPoints = pointRes?.overflowPoints ?? 0;
+        }
+
+        // จัดการเหรียญกาชา (บวกเข้า user_points.gacha_coins โดยไม่ติดเพดาน cap)
+        if ((codeData.reward_type === 'gacha_coins' || codeData.reward_type === 'both') && Number(codeData.gacha_coins ?? 0) > 0) {
+          gachaCoinsAdded = Number(codeData.gacha_coins ?? 0);
+          const { data: coinRow } = await supabase
+            .from('user_points')
+            .select('points, max_cap, gacha_coins')
+            .eq('discord_id', userId)
+            .maybeSingle();
+
+          const existingCoins = Number(coinRow?.gacha_coins ?? 0);
+          currentGachaCoins = existingCoins + gachaCoinsAdded;
+
+          if (coinRow) {
+            await supabase
+              .from('user_points')
+              .update({
+                gacha_coins: currentGachaCoins,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('discord_id', userId);
+          } else {
+            await supabase
+              .from('user_points')
+              .insert({
+                discord_id: userId,
+                points: 0,
+                max_cap: maxCap,
+                gacha_coins: currentGachaCoins,
+                updated_at: new Date().toISOString(),
+              });
+          }
+          granted.gachaCoinsAdded = gachaCoinsAdded;
         }
 
         // จัดการยศ
@@ -976,6 +1012,11 @@ function setupMyPoints(client) {
           components.push({ type: 10, content: successContent });
           components.push({ type: 14, spacing: 2 });
           components.push(checkPointsBtnRow);
+        } else if (codeData.reward_type === 'gacha_coins') {
+          const successContent = `## 🪙︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับ **+${gachaCoinsAdded.toLocaleString()} เหรียญกาชา** จากโค้ด \`"${code}"\` <:cuteplant:1152834055528783872>\n- เหรียญกาชาปัจจุบันสะสมเป็น: \` ${currentGachaCoins.toLocaleString()} \` เหรียญ`;
+          components.push({ type: 10, content: successContent });
+          components.push({ type: 14, spacing: 2 });
+          components.push(checkPointsBtnRow);
         } else if (codeData.reward_type === 'role') {
           let roleNotice = `- คุณได้รับยศ <@&${roleGranted}> จากโค้ด \`"${code}"\` เรียบร้อยแล้วค่ะ 🐻🎉\n- ไปแต่งโปรไฟล์หรืออวดเพื่อนๆ ในห้องแชทได้เลยน้า!`;
           if (!roleAddSuccess) {
@@ -984,15 +1025,27 @@ function setupMyPoints(client) {
           const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n${roleNotice}`;
           components.push({ type: 10, content: successContent });
         } else {
-          // both
-          let roleLine = `  • ได้รับยศ: <@&${roleGranted}> เข้าโปรไฟล์แล้วค่ะ ✨`;
-          if (!roleAddSuccess) {
-            roleLine = `  • สิทธิ์ยศ: <@&${roleGranted}> (บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`;
+          // both (แพ็กเกจรวม: แต้ม / เหรียญกาชา / ยศ)
+          const rewardLines = [];
+          if (pointsAdded > 0) {
+            rewardLines.push(`  • ได้รับแต้ม: **+${pointsAdded.toLocaleString()} แต้ม** (ยอดรวม \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \`)`);
           }
-          const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับรางวัลใหญ่จากโค้ด \`"${code}"\` ครบถ้วน:\n  • ได้รับแต้ม: **+${pointsAdded.toLocaleString()} แต้ม** (ยอดรวม \` ${currentPoints.toLocaleString()} / ${maxCap.toLocaleString()} \`)\n${roleLine}`;
+          if (gachaCoinsAdded > 0) {
+            rewardLines.push(`  • ได้รับเหรียญกาชา: **+${gachaCoinsAdded.toLocaleString()} เหรียญ** (ยอดรวม \` ${currentGachaCoins.toLocaleString()} \` เหรียญ)`);
+          }
+          if (roleGranted) {
+            if (roleAddSuccess) {
+              rewardLines.push(`  • ได้รับยศ: <@&${roleGranted}> เข้าโปรไฟล์แล้วค่ะ ✨`);
+            } else {
+              rewardLines.push(`  • สิทธิ์ยศ: <@&${roleGranted}> (บอทไม่สามารถส่งยศให้อัตโนมัติได้ กรุณาติดต่อแอดมินนะคะ)`);
+            }
+          }
+          const successContent = `## <:strawberryv2:1520439075100688614>︲__\` แลกรับรางวัลสำเร็จ 𓂃 \`__\n- ยินดีด้วยนะคะ : <@${userId}> *!*\n- คุณได้รับรางวัลจากโค้ด \`"${code}"\` ครบถ้วน:\n${rewardLines.join('\n')}`;
           components.push({ type: 10, content: successContent });
-          components.push({ type: 14, spacing: 2 });
-          components.push(checkPointsBtnRow);
+          if (pointsAdded > 0 || gachaCoinsAdded > 0) {
+            components.push({ type: 14, spacing: 2 });
+            components.push(checkPointsBtnRow);
+          }
         }
 
         return editV2([{ type: 17, components }]);

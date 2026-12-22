@@ -38,7 +38,7 @@ try {
 // 2. ตั้งค่า Configuration
 const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || '').trim();
-const TARGET_APPS = (process.env.MONITOR_TARGETS || 'bearcafe-prod,kuma-bot')
+const TARGET_APPS = (process.env.MONITOR_TARGETS || 'bearcafe-bot,kuma-bot')
   .split(',')
   .map((name) => name.trim().toLowerCase())
   .filter(Boolean);
@@ -141,7 +141,7 @@ function resolveAppAlias(input) {
   const s = String(input || '').trim().toLowerCase();
   if (!s) return null;
   if (['kuma', 'kuma-bot', 'คุมะ', 'บอทคุมะ'].includes(s)) return 'kuma-bot';
-  if (['main', 'prod', 'bearcafe', 'bearcafe-prod', 'บอทหลัก', 'หลัก'].includes(s)) return 'bearcafe-prod';
+  if (['main', 'prod', 'bearcafe', 'bearcafe-bot', 'bearcafe-prod', 'บอทหลัก', 'หลัก'].includes(s)) return 'bearcafe-bot';
   if (['dev', 'bearcafe-dev'].includes(s)) return 'bearcafe-dev';
   return s;
 }
@@ -470,8 +470,8 @@ async function handleLogsMenu() {
           { text: '🧸 คุมะ (Output)', callback_data: 'logs:kuma-bot:out' },
         ],
         [
-          { text: '🐻 บอทหลัก (Error)', callback_data: 'logs:bearcafe-prod:err' },
-          { text: '🐻 บอทหลัก (Output)', callback_data: 'logs:bearcafe-prod:out' },
+          { text: '🐻 บอทหลัก (Error)', callback_data: 'logs:bearcafe-bot:err' },
+          { text: '🐻 บอทหลัก (Output)', callback_data: 'logs:bearcafe-bot:out' },
         ],
       ],
     },
@@ -481,7 +481,11 @@ async function handleLogsMenu() {
 async function handleLogsFetch(appName, stream = 'err') {
   try {
     const list = await pm2List();
-    const target = list.find((p) => String(p.name || '').toLowerCase() === appName.toLowerCase());
+    let target = list.find((p) => String(p.name || '').toLowerCase() === appName.toLowerCase());
+    if (!target && ['bearcafe-bot', 'bearcafe-prod'].includes(appName.toLowerCase())) {
+      const altName = appName.toLowerCase() === 'bearcafe-bot' ? 'bearcafe-prod' : 'bearcafe-bot';
+      target = list.find((p) => String(p.name || '').toLowerCase() === altName);
+    }
     if (!target) {
       await sendTelegram(`⚠️ ไม่พบโปรเซสชื่อ <code>${escapeHtml(appName)}</code> ใน PM2 ค่ะ`);
       return;
@@ -514,7 +518,7 @@ async function handleRestartMenu() {
           { text: '🧸 รีสตาร์ท คุมะ (kuma-bot)', callback_data: 'restart_ask:kuma-bot' },
         ],
         [
-          { text: '🐻 รีสตาร์ท บอทหลัก (bearcafe-prod)', callback_data: 'restart_ask:bearcafe-prod' },
+          { text: '🐻 รีสตาร์ท บอทหลัก (bearcafe-bot)', callback_data: 'restart_ask:bearcafe-bot' },
         ],
         [
           { text: '❌ ยกเลิก', callback_data: 'restart_cancel' },

@@ -98,7 +98,15 @@ async function checkAndNotifyContracts(client) {
           notifySuccess = true;
           console.log(`[contractNotifier] Successfully invoked send-contract-notify Edge Function for ${contract.member_id}`);
         } else {
-          console.warn("[contractNotifier] Edge Function invoke warning:", fnError.message);
+          let detail = "";
+          try {
+            if (fnError.context && typeof fnError.context.text === "function") {
+              const status = fnError.context.status ? `HTTP ${fnError.context.status}` : "";
+              const bodyText = await fnError.context.text().catch(() => "");
+              detail = [status, bodyText.slice(0, 300)].filter(Boolean).join(" | ");
+            }
+          } catch {}
+          console.warn("[contractNotifier] Edge Function invoke warning:", fnError.message, detail ? `(${detail})` : "");
         }
       } catch (invokeErr) {
         console.warn("[contractNotifier] Failed to invoke Edge Function, falling back to direct Discord send:", invokeErr.message);

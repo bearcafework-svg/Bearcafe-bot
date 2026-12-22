@@ -156,8 +156,8 @@ const KUMA_ASSETS = Object.freeze({
  * ภาพตัวอย่างมินิเกมแต่ละเกมสำหรับ Wizard /ติดตั้งเกม (เรียงตาม example.md)
  */
 const KUMA_GAME_PREVIEW_IMAGES = Object.freeze({
-  3: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game1.png"
-  4: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game2.png"
+  3: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game1.png",
+  4: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game2.png",
   11: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/3.png",
   5: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/4.png",
   6: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/5.png",

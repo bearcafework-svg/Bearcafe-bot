@@ -2,7 +2,7 @@
 // ระบบจัดการขวดยาเพิ่มเพดานแต้ม (Cap Potions: Inventory, Active Buffs, Stacking & Expiry)
 
 const activeBuffCache = new Map(); // userId -> { expiresAtMs, data }
-const CACHE_TTL_MS = 30 * 1000;
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 นาที (invalidatePotionCache ล้างทันทีเมื่อกดใช้ยา)
 
 function invalidatePotionCache(userId) {
   if (userId) activeBuffCache.delete(userId);

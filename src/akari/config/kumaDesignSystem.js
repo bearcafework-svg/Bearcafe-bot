@@ -156,20 +156,20 @@ const KUMA_ASSETS = Object.freeze({
  * ภาพตัวอย่างมินิเกมแต่ละเกมสำหรับ Wizard /ติดตั้งเกม (เรียงตาม example.md)
  */
 const KUMA_GAME_PREVIEW_IMAGES = Object.freeze({
-  3: "https://cdn.discordapp.com/attachments/1566090110775328788/1579083048211849308/game1.png?ex=6b168b30&is=6b1539b0&hm=b5b977c6e39cf97125426605cb232ae82da2e705f440ad3addd1f47e3a5d2017&",
-  4: "https://cdn.discordapp.com/attachments/1566090110775328788/1579098514112254044/game2.png?ex=6b169997&is=6b154817&hm=800065eb5b24c9a23a989b1565f123a6500f28ea6c4f606afa78c6e3cdf9132c&",
-  11: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116617617383474/3.png?ex=6b16aa74&is=6b1558f4&hm=52f6792b7b7f56bb762ed9e5276930b1f927544d96aaf8639e64e62603317527&",
-  5: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116617894199336/4.png?ex=6b16aa74&is=6b1558f4&hm=2fd47627d12196ac3f1c2c02e939d3ef996565025410dfadc6bd00988ae56ec&",
-  6: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116618141798481/5.png?ex=6b16aa74&is=6b1558f4&hm=52944d0eedf0ab1cc4c1e72be2a28364841204a789552c3499055a388d57f170&",
-  7: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116618376675408/6.png?ex=6b16aa74&is=6b1558f4&hm=74fe9fb2397e59ebafeb3a3d61a5bd4cb7d8b6308d2f5eb9e7329c00d5aa9c28&",
-  9: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116618615889930/7.png?ex=6b16aa74&is=6b1558f4&hm=1ce8735e685dc097d7e2061ba5f9fb066835f9aa8243e31a8fc234b9a8bbbb6d&",
-  8: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116618959560804/8.png?ex=6b16aa74&is=6b1558f4&hm=67dff12d33842317b872330aa33f6e17a37b9d42e8d1f89fae9835e72f912c94&",
-  10: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116619295101008/9.png?ex=6b16aa74&is=6b1558f4&hm=f399ec42011aa6620557cdfd1c8d2eff6ef5b611a2bd042bb3033c46b9749dc9&",
-  12: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116619605737603/10.png?ex=6b16aa74&is=6b1558f4&hm=db29e453e5344886cc68cf992e8032731ac9872abe9fec53003c0c30dab9f565&",
-  13: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116619840626800/11.png?ex=6b16aa74&is=6b1558f4&hm=686ecbb61b68419183c3d0d9daa5fa41a02168fef4639221d85d6b5c95ecb596&",
-  15: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116620196872283/12.png?ex=6b16aa74&is=6b1558f4&hm=b56b40676f22aa52139101d611630b0e81cbef0a87039e18146f4dd61b927ad7&",
-  16: "https://cdn.discordapp.com/attachments/1566090110775328788/1579116650182217882/13.png?ex=6b16aa7b&is=6b1558fb&hm=100e49a22c49bf475634adca28b0a5a8720ee09ef345f7ac6c4849ff3633f63b&",
-  17: "https://media.discordapp.net/attachments/1566090110775328788/1582527009572134963/game14.png?ex=6b2312a1&is=6b21c121&hm=42252c49fb352c2943a77a427cefbb2677b3d5b81b44e4b58139c8d347af22e9&format=webp&quality=lossless&width=1250&height=663",
+  3: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game1.png"
+  4: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game2.png"
+  11: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/3.png",
+  5: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/4.png",
+  6: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/5.png",
+  7: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/6.png",
+  9: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/7.png",
+  8: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/8.png",
+  10: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/9.png",
+  12: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/10.png",
+  13: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/11.png",
+  15: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/12.png",
+  16: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/13.png",
+  17: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game14.png",
 });
 
 /**

@@ -182,9 +182,10 @@ function buildSetupWizardPayload(guild, session) {
     const isSelected = session.selectedIds.has(game.id);
     const imgUrl = KUMA_GAME_PREVIEW_IMAGES[game.id] || KUMA_ASSETS.SETUP_BANNER_URL;
 
+    const combinedSelectedCount = new Set([...(session.existingActiveIds || []), ...session.selectedIds]).size;
     const tipText = session.isPremium
-      ? `เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__${session.maxGames} เกม__** คุมะเห็นว่าเธอมีพรีเมียม เลยสามารถเล่นเกมทั้งหมดได้ สุดยอดไปเลย! (เลือกแล้ว **__${session.selectedIds.size}/${session.maxGames}__**)`
-      : `เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__${session.maxGames} เกม__** (เลือกแล้ว **__${session.selectedIds.size}/${session.maxGames}__**)`;
+      ? `เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__${session.maxGames} เกม__** คุมะเห็นว่าเธอมีพรีเมียม เลยสามารถเล่นเกมทั้งหมดได้ สุดยอดไปเลย! (ใช้โควตา **__${combinedSelectedCount}/${session.maxGames}__**)`
+      : `เธอสามารถเลือกติดตั้งมินิเกมได้สูงสุด **__${session.maxGames} เกม__** (ใช้โควตา **__${combinedSelectedCount}/${session.maxGames}__** รวมเกมที่เปิดอยู่แล้ว)`;
 
     const centerBtn = isLocked
       ? {
@@ -470,14 +471,22 @@ async function handleSetupGamesV2(interaction, supabase) {
   const deferred = await safeDeferReply(interaction, { flags: FLAG_V2, ephemeral: false });
   if (!deferred) return;
 
-  const plan = await getTenantPlan(guild.id, supabase);
-  const isPremium = Boolean(plan?.isPremium);
-  const maxGames = isPremium ? 14 : 5;
+  const state = await fetchGuildMinigameState(guild, supabase);
+  const isPremium = state.isPremium;
+  const maxGames = state.maxGames;
+  const existingActiveIds = new Set();
+  for (const g of WIZARD_GAMES_CATALOG) {
+    const r = state.channelMap.get(g.id);
+    if (r && r.is_active && r.channel_id && guild.channels.cache.has(r.channel_id)) {
+      existingActiveIds.add(g.id);
+    }
+  }
 
   const session = {
     step: 1,
     index: 0,
     selectedIds: new Set(),
+    existingActiveIds,
     categoryId: null,
     categoryName: "สร้างใหม่",
     isPremium,
@@ -638,7 +647,8 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     if (session.selectedIds.has(game.id)) {
       session.selectedIds.delete(game.id);
     } else {
-      if (session.selectedIds.size >= session.maxGames) {
+      const projectedTotal = new Set([...(session.existingActiveIds || []), ...session.selectedIds, game.id]).size;
+      if (projectedTotal > session.maxGames) {
         if (!session.isPremium) {
           trackPremiumView("setup_quota_limit", guild, interaction.user?.id);
           return interaction.reply(buildPremiumUpsellV2());
@@ -646,8 +656,8 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
         return interaction.reply(
           buildKumaNoticeCard({
             variant: "warning",
-            title: `เลือกครบ ${session.maxGames} เกมแล้วนะครับ`,
-            description: "เธอเลือกครบทุกเกมแล้ว กดถัดไปได้เลยครับ",
+            title: `ครบโควตา ${session.maxGames} เกมแล้วนะครับ`,
+            description: "เธอมีเกมครบตามโควตาแล้ว สามารถกดถัดไปหรือปิดเกมเดิมใน `/ตั้งค่าเกม` ก่อนนะครับ",
             ephemeral: true,
           })
         );
@@ -681,7 +691,52 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
   // ยืนยันการสร้าง -> แสดงหน้าติดตั้งพร้อม log วิ่งทีละขั้น
   if (customId === "kuma_setupv2_confirm") {
     if (!(await safeDeferUpdate(interaction))) return;
-    const gamesToInstall = [...session.selectedIds].map((id) => GAME_BY_ID[id]).filter(Boolean);
+
+    // ตรวจโควตาล่าสุดจาก DB อีกรอบ (ป้องกันการเปิด /ติดตั้งเกม ซ้อนหรือกดซ้ำเพื่อทะลุโควตา 5 เกม)
+    const liveState = await fetchGuildMinigameState(guild, supabase);
+    const liveActiveIds = new Set();
+    for (const g of WIZARD_GAMES_CATALOG) {
+      const r = liveState.channelMap.get(g.id);
+      if (r && r.is_active && r.channel_id && guild.channels.cache.has(r.channel_id)) {
+        liveActiveIds.add(g.id);
+      }
+    }
+    const gamesToInstall = [];
+    for (const id of session.selectedIds) {
+      const g = GAME_BY_ID[id];
+      if (!g) continue;
+      if (g.isPremium && !liveState.isPremium) continue;
+      const alreadyActive = liveActiveIds.has(id);
+      if (!alreadyActive && liveActiveIds.size + gamesToInstall.filter((x) => !liveActiveIds.has(x.id)).length >= liveState.maxGames) {
+        continue;
+      }
+      gamesToInstall.push(g);
+    }
+
+    if (gamesToInstall.length === 0) {
+      setupSessions.delete(msgId);
+      const limitPayload = !liveState.isPremium
+        ? buildKumaNoticeCard({
+          variant: "warning",
+          title: `เซิร์ฟเวอร์เปิดใช้งานครบโควตา ${liveState.maxGames} เกมแล้วครับ`,
+          description: "แผน Standard เปิดได้สูงสุด 5 เกมครับ หากต้องการเปลี่ยนเกม กรุณาปิดเกมเดิมใน `/ตั้งค่าเกม` ก่อน หรืออัปเกรดเป็น Premium เพื่อปลดล็อกครบ 14 เกมครับ",
+          withSupportButton: true,
+          ephemeral: false,
+        })
+        : buildKumaNoticeCard({
+          variant: "warning",
+          title: "ไม่มีเกมที่สามารถติดตั้งเพิ่มเติมได้ในรอบนี้ครับ",
+          ephemeral: false,
+        });
+      const targetMsg = session.mainMessage || interaction.message;
+      if (targetMsg && typeof targetMsg.edit === "function") {
+        await targetMsg.edit(limitPayload).catch(() => null);
+      } else {
+        await safeEditReply(interaction, limitPayload);
+      }
+      return;
+    }
+
     const total = gamesToInstall.length;
     const logs = ["$ kuma install --minigames", "> กำลังเตรียมหมวดหมู่และตรวจสอบสิทธิ์..."];
 
@@ -1489,6 +1544,36 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
       );
     }
 
+    const prevState = await fetchGuildMinigameState(guild, supabase);
+    if (game?.isPremium && !prevState.isPremium) {
+      trackPremiumView("setting_bind_locked", guild, interaction.user?.id);
+      return safeEditReply(interaction, buildKumaNoticeCard({
+        variant: "warning",
+        title: "เกมนี้ต้องใช้แผน Premium ครับ",
+        description: "อัปเกรดเป็น Premium เพื่อปลดล็อกเกมทั้งหมด 14 เกมครับ",
+        withSupportButton: true,
+        ephemeral: false,
+      }));
+    }
+    const existingBindRow = prevState.channelMap.get(gameId);
+    const alreadyActiveBind = Boolean(
+      existingBindRow?.is_active && existingBindRow?.channel_id && guild.channels.cache.has(existingBindRow.channel_id)
+    );
+    if (!alreadyActiveBind && prevState.activeCount >= prevState.maxGames) {
+      if (!prevState.isPremium) {
+        trackPremiumView("setting_bind_quota_limit", guild, interaction.user?.id);
+      }
+      return safeEditReply(interaction, buildKumaNoticeCard({
+        variant: "warning",
+        title: `เปิดครบโควตา ${prevState.maxGames} เกมแล้วครับ`,
+        description: !prevState.isPremium
+          ? "แผน Standard เปิดได้สูงสุด 5 เกมครับ กรุณาปิดเกมเดิมก่อนเลือกห้องให้เกมใหม่ หรืออัปเกรดเป็น Premium ครับ"
+          : "เปิดครบทุกเกมตามโควตาแล้วครับ",
+        withSupportButton: !prevState.isPremium,
+        ephemeral: false,
+      }));
+    }
+
     let targetCh = selectedCh;
     // ถ้าเลือก Forum Channel -> สร้างโพสต์ (Thread) ใหม่ใน Forum ให้อัตโนมัติแล้วผูกกับโพสต์นั้น
     if (selectedCh.type === ChannelType.GuildForum) {
@@ -1519,8 +1604,7 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
       targetCh = createdThread;
     }
 
-    const prevState = await fetchGuildMinigameState(guild, supabase);
-    const prevChannelId = prevState.channelMap.get(gameId)?.channel_id;
+    const prevChannelId = existingBindRow?.channel_id;
     if (prevChannelId && prevChannelId !== targetCh.id) {
       clearActiveTenantSession(guild.id, prevChannelId);
     }

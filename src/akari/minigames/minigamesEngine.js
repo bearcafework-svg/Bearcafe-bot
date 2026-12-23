@@ -882,18 +882,6 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
     url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
   };
 
-  const promoteFreeButton = {
-    type: 2,
-    style: 5,
-    label: '︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)',
-    emoji: {
-      id: '1569807842242728026',
-      name: '391906fire',
-      animated: true,
-    },
-    url: 'https://bearcafe4commu.vercel.app/',
-  };
-
   const rewardInfoButton = {
     type: 2,
     style: 1,
@@ -946,8 +934,11 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
       break;
     }
     case 5: { // ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ)
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
       contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (อังกฤษ) 𓂃 \`__\n` +
-        `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาอังกฤษให้ถูกต้อง`;
+        `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาอังกฤษให้ถูกต้อง\n` +
+        `-# - ระดับ: ${diffLabel}`;
       mediaItem = null;
       break;
     }
@@ -983,8 +974,11 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
       break;
     }
     case 11: { // ฟังเสียงแล้วพิมพ์ตอบ (ไทย)
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
       contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ฟังเสียงแล้วพิมพ์ตอบ (ไทย) 𓂃 \`__\n` +
-        `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาไทยให้ถูกต้อง`;
+        `# 🔊 จงฟังไฟล์เสียงในข้อความด้านบน แล้วพิมพ์คำตอบภาษาไทยให้ถูกต้อง\n` +
+        `-# - ระดับ: ${diffLabel}`;
       mediaItem = null;
       break;
     }
@@ -1086,7 +1080,7 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
     }
   }
 
-  // Footer ActionRow (ตาม components-json/kuma/minigames + ปุ่มข้ามโจทย์ + ปุ่มโปรโมตฟรีต่อท้าย)
+  // Footer ActionRow (ตาม components-json/kuma/minigames + ปุ่มข้ามโจทย์ + ปุ่มเชิญบอทฟรี)
   const footerButtons = [rewardInfoButton];
   if (skipCost > 0) {
     footerButtons.push({
@@ -1097,7 +1091,7 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
       custom_id: `kuma_mg_skip:${gameId}`,
     });
   }
-  footerButtons.push(inviteBotButton, promoteFreeButton);
+  footerButtons.push(inviteBotButton);
 
   containerComponents.push({
     type: 1,
@@ -1215,17 +1209,6 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
       disabled: true,
     },
     inviteBotButton,
-    {
-      type: 2,
-      style: 5,
-      label: '︲โปรโมตดิสคอร์ด (𝐅𝐑𝐄𝐄)',
-      emoji: {
-        id: '1569807842242728026',
-        name: '391906fire',
-        animated: true,
-      },
-      url: 'https://bearcafe4commu.vercel.app/',
-    },
   ];
 
   winnerContainer.push({ type: 14, spacing: 1, divider: false });

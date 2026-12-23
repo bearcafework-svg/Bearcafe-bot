@@ -931,9 +931,12 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       if (!word) return null;
 
       const cleanW = word.replace(/\s+/g, '').trim();
-      const len = getGraphemeClusters(cleanW).length;
-      if (len <= 3 || len > 8) return null;
-      const diffKey = len <= 5 ? 'easy' : len === 6 ? 'medium' : 'hard';
+      const len = cleanW.length;
+      if (len < 3) return null;
+      const dbDiff = String(q.difficulty || '').toLowerCase();
+      const diffKey = ['easy', 'medium', 'hard'].includes(dbDiff)
+        ? dbDiff
+        : (len <= 15 ? 'easy' : len <= 20 ? 'medium' : 'hard');
       const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
       return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
@@ -972,7 +975,10 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
 
       const cleanW = String(word).trim().replace(/_/g, '').replace(/\s+/g, ' ');
       if (cleanW.length < 3) return null;
-      const diffKey = cleanW.length <= 6 ? 'easy' : cleanW.length <= 10 ? 'medium' : 'hard';
+      const dbDiff = String(q.difficulty || '').toLowerCase();
+      const diffKey = ['easy', 'medium', 'hard'].includes(dbDiff)
+        ? dbDiff
+        : (cleanW.length <= 18 ? 'easy' : cleanW.length <= 27 ? 'medium' : 'hard');
       const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
       return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
@@ -985,15 +991,35 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     // Game 5 (Standalone English Audio)
     candidates = questionsPool.map(q => {
       const cleanW = String(q.answer || q.word_or_question || '').replace(/\s+/g, ' ').trim();
-      return cleanW ? { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General' } : null;
+      if (!cleanW) return null;
+      const dbDiff = String(q.difficulty || '').toLowerCase();
+      const diffKey = ['easy', 'medium', 'hard'].includes(dbDiff)
+        ? dbDiff
+        : (cleanW.length <= 7 ? 'easy' : cleanW.length <= 10 ? 'medium' : 'hard');
+      const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
+      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'General', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
+    if (['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => c.difficultyKey === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
     if (candidates.length === 0) return null;
   } else if (targetId === 11) {
     // Game 11 (Standalone Thai Audio)
     candidates = questionsPool.map(q => {
       const cleanW = String(q.answer || q.word_or_question || '').replace(/\s+/g, ' ').trim();
-      return cleanW ? { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป' } : null;
+      if (!cleanW) return null;
+      const dbDiff = String(q.difficulty || '').toLowerCase();
+      const diffKey = ['easy', 'medium', 'hard'].includes(dbDiff)
+        ? dbDiff
+        : (cleanW.length <= 7 ? 'easy' : cleanW.length <= 10 ? 'medium' : 'hard');
+      const diffLabel = diffKey === 'easy' ? 'ง่าย' : diffKey === 'medium' ? 'ปานกลาง' : 'ยาก';
+      return { id: q.id, word_or_question: cleanW, answer: cleanW, category: q.category || 'คำทั่วไป', difficultyKey: diffKey, difficulty: diffLabel };
     }).filter(Boolean);
+    if (['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => c.difficultyKey === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
     if (candidates.length === 0) return null;
   } else if (targetId === 8 || targetId === 9) {
     // Translation pairs (English word <-> Thai translation)
@@ -1134,6 +1160,7 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     wordOrQuestion = selected.word_or_question || selected.answer;
     answer = selected.answer || selected.word_or_question;
     options = [];
+    difficulty = selected.difficulty || 'ปานกลาง';
   } else if (targetId === 10) {
     // Game 10: Word Chain (Dynamic Choice Generator excluding other valid continuations of wordOrQuestion)
     wordOrQuestion = selected.word_or_question;

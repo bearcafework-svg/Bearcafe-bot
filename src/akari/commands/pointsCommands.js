@@ -471,13 +471,13 @@ async function handleManagePointsCommand(interaction, supabase) {
     let actionLabel = "";
     if (action === "add") {
       newPoints = Math.min(MAX_SAFE_POINTS, currentPoints + amount);
-      actionLabel = `➕ เพิ่มแต้ม **+${amount.toLocaleString()}**`;
+      actionLabel = `**+${amount.toLocaleString()}**`;
     } else if (action === "remove") {
       newPoints = Math.max(0, currentPoints - amount);
-      actionLabel = `➖ ลดแต้ม **-${amount.toLocaleString()}**`;
+      actionLabel = `**-${amount.toLocaleString()}**`;
     } else if (action === "set") {
       newPoints = Math.min(MAX_SAFE_POINTS, Math.max(0, amount));
-      actionLabel = `🎯 ตั้งค่าแต้มเป็น **${newPoints.toLocaleString()}**`;
+      actionLabel = `**${newPoints.toLocaleString()}**`;
     }
 
     const { error: upsertErr } = await supabase.from("tenant_minigame_scores").upsert(
@@ -511,17 +511,8 @@ async function handleManagePointsCommand(interaction, supabase) {
           type: 17,
           components: [
             {
-              type: 9,
-              components: [
-                {
-                  type: 10,
-                  content: "## <a:bearface:1578424936374992998>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ จัดการแต้มสำเร็จ 𓂃 `__",
-                },
-              ],
-              accessory: {
-                type: 11,
-                media: { url: avatarUrl },
-              },
+              type: 10,
+              content: "## <a:bearface:1578424936374992998>︲__` 𝖬𝖺𝗇𝖺𝗀𝖾 𝗉𝗈𝗂𝗇𝗍𝗌 ₊ จัดการแต้มสำเร็จ 𓂃 `__",
             },
             {
               type: 14,
@@ -529,13 +520,22 @@ async function handleManagePointsCommand(interaction, supabase) {
               divider: true,
             },
             {
-              type: 10,
-              content:
-                `- **\`👤 สมาชิก\`**︰<@${targetUser.id}> (\`${targetUser.username}\`)\n` +
-                `- **\`🏷️ รายการ\`**︰${actionLabel} ${currencyEmoji}\n` +
-                `- **\`📊 ยอดเดิม\`**︰${currentPoints.toLocaleString()} ${currencyEmoji}\n` +
-                `- **\`✨ ยอดคงเหลือใหม่\`**︰**${newPoints.toLocaleString()}** ${currencyEmoji}\n` +
-                `- **\`👑 ผู้ทำรายการ\`**︰<@${interaction.user.id}>`,
+              type: 9,
+              components: [
+                {
+                  type: 10,
+                  content:
+                    `- **\`👤 สมาชิก\`**︰<@${targetUser.id}> (\`${targetUser.username}\`)\n` +
+                    `- **\`🏷️ รายการ\`**︰${actionLabel} ${currencyEmoji}\n` +
+                    `- **\`📊 ยอดเดิม\`**︰${currentPoints.toLocaleString()} ${currencyEmoji}\n` +
+                    `- **\`✨ ยอดคงเหลือใหม่\`**︰**${newPoints.toLocaleString()}** ${currencyEmoji}\n` +
+                    `- **\`👑 ผู้ทำรายการ\`**︰<@${interaction.user.id}>`,
+                },
+              ],
+              accessory: {
+                type: 11,
+                media: { url: avatarUrl },
+              },
             },
           ],
         },
@@ -543,15 +543,36 @@ async function handleManagePointsCommand(interaction, supabase) {
     });
   } catch (err) {
     console.error(`[kuma-points] handleManagePointsCommand error ${formatInteractionContext(interaction)}:`, err.message);
-    await safeEditReply(
-      interaction,
-      buildKumaNoticeCard({
-        variant: "warning",
-        title: `คุมะจัดการแต้มให้ไม่ได้ครับ เกิดข้อผิดพลาด: ${err.message}`,
-        withSupportButton: true,
-        ephemeral: false,
-      })
-    );
+    await safeEditReply(interaction, {
+      flags: FLAG_V2,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 9,
+              components: [
+                {
+                  type: 10,
+                  content: "## <:warning_1:1562067612135981217>︰`คุมะไม่สามารถเชื่อมต่อฐานข้อมูลได้ในขณะนี้ กรุณาลองอีกครั้งนะครับ`",
+                },
+              ],
+              accessory: {
+                type: 2,
+                style: 5,
+                label: "︲ติดต่อผู้พัฒนา",
+                emoji: {
+                  id: "1566469689188556821",
+                  name: "discordclyde",
+                  animated: false,
+                },
+                url: "https://discord.gg/EHHybsbHxD",
+              },
+            },
+          ],
+        },
+      ],
+    });
   }
 }
 

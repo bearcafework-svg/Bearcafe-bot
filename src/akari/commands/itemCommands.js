@@ -222,7 +222,7 @@ async function handleItemCommand(interaction, supabase) {
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
-    const item = await getGuildItemById(supabase, interaction.guildId, itemId);
+    const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
     if (!item) {
       return interaction.editReply(
@@ -271,7 +271,7 @@ async function handleItemCommand(interaction, supabase) {
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
-    const item = await getGuildItemById(supabase, interaction.guildId, itemId);
+    const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
     if (!item) {
       return interaction.editReply(
@@ -296,7 +296,7 @@ async function handleItemCommand(interaction, supabase) {
       }
     }
 
-    const allItems = await getGuildItems(supabase, interaction.guildId, false);
+    const allItems = await getGuildItems(supabase, interaction.guildId, false, true);
     const itemIndex = allItems.findIndex((i) => String(i.id) === String(item.id));
     const itemNumber = itemIndex >= 0 ? itemIndex + 1 : 1;
 
@@ -319,7 +319,7 @@ async function handleItemCommand(interaction, supabase) {
     const itemId =
       interaction.options.getString("ไอเทม") ??
       interaction.options.getString("item");
-    const item = await getGuildItemById(supabase, interaction.guildId, itemId);
+    const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
     if (!item) {
       return interaction.editReply(
@@ -533,7 +533,7 @@ async function handleOpenMarketCommand(interaction, supabase) {
     await saveTenantStoreConfig(supabase, interaction.guildId, { banner_url: bannerUrl });
   }
 
-  const items = await getGuildItems(supabase, interaction.guildId, true);
+  const items = await getGuildItems(supabase, interaction.guildId, true, true);
   const payloads = buildMarketPayloads(interaction.guild, items, storeConfig?.currency_emoji, bannerUrl);
 
   try {
@@ -611,7 +611,7 @@ async function handleReloadMarketCommand(interaction, supabase) {
     });
   }
 
-  const items = await getGuildItems(supabase, interaction.guildId, true);
+  const items = await getGuildItems(supabase, interaction.guildId, true, true);
   const payloads = buildMarketPayloads(
     interaction.guild,
     items,
@@ -1573,6 +1573,14 @@ async function handleItemInteraction(interaction, supabase, client) {
 
     await interaction.deferReply({ flags: FLAG_V2 | MessageFlags.Ephemeral });
 
+    // รีเซ็ตตัวเลือก SelectMenu บนข้อความหน้าร้านในเบื้องหลัง เพื่อไม่ให้ค้างอยู่ที่ตัวเลือกเดิม
+    if (interaction.message && typeof interaction.message.edit === "function" && Array.isArray(interaction.message.components)) {
+      const resetComponents = interaction.message.components.map((c) =>
+        typeof c.toJSON === "function" ? c.toJSON() : c
+      );
+      interaction.message.edit({ flags: FLAG_V2, components: resetComponents }).catch(() => {});
+    }
+
     const itemId = interaction.values[0];
     const item = await getGuildItemById(supabase, interaction.guildId, itemId, true);
 
@@ -1661,8 +1669,7 @@ async function handleItemInteraction(interaction, supabase, client) {
               {
                 type: 10,
                 content:
-                  "## ❌︲__` ไม่สามารถแลกได้ 𓂃 `__\n" +
-                  "> ขออภัยครับ ไอเทมดังกล่าวได้ถูกลบหรือปิดการจำหน่ายไปแล้ว กรุณาติดต่อทีมงานให้ใช้คำสั่ง `/รีเฟรช ร้านค้า` เพื่ออัปเดตหน้าร้านค้าครับ",
+                  "## <:warning_1:1562067612135981217>︰`คุมะไม่พบรายการไอเทมนี้แล้ว อาจถูกลบหรือปิดการจำหน่ายไปแล้ว ยังไงลองติดต่อทีมงานดูนะครับ`",
               },
             ],
           },
@@ -1708,8 +1715,8 @@ async function handleItemInteraction(interaction, supabase, client) {
               {
                 type: 10,
                 content:
-                  "## ❌︲__` แลกรับยศไม่สำเร็จ 𓂃 `__\n" +
-                  `> ${redemptionResult.error}`,
+                  "## <:warning_1:1562067612135981217>︰`แลกรับยศไม่สำเร็จครับ`\n" +
+                  `- *${redemptionResult.error}*`,
               },
             ],
           },
@@ -1744,7 +1751,7 @@ async function handleItemInteraction(interaction, supabase, client) {
           components: [
             {
               type: 10,
-              content: "## ❌︲__` ยกเลิกการแลกของรางวัล 𓂃 `__\n> ยกเลิกการแลกของรางวัลเรียบร้อยแล้วครับ",
+              content: "## <:50121checkmark:1358584609087946867>︰`คุมะทำการยกเลิกการแลกของรางวัลเรียบร้อยแล้วครับ`",
             },
           ],
         },
@@ -2203,7 +2210,7 @@ async function handleItemInteraction(interaction, supabase, client) {
           components: [
             {
               type: 10,
-              content: "## ❌︲__` ยกเลิกการแก้ไขไอเทม 𓂃 `__\n> ยกเลิกการแก้ไขไอเทมเรียบร้อยแล้วครับ",
+              content: "## <:50121checkmark:1358584609087946867>︰`คุมะทำการยกเลิกการแก้ไขไอเทมเรียบร้อยแล้วครับ`",
             },
           ],
         },
@@ -2236,7 +2243,7 @@ async function handleItemInteraction(interaction, supabase, client) {
           components: [
             {
               type: 10,
-              content: "## ❌︲__` เกิดข้อผิดพลาด 𓂃 `__\n> ไม่สามารถลบไอเทมได้ กรุณาลองใหม่อีกครั้งครับ",
+              content: "## <:warning_1:1562067612135981217>︰`คุมะไม่สามารถลบไอเทมได้ กรุณาลองใหม่อีกครั้งครับ`",
             },
           ],
         },
@@ -2287,7 +2294,7 @@ async function handleItemInteraction(interaction, supabase, client) {
           components: [
             {
               type: 10,
-              content: "## ❌︲__` ยกเลิกการลบไอเทม 𓂃 `__\n> ยกเลิกการลบไอเทมเรียบร้อยแล้วครับ",
+              content: "## <:50121checkmark:1358584609087946867>︰`คุมะยกเลิกการลบไอเทมเรียบร้อยแล้วครับ`",
             },
           ],
         },

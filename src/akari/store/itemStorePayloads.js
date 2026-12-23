@@ -280,24 +280,26 @@ function buildMarketPayloads(guild, items = [], currencyEmoji = DEFAULT_CURRENCY
 function buildItemRedeemConfirmPayload(guild, member, item, currentPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, discountInfo = null) {
   const originalCost = Number(item.points_cost) || 0;
   const finalCost = discountInfo?.finalCost ?? originalCost;
-  const remaining = Math.max(0, currentPoints - finalCost);
-  const stockText =
-    typeof item.stock === "number" && item.stock > 0
-      ? `\n> 📦 **สต็อกคงเหลือ:** เหลืออีก **${item.stock.toLocaleString()}** ชิ้น`
-      : "";
+  const avatarUrl =
+    member?.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: false }) ||
+    member?.user?.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: false }) ||
+    "https://cdn.discordapp.com/embed/avatars/0.png";
 
-  let costDisplay = `💰 **ค่าใช้จ่าย:** **${finalCost.toLocaleString()}** ${currencyEmoji}`;
+  let costDisplay = `${currencyEmoji} **__-${finalCost.toLocaleString()}__**`;
   if (discountInfo && discountInfo.maxDiscount > 0) {
     const roleMention = discountInfo.discountRoleId ? `<@&${discountInfo.discountRoleId}>` : "ยศพิเศษ";
-    costDisplay = `💰 **ค่าใช้จ่าย:** ~~${originalCost.toLocaleString()}~~ ➔ **${finalCost.toLocaleString()}** ${currencyEmoji} *(ลด **${discountInfo.maxDiscount}%** จาก ${roleMention})*`;
+    costDisplay = `~~${originalCost.toLocaleString()}~~ ➔ ${currencyEmoji} **__-${finalCost.toLocaleString()}__** *(ลด **${discountInfo.maxDiscount}%** จาก ${roleMention})*`;
   }
 
-  let reqText = "";
+  let extraText = "";
+  if (typeof item.stock === "number" && item.stock > 0) {
+    extraText += `\n  - สต็อกคงเหลือ︰**__${item.stock.toLocaleString()} ชิ้น__**`;
+  }
   if (item.wins_required && item.wins_required > 0) {
-    reqText += `\n> 🏆 **เงื่อนไขชนะมินิเกม:** ผ่านแล้ว (ต้องชนะอย่างน้อย ${item.wins_required} ครั้ง)`;
+    extraText += `\n  - เงื่อนไขชนะมินิเกม︰ผ่านแล้ว (อย่างน้อย ${item.wins_required} ครั้ง)`;
   }
   if (item.required_role_id) {
-    reqText += `\n> 🔒 **เงื่อนไขยศที่ต้องมี:** ผ่านแล้ว (<@&${item.required_role_id}>)`;
+    extraText += `\n  - เงื่อนไขยศที่ต้องมี︰ผ่านแล้ว (<@&${item.required_role_id}>)`;
   }
 
   return {
@@ -309,15 +311,8 @@ function buildItemRedeemConfirmPayload(guild, member, item, currentPoints, curre
           {
             type: 10,
             content:
-              `## ${GIFT_EMOJI}︲__\` 𝖱𝖾𝖽𝖾𝖾𝗆 ₊ ยืนยันการแลกยศ 𓂃 \`__\n` +
-              `> คุณกำลังจะแลกรับ: **${item.emoji || "🎁"} ${item.name}**\n\n` +
-              `👑 **บทบาทยศที่จะได้รับ:** <@&${item.role_id}>\n` +
-              `${costDisplay}\n` +
-              `📊 **แต้มสะสมปัจจุบัน:** **${currentPoints.toLocaleString()}** ${currencyEmoji}\n` +
-              `✨ **แต้มคงเหลือหลังแลก:** **${remaining.toLocaleString()}** ${currencyEmoji}` +
-              stockText +
-              reqText +
-              `\n\n-# ⚠️ กรุณาตรวจสอบข้อมูลให้เรียบร้อยก่อนกดยืนยัน ระบบจะหักแต้มและมอบยศทันทีครับ`,
+              "## <a:shoppingcart:1567249451477901465>︲__` 𝖱𝖾𝖽𝖾𝖾𝗆 ₊ ยืนยันการแลกยศ 𓂃 `__\n" +
+              "-# ลองเช็กข้อมูลให้เรียบร้อยก่อนกดยืนยัน ระบบจะหักแต้มและมอบยศทันทีครับ",
           },
           {
             type: 14,
@@ -325,18 +320,42 @@ function buildItemRedeemConfirmPayload(guild, member, item, currentPoints, curre
             divider: true,
           },
           {
+            type: 9,
+            components: [
+              {
+                type: 10,
+                content:
+                  `- **__${item.name}__**\n` +
+                  `  - บทบาทยศที่จะได้รับ︰<@&${item.role_id}>\n` +
+                  `  - ตอนนี้คุณมีแต้ม︰${currencyEmoji} **__${currentPoints.toLocaleString()}__**\n` +
+                  `  - ค่าใช้จ่าย︰${costDisplay}` +
+                  extraText,
+              },
+            ],
+            accessory: {
+              type: 11,
+              media: {
+                url: avatarUrl,
+              },
+            },
+          },
+          {
+            type: 14,
+            divider: false,
+          },
+          {
             type: 1,
             components: [
               {
                 type: 2,
-                style: 3, // Success (Green)
-                label: "✅ ยืนยันการแลกยศ",
+                style: 3,
+                label: "ยืนยันการแลกยศ",
                 custom_id: `item_redeem_confirm:${item.id}`,
               },
               {
                 type: 2,
-                style: 2, // Secondary
-                label: "❌ ยกเลิก",
+                style: 4,
+                label: "ยกเลิก",
                 custom_id: "item_redeem_cancel",
               },
             ],
@@ -383,7 +402,7 @@ function buildItemInfoPayload(item, itemNumber = 1, redemptionCount = 0, currenc
               `**\`[🏷️]\`** ​ ชื่อไอเทม︰**${item.name}**\n` +
               `**\`[💰]\`** ​ ราคาไอเทม︰${currencyEmoji} **${item.points_cost.toLocaleString()}**\n` +
               `**\`[👑]\`** ​ ยศที่จะได้รับ︰<@&${item.role_id}>\n` +
-              `**\`[👥]\`** ​ จำกัดการแลก︰${stockText}\n` +
+              `**\`[👥]\`** ​ สต็อกคงเหลือ︰${stockText}\n` +
               `**\`[📊]\`** ​ สถิติการแลก︰มีคนแลกไปแล้ว **${redemptionCount.toLocaleString()}** ครั้ง\n` +
               `**\`[⚙️]\`** ​ สถานะในไอเทม︰${statusText}`,
           },
@@ -649,6 +668,12 @@ function buildItemEditSuccessPayload(session, itemNumber = 1, currencyEmoji = DE
  */
 function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji = DEFAULT_CURRENCY_EMOJI, finalCost = null) {
   const spent = finalCost !== null && finalCost !== undefined ? finalCost : item.points_cost;
+  const nowTs = Math.floor(Date.now() / 1000);
+  const avatarUrl =
+    member?.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: false }) ||
+    member?.user?.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: false }) ||
+    "https://cdn.discordapp.com/embed/avatars/0.png";
+
   return {
     flags: FLAG_V2,
     components: [
@@ -657,14 +682,32 @@ function buildStoreReceiptPayload(member, item, remainingPoints, currencyEmoji =
         components: [
           {
             type: 10,
-            content:
-              `## ${SUCCESS_EMOJI}︰\`𝖪𝗎𝗆𝖺 𝖲𝗍𝗈𝗋𝖾\`\n` +
-              `- 👤 **ผู้แลกรางวัล**︰<@${member.id}> (\`${member.user?.tag || member.id}\`)\n` +
-              `- 🎁 **ไอเทมที่แลก**︰**${item.name}**\n` +
-              `- 👑 **บทบาทยศที่ได้รับ**︰<@&${item.role_id}>\n` +
-              `- 💰 **แต้มที่ใช้ไป**︰**${spent.toLocaleString()}** ${currencyEmoji}\n` +
-              `- 📊 **แต้มคงเหลือปัจจุบัน**︰**${remainingPoints.toLocaleString()}** ${currencyEmoji}\n` +
-              `- ⏰ **เวลาที่ทำรายการ**︰<t:${Math.floor(Date.now() / 1000)}:F>`,
+            content: "## <a:567680package:1579471559234556034>︰__`𝖨𝗍𝖾𝗆 𝗉𝗎𝗋𝖼𝗁𝖺𝗌𝖾 𝗁𝗂𝗌𝗍𝗈𝗋𝗒 ₊ ประวัติการซื้อไอเทม 𓂃 `__",
+          },
+          {
+            type: 14,
+            spacing: 2,
+          },
+          {
+            type: 9,
+            components: [
+              {
+                type: 10,
+                content:
+                  `- ผู้แลกรางวัล︰<@${member.id}> — \`${member.id}\`\n` +
+                  `- ไอเทมที่แลก︰**__${item.name}__**\n` +
+                  `- บทบาทยศที่ได้รับ︰<@&${item.role_id}>\n` +
+                  `- แต้มที่ใช้ไป︰${currencyEmoji} **__-${Number(spent).toLocaleString()}__**\n` +
+                  `- แต้มคงเหลือปัจจุบัน︰${currencyEmoji} **__${Number(remainingPoints).toLocaleString()}__**\n` +
+                  `- เวลาที่ทำรายการ︰<t:${nowTs}:F> <t:${nowTs}:R>`,
+              },
+            ],
+            accessory: {
+              type: 11,
+              media: {
+                url: avatarUrl,
+              },
+            },
           },
         ],
       },

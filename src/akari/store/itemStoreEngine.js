@@ -12,7 +12,7 @@ const itemsCache = new Map(); // guildId -> { data, expiresAt }
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 function invalidateItemsCache(guildId) {
-  if (guildId) itemsCache.delete(guildId);
+  if (guildId) itemsCache.delete(String(guildId));
 }
 
 /**
@@ -24,10 +24,11 @@ function invalidateItemsCache(guildId) {
  */
 async function getGuildItems(supabase, guildId, onlyActive = false, forceRefresh = false) {
   if (!guildId) return [];
+  const cacheKey = String(guildId);
 
   const now = Date.now();
-  if (!forceRefresh && itemsCache.has(guildId)) {
-    const cached = itemsCache.get(guildId);
+  if (!forceRefresh && itemsCache.has(cacheKey)) {
+    const cached = itemsCache.get(cacheKey);
     if (cached && now < cached.expiresAt && Array.isArray(cached.data)) {
       return onlyActive ? cached.data.filter((i) => i.is_active) : cached.data;
     }
@@ -51,7 +52,7 @@ async function getGuildItems(supabase, guildId, onlyActive = false, forceRefresh
     }
 
     const items = Array.isArray(data) ? data : [];
-    itemsCache.set(guildId, {
+    itemsCache.set(cacheKey, {
       data: items,
       expiresAt: now + CACHE_TTL_MS,
     });

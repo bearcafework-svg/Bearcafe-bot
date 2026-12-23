@@ -83,36 +83,7 @@ async function checkAndNotifyContracts(client) {
 
       let notifySuccess = false;
 
-      // 1. ลองเรียกใช้ Edge Function "send-contract-notify" เพื่อให้รูปแบบการ์ดตรงกับฝั่งเว็บ 100%
-      try {
-        const { error: fnError } = await supabase.functions.invoke("send-contract-notify", {
-          body: {
-            member_id: contract.member_id,
-            end_unix: endUnix,
-            room_link: contract.room_link || "-",
-            channel_id: targetChannelId,
-            avatar_url: avatarUrl,
-          },
-        });
-        if (!fnError) {
-          notifySuccess = true;
-          console.log(`[contractNotifier] Successfully invoked send-contract-notify Edge Function for ${contract.member_id}`);
-        } else {
-          let detail = "";
-          try {
-            if (fnError.context && typeof fnError.context.text === "function") {
-              const status = fnError.context.status ? `HTTP ${fnError.context.status}` : "";
-              const bodyText = await fnError.context.text().catch(() => "");
-              detail = [status, bodyText.slice(0, 300)].filter(Boolean).join(" | ");
-            }
-          } catch {}
-          console.warn("[contractNotifier] Edge Function invoke warning:", fnError.message, detail ? `(${detail})` : "");
-        }
-      } catch (invokeErr) {
-        console.warn("[contractNotifier] Failed to invoke Edge Function, falling back to direct Discord send:", invokeErr.message);
-      }
-
-      // 2. ถ้า Edge Function ไม่ตอบกลับ ให้ส่งตรงผ่าน Discord Bot Payload ล่าสุด
+      // ส่งตรงผ่าน Discord Bot (การ์ด Component V2 ตรงกับฝั่งเว็บ 100% — ไม่ต้องวนเรียก Edge Function ให้เปลืองโควตา/ติด 401)
       if (!notifySuccess) {
         const targetChannel = await client.channels.fetch(targetChannelId).catch(() => null);
         if (targetChannel) {

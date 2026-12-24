@@ -55,7 +55,7 @@ const GAME_CHANNELS = {
   15: { id: process.env.GAME_15_CHANNEL_ID || '', name: 'ทายธงประเทศ' },
   16: { id: process.env.GAME_16_CHANNEL_ID || '', name: 'นับจำนวนอีโมจิ' },
   17: { id: process.env.GAME_17_CHANNEL_ID || '', name: 'แก้สมการ & ลำดับคณิต' },
-  18: { id: process.env.GAME_18_CHANNEL_ID || '', name: 'ทายสำนวนไทย' },
+  18: { id: process.env.GAME_18_CHANNEL_ID || '', name: 'สำนวนไทย & สุภาษิต' },
   19: { id: process.env.GAME_19_CHANNEL_ID || '', name: 'ทายจังหวัดไทย' },
   20: { id: process.env.GAME_20_CHANNEL_ID || '', name: 'ทายสีจากการผสม' }
 };
@@ -446,10 +446,10 @@ function buildGamePayload(gameId, questionData) {
         `-# - ระดับ: ${diffLabel}`;
       break;
     }
-    case 18: { // ทายสำนวนไทย (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
+    case 18: { // สำนวนไทย & สุภาษิต (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
       const opts = Array.isArray(questionData.options) ? questionData.options : [];
       const optLines = opts.slice(0, 3).map((opt, idx) => `${idx + 1}. ***__\`${String(opt || '').trim()}\`__***`).join('\n');
-      const headerContent = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
+      const headerContent = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ สำนวนไทย & สุภาษิต 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
       const numEmojis = [
         { id: '1585624248519491746', name: '99034one', animated: false },
         { id: '1585624267691794562', name: '32475two', animated: false },
@@ -740,7 +740,7 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   else if (gameId === 15) titleText = 'ทายธงประเทศ';
   else if (gameId === 16) titleText = 'นับจำนวนอีโมจิ';
   else if (gameId === 17) titleText = 'แก้สมการ & ลำดับคณิต';
-  else if (gameId === 18) titleText = 'ทายสำนวนไทย';
+  else if (gameId === 18) titleText = 'สำนวนไทย & สุภาษิต';
   else if (gameId === 19) titleText = 'ทายจังหวัดไทย';
   else if (gameId === 20) titleText = 'ทายสีจากการผสม';
 
@@ -775,7 +775,7 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
       `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*` +
       (formattedBoard ? `\n${formattedBoard}` : '');
   } else if (gameId === 18) {
-    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n` +
+    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ สำนวนไทย & สุภาษิต 𓂃 \`__\n` +
       `# " ${questionData.wordOrQuestion || ''} "\n` +
       `-# เฉลย: ${questionData.answer || ''}`;
   } else if (gameId === 19) {

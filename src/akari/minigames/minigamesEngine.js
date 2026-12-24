@@ -1018,10 +1018,10 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
         `-# - ระดับ: ${diffLabel}`;
       break;
     }
-    case 18: { // ทายสำนวนไทย (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
+    case 18: { // สำนวนไทย & สุภาษิต (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
       const opts = Array.isArray(questionData.options) ? questionData.options : [];
       const optLines = opts.slice(0, 3).map((opt, idx) => `${idx + 1}. ***__\`${String(opt || '').trim()}\`__***`).join('\n');
-      const headerContent = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
+      const headerContent = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ สำนวนไทย & สุภาษิต 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
       const headerComponent = skipCost > 0
         ? {
             type: 9,
@@ -1293,7 +1293,7 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
     15: 'ธงในรูปนี้คือประเทศอะไร?',
     16: 'นับจำนวนอีโมจิ',
     17: 'แก้สมการ & ลำดับคณิต',
-    18: 'ทายสำนวนไทย',
+    18: 'สำนวนไทย & สุภาษิต',
     19: 'ทายจังหวัดไทย',
     20: 'ทายสีจากการผสม',
   };
@@ -1334,7 +1334,7 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
       contentText += `\n${winnerWordOrQuestion}`;
     }
   } else if (gameId === 18) {
-    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n` +
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ สำนวนไทย & สุภาษิต 𓂃 \`__\n` +
       `# " ${questionData.wordOrQuestion || ''} "\n` +
       `-# เฉลย: ${questionData.answer || ''}`;
   } else if (gameId === 19) {

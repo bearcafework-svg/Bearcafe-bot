@@ -37,7 +37,7 @@ const { safeDeferReply, safeDeferUpdate, safeEditReply, safeFollowUp, safeRespon
 
 // เรียงลำดับ 13 เกมตาม example.md
 const WIZARD_GAMES_CATALOG = Object.freeze([
-  { id: 18, value: "thIdiom18K", name: "ทายสำนวนไทย", menuLabel: "ทายสำนวนไทย (🔔ใหม่)", desc: "ทายความหมายที่ถูกต้องของสำนวนไทยจากตัวเลือก 3 ข้อ", emoji: "📜", emojiObj: { name: "📜" }, isPremium: true, defaultChannelName: "📜︰ทายสำนวนไทย" },
+  { id: 18, value: "thIdiom18K", name: "สำนวนไทย & สุภาษิต", menuLabel: "สำนวนไทย & สุภาษิต (🔔ใหม่)", desc: "ทายความหมายของสำนวน สุภาษิต และคำพังเพยไทย จากตัวเลือก 3 ข้อ", emoji: "📜", emojiObj: { name: "📜" }, isPremium: true, defaultChannelName: "📜︰สำนวนไทย-สุภาษิต" },
   { id: 19, value: "thProv19K", name: "ทายจังหวัดไทย", menuLabel: "ทายจังหวัดไทย (🔔ใหม่)", desc: "สุ่มคำใบ้สถานที่ ของขึ้นชื่อ หรือคำขวัญ แล้วทายจังหวัด", emoji: "📍", emojiObj: { name: "📍" }, isPremium: true, defaultChannelName: "📍︰ทายจังหวัดไทย" },
   { id: 20, value: "colorMix20K", name: "ทายสีจากการผสม", menuLabel: "ทายสีจากการผสม (🔔ใหม่)", desc: "ดูภาพผสมสี 2–3 สี แล้วเลือกสีผลลัพธ์ที่ถูกต้อง", emoji: "🎨", emojiObj: { name: "🎨" }, isPremium: true, defaultChannelName: "🎨︰ทายสีจากการผสม" },
   { id: 17, value: "eq17MathSeqK", name: "แก้สมการ & ลำดับคณิต", menuLabel: "แก้สมการ & ลำดับคณิต (🔔ใหม่)", desc: "แก้สมการหาค่า x และเติมตัวเลขในลำดับอนุกรม", emoji: "🧮", emojiObj: { name: "🧮" }, isPremium: false, defaultChannelName: "🧮︰แก้สมการ-คณิต" },

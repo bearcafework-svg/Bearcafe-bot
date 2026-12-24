@@ -72,7 +72,7 @@ function generateMathProblem(targetDifficulty = 'all') {
   };
 }
 
-// Generate Advanced Equation / Order-of-Operations Problem (Game 17)
+// Generate Advanced Equation, Sequence, PEMDAS & Fraction/Percent Problem (Game 17)
 function generateEquationProblem(targetDifficulty = 'all') {
   const difficulties = ["easy", "medium", "hard"];
   const normalized = String(targetDifficulty || 'all').toLowerCase();
@@ -81,73 +81,158 @@ function generateEquationProblem(targetDifficulty = 'all') {
     : difficulties[Math.floor(Math.random() * difficulties.length)];
 
   const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const fmtSigned = (n) => (n >= 0 ? `+ ${n}` : `- ${Math.abs(n)}`);
   let questionStr = "";
   let answer = 0;
   let diffLabel = "ง่าย";
 
   if (diff === "easy") {
     diffLabel = "ง่าย";
-    const x = randInt(2, 18);
-    const mode = randInt(1, 3);
+    const mode = randInt(1, 4);
     if (mode === 1) {
-      const a = randInt(3, 25);
-      questionStr = `จงหาค่า x:  x + ${a} = ${x + a}`;
+      // สมการ 2 ขั้นตอน (คำตอบเต็มบวก)
+      const a = randInt(2, 7);
+      const x = randInt(2, 15);
+      const b = randInt(3, 25);
+      if (Math.random() < 0.5) {
+        questionStr = `จงหาค่า x:  ${a}x + ${b} = ${a * x + b}`;
+      } else {
+        questionStr = `จงหาค่า x:  ${a}x - ${b} = ${a * x - b}`;
+      }
       answer = x;
     } else if (mode === 2) {
-      const a = randInt(3, 20);
-      questionStr = `จงหาค่า x:  x - ${a} = ${x}`;
-      answer = x + a;
-    } else {
-      const a = randInt(2, 9);
-      questionStr = `จงหาค่า x:  ${a}x = ${a * x}`;
-      answer = x;
-    }
-  } else if (diff === "medium") {
-    diffLabel = "ปานกลาง";
-    const mode = randInt(1, 3);
-    if (mode === 1) {
-      const a = randInt(2, 6);
-      const x = randInt(2, 12);
-      const b = randInt(2, 15);
-      questionStr = `จงหาค่า x:  ${a}x + ${b} = ${a * x + b}`;
-      answer = x;
-    } else if (mode === 2) {
-      const a = randInt(2, 6);
-      const x = randInt(3, 12);
-      const b = randInt(1, a * x - 1);
-      questionStr = `จงหาค่า x:  ${a}x - ${b} = ${a * x - b}`;
-      answer = x;
-    } else {
-      const a = randInt(3, 18);
-      const b = randInt(2, 9);
+      // PEMDAS พื้นฐาน
+      const a = randInt(5, 25);
+      const b = randInt(3, 12);
       const c = randInt(2, 9);
       questionStr = `${a} + ${b} × ${c} = ?`;
       answer = a + b * c;
+    } else if (mode === 3) {
+      // ลำดับเลขคณิตพื้นฐาน
+      const start = randInt(2, 20);
+      const step = randInt(3, 12);
+      const seq = [0, 1, 2, 3].map((i) => start + i * step);
+      questionStr = `เติมเลขถัดไป:  ${seq.join(", ")}, ?`;
+      answer = start + 4 * step;
+    } else {
+      // ร้อยละพื้นฐาน (ลงตัวเสมอ)
+      const pct = pick([10, 20, 25, 50]);
+      const base = pick([40, 60, 80, 100, 120, 160, 200, 240, 300, 400]);
+      questionStr = `${pct}% ของ ${base} = ?`;
+      answer = (pct * base) / 100;
+    }
+  } else if (diff === "medium") {
+    diffLabel = "ปานกลาง";
+    const mode = randInt(1, 5);
+    if (mode === 1) {
+      // สมการวงเล็บ (รองรับคำตอบลบ)
+      const a = randInt(2, 6);
+      const x = randInt(-10, 12);
+      const b = randInt(1, 10) * (Math.random() < 0.5 ? 1 : -1);
+      questionStr = `จงหาค่า x:  ${a}(x ${fmtSigned(b)}) = ${a * (x + b)}`;
+      answer = x;
+    } else if (mode === 2) {
+      // ตัวแปรสองฝั่ง (รองรับคำตอบลบ)
+      const c = randInt(2, 5);
+      const a = c + randInt(2, 5);
+      const x = randInt(-9, 11);
+      const b = randInt(1, 15) * (Math.random() < 0.5 ? 1 : -1);
+      const d = (a - c) * x + b;
+      questionStr = `จงหาค่า x:  ${a}x ${fmtSigned(b)} = ${c}x ${fmtSigned(d)}`;
+      answer = x;
+    } else if (mode === 3) {
+      // ยกกำลัง + PEMDAS (รองรับคำตอบลบ)
+      const base = randInt(3, 12);
+      const a = randInt(5, 30);
+      const b = randInt(2, 8);
+      const c = randInt(2, 7);
+      if (Math.random() < 0.5) {
+        questionStr = `${base}² - ${a} + ${b} × ${c} = ?`;
+        answer = base * base - a + b * c;
+      } else {
+        questionStr = `${a} - ${base}² + ${b} × ${c} = ?`;
+        answer = a - base * base + b * c;
+      }
+    } else if (mode === 4) {
+      // ลำดับเรขาคณิต/ทวีคูณ (a_n = 2 * a_{n-1} + k)
+      const start = randInt(2, 7);
+      const k = randInt(1, 4);
+      const seq = [start];
+      for (let i = 0; i < 3; i++) seq.push(seq[i] * 2 + k);
+      questionStr = `เติมเลขถัดไป:  ${seq.join(", ")}, ?`;
+      answer = seq[3] * 2 + k;
+    } else {
+      // ร้อยละ / เศษส่วน (ลงตัวเสมอ)
+      if (Math.random() < 0.5) {
+        const pct = pick([15, 30, 35, 45, 65, 75]);
+        const base = pick([120, 160, 200, 240, 300, 400]);
+        questionStr = `${pct}% ของ ${base} = ?`;
+        answer = (pct * base) / 100;
+      } else {
+        const denom = pick([3, 4, 5, 6, 8]);
+        const numer = randInt(2, denom - 1);
+        const base = denom * randInt(6, 25);
+        questionStr = `${numer}/${denom} ของ ${base} = ?`;
+        answer = (numer * base) / denom;
+      }
     }
   } else {
     diffLabel = "ยาก";
-    const mode = randInt(1, 3);
+    const mode = randInt(1, 5);
     if (mode === 1) {
-      const a = randInt(2, 5);
-      const x = randInt(2, 10);
-      const b = randInt(2, 8);
-      questionStr = `จงหาค่า x:  ${a}(x + ${b}) = ${a * (x + b)}`;
+      // สมการหลายขั้น + วงเล็บ + ตัวแปรสองฝั่ง (รองรับคำตอบลบ)
+      const a = randInt(2, 4);
+      const m = randInt(2, 4);
+      const c = randInt(2, a * m - 1);
+      const x = randInt(-10, 12);
+      const b = randInt(1, 9) * (Math.random() < 0.5 ? 1 : -1);
+      const e = randInt(1, 15) * (Math.random() < 0.5 ? 1 : -1);
+      const rhs = a * (m * x + b) + e - c * x;
+      questionStr = `จงหาค่า x:  ${a}(${m}x ${fmtSigned(b)}) ${fmtSigned(e)} = ${c}x ${fmtSigned(rhs)}`;
       answer = x;
     } else if (mode === 2) {
-      const c = randInt(2, 4);
-      const a = c + randInt(1, 4);
-      const x = randInt(2, 10);
-      const b = randInt(1, 10);
-      const d = (a - c) * x + b;
-      questionStr = `จงหาค่า x:  ${a}x + ${b} = ${c}x + ${d}`;
+      // สมการกำลังสอง (x > 0 เสมอเพื่อไม่กำกวม)
+      const x = randInt(4, 14);
+      const d = pick([2, 3, 4, 5]);
+      const r = randInt(5, 25);
+      const b = x * x - d * r;
+      questionStr = `จงหาค่า x (x > 0):  (x² ${fmtSigned(-b)}) ÷ ${d} = ${r}`;
       answer = x;
+    } else if (mode === 3) {
+      // รากที่สอง + ยกกำลัง + PEMDAS (รองรับคำตอบลบ)
+      const sqBase = randInt(5, 16);
+      const pBase = randInt(2, 5);
+      const exp = pBase <= 3 ? pick([3, 4]) : 3;
+      const expSym = exp === 3 ? "³" : "⁴";
+      const k = randInt(2, 6);
+      if (Math.random() < 0.5) {
+        questionStr = `√${sqBase * sqBase} × ${k} - ${pBase}${expSym} = ?`;
+        answer = sqBase * k - Math.pow(pBase, exp);
+      } else {
+        questionStr = `${pBase}${expSym} - √${sqBase * sqBase} × ${k} = ?`;
+        answer = Math.pow(pBase, exp) - sqBase * k;
+      }
+    } else if (mode === 4) {
+      // ลำดับผลต่างเพิ่มขั้น (n² + k หรือ n(n+1))
+      const n0 = randInt(1, 5);
+      const k = randInt(-3, 8);
+      const seq = [0, 1, 2, 3, 4].map((i) => {
+        const n = n0 + i;
+        return n * (n + 1) + k;
+      });
+      const nextN = n0 + 5;
+      questionStr = `เติมเลขถัดไป:  ${seq.join(", ")}, ?`;
+      answer = nextN * (nextN + 1) + k;
     } else {
-      const a = randInt(4, 12);
-      const b = randInt(3, 9);
-      const c = randInt(2, 6);
-      const d = randInt(2, 15);
-      questionStr = `(${a} + ${b}) × ${c} - ${d} = ?`;
-      answer = (a + b) * c - d;
+      // เศษส่วนผสมร้อยละ (รองรับคำตอบลบ)
+      const denom = pick([4, 5, 8]);
+      const numer = randInt(1, denom - 1);
+      const baseA = denom * randInt(10, 30);
+      const pct = pick([15, 25, 35, 40, 60]);
+      const baseB = pick([100, 120, 160, 200, 240, 300]);
+      questionStr = `(${numer}/${denom} ของ ${baseA}) - (${pct}% ของ ${baseB}) = ?`;
+      answer = (numer * baseA) / denom - (pct * baseB) / 100;
     }
   }
 
@@ -1157,9 +1242,13 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
     candidates = questionsPool.filter(q => /[a-zA-Z]/.test(q.word_or_question) && /[\u0E00-\u0E7F]/.test(q.answer));
     if (candidates.length === 0) return null;
     allTranslations = [...candidates];
+    if (['easy', 'medium', 'hard'].includes(requestedDiff)) {
+      const filtered = candidates.filter((c) => String(c.difficulty || 'medium').toLowerCase() === requestedDiff);
+      if (filtered.length > 0) candidates = filtered;
+    }
   } else {
     candidates = questionsPool;
-    if (targetId === 4 && ['easy', 'medium', 'hard'].includes(requestedDiff)) {
+    if ((targetId === 4 || targetId === 13) && ['easy', 'medium', 'hard'].includes(requestedDiff)) {
       const filtered = candidates.filter((c) => String(c.difficulty || 'medium').toLowerCase() === requestedDiff);
       if (filtered.length > 0) candidates = filtered;
     }
@@ -1241,6 +1330,9 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       rewardPoints = Math.floor(Math.random() * 4) + 7; // 7-10 pts
       difficulty = "ยาก";
     }
+  } else if (targetId === 8 || targetId === 9 || targetId === 13) {
+    const dbDiff = String(selected.difficulty || 'medium').toLowerCase();
+    difficulty = dbDiff === 'easy' ? 'ง่าย' : dbDiff === 'hard' ? 'ยาก' : 'ปานกลาง';
   }
 
   // Games 8 & 9: Dynamic 3-Choice Generation for Translations, Game 10: Word Chain, Games 5 & 11: Audio, Game 12: True/False

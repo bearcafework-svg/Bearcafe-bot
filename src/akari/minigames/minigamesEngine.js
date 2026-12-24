@@ -960,13 +960,19 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
       break;
     }
     case 8: { // ทายคำแปลภาษาอังกฤษ
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
       contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาอังกฤษ 𓂃 \`__\n` +
-        `# ${questionData.wordOrQuestion}`;
+        `# ${questionData.wordOrQuestion}\n` +
+        `-# - ระดับ: ${diffLabel}`;
       break;
     }
     case 9: { // ทายคำแปลภาษาไทย
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
       contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายคำแปลภาษาไทย 𓂃 \`__\n` +
-        `# ${questionData.wordOrQuestion}`;
+        `# ${questionData.wordOrQuestion}\n` +
+        `-# - ระดับ: ${diffLabel}`;
       break;
     }
     case 10: { // เกมต่อคำ
@@ -989,8 +995,11 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
       break;
     }
     case 13: { // เรียงประโยคภาษาอังกฤษ (Sentence Builder)
+      const rawDiff = String(questionData.difficulty || '').toLowerCase();
+      const diffLabel = (rawDiff === 'easy' || rawDiff === 'ง่าย') ? 'ง่าย' : (rawDiff === 'medium' || rawDiff === 'ปานกลาง') ? 'ปานกลาง' : 'ยาก';
       contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ เรียงประโยคภาษาอังกฤษ 𓂃 \`__\n` +
-        `- ***Tips ʕ≧ᴥ≦ʔ** กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!*`;
+        `- ***Tips ʕ≧ᴥ≦ʔ** กดปุ่มคำศัพท์ด้านล่างตามลำดับให้ครบประโยค ใครต่อเสร็จคนแรกชนะ!*\n` +
+        `-# - ระดับ: ${diffLabel}`;
       mediaItem = { media: { url: 'attachment://sentence_card.png' } };
       break;
     }

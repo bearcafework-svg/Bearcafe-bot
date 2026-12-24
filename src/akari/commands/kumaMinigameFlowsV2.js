@@ -56,7 +56,7 @@ const WIZARD_GAMES_CATALOG = Object.freeze([
   { id: 16, value: "jS7PO64zKX", name: "นับจำนวนอีโมจิ", desc: "นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง", emoji: "<:game15:1566435515790528552>", emojiObj: { id: "1566435515790528552", name: "game15", animated: false }, isPremium: false, defaultChannelName: "🔢︰นับจำนวนอีโมจิ" },
 ]);
 
-const DIFFICULTY_GAME_IDS = new Set([3, 4, 5, 6, 7, 11, 17]);
+const DIFFICULTY_GAME_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 11, 13, 17]);
 const DIFFICULTY_MODE_LABELS = {
   all: "สุ่มทุกระดับ",
   easy: "ง่าย",
@@ -1268,7 +1268,11 @@ function buildSettingGameDetailPayload(guild, state, gameId) {
                   `- แต้มที่ได้รับ︰${state.currencyEmoji} **__${ptsDisplay}__**\n` +
                   (hasDifficulty ? `- ระดับความยาก︰**__${diffDisplay}__**\n` : "") +
                   `\n` +
-                  formatKumaTips("เธอสามารถเปลี่ยนสถานะ ห้องเล่น หรือระดับความยากของเกมนี้ได้นะครับ"),
+                  formatKumaTips(
+                  hasDifficulty
+                    ? "เธอสามารถเปลี่ยนสถานะ ห้องเล่น หรือระดับความยากของเกมนี้ได้นะครับ"
+                    : "เธอสามารถเปลี่ยนสถานะ ห้องเล่น หรือแต้มรางวัลของเกมนี้ได้นะครับ"
+                ),
               },
             ],
             accessory: {

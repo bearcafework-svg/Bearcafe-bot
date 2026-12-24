@@ -1626,8 +1626,8 @@ const GAME_UNICODE_EMOJIS = {
   16: "🔢",
 };
 
-const FREE_GAME_IDS = [15, 16, 3, 4, 9, 8, 10, 12];
-const PREMIUM_GAME_IDS = [11, 5, 6, 7, 13];
+const FREE_GAME_IDS = [17, 15, 16, 3, 4, 9, 8, 10, 12];
+const PREMIUM_GAME_IDS = [18, 19, 20, 11, 5, 6, 7, 13];
 const ALL_DISPLAYABLE_IDS = [15, 16, 3, 4, 11, 5, 6, 7, 9, 8, 10, 12, 13];
 
 /**

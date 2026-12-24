@@ -170,6 +170,9 @@ const KUMA_GAME_PREVIEW_IMAGES = Object.freeze({
   15: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/12.png",
   16: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/13.png",
   17: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/game14.png",
+  18: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/18.png",
+  19: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/19.png",
+  20: "https://fqzhcpzxdlnvhvlqspgc.supabase.co/storage/v1/object/public/kuma-game-previews/20.png",
 });
 
 /**

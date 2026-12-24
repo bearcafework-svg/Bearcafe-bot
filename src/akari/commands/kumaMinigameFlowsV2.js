@@ -722,7 +722,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
         ? buildKumaNoticeCard({
           variant: "warning",
           title: `เซิร์ฟเวอร์เปิดใช้งานครบโควตา ${liveState.maxGames} เกมแล้วครับ`,
-          description: "แผน Standard เปิดได้สูงสุด 5 เกมครับ หากต้องการเปลี่ยนเกม กรุณาปิดเกมเดิมใน `/ตั้งค่าเกม` ก่อน หรืออัปเกรดเป็น Premium เพื่อปลดล็อกครบ 14 เกมครับ",
+          description: `แผน Standard เปิดได้สูงสุด 5 เกมครับ หากต้องการเปลี่ยนเกม กรุณาปิดเกมเดิมใน \`/ตั้งค่าเกม\` ก่อน หรืออัปเกรดเป็น Premium เพื่อปลดล็อกครบ ${WIZARD_GAMES_CATALOG.length} เกมครับ`,
           withSupportButton: true,
           ephemeral: false,
         })
@@ -1553,7 +1553,7 @@ async function handleSettingV2Interaction(interaction, supabase, client) {
       return safeEditReply(interaction, buildKumaNoticeCard({
         variant: "warning",
         title: "เกมนี้ต้องใช้แผน Premium ครับ",
-        description: "อัปเกรดเป็น Premium เพื่อปลดล็อกเกมทั้งหมด 14 เกมครับ",
+        description: `อัปเกรดเป็น Premium เพื่อปลดล็อกเกมทั้งหมด ${WIZARD_GAMES_CATALOG.length} เกมครับ`,
         withSupportButton: true,
         ephemeral: false,
       }));

@@ -253,20 +253,24 @@ function buildSetupWizardPayload(guild, session) {
               ],
             },
             ...(session.isPremium
-              ? [
-                  {
-                    type: 1,
-                    components: [
-                      {
-                        style: 3,
-                        type: 2,
-                        custom_id: "kuma_setupv2_select_all",
-                        label: `︲ติดตั้งเกมทั้งหมด (${WIZARD_GAMES_CATALOG.length} เกม)`,
-                        emoji: { ...KUMA_EMOJI_OBJECTS.CROWN },
-                      },
-                    ],
-                  },
-                ]
+              ? (() => {
+                  const remainingCount = WIZARD_GAMES_CATALOG.filter((g) => !session.existingActiveIds?.has(g.id)).length;
+                  if (remainingCount === 0) return [];
+                  return [
+                    {
+                      type: 1,
+                      components: [
+                        {
+                          style: 3,
+                          type: 2,
+                          custom_id: "kuma_setupv2_select_all",
+                          label: `︲ติดตั้งเกมที่เหลือทั้งหมด (${remainingCount} เกม)`,
+                          emoji: { ...KUMA_EMOJI_OBJECTS.CROWN },
+                        },
+                      ],
+                    },
+                  ];
+                })()
               : []),
           ],
         },
@@ -598,7 +602,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     });
   }
 
-  // ปุ่มลัด "ติดตั้งเกมทั้งหมด" (เฉพาะ Premium)
+  // ปุ่มลัด "ติดตั้งเกมที่เหลือทั้งหมด" (เฉพาะ Premium และเลือกเฉพาะเกมที่ยังไม่ติดตั้ง)
   if (customId === "kuma_setupv2_select_all") {
     const session = setupSessions.get(interaction.message.id);
     if (!session || !session.isPremium) {
@@ -610,7 +614,19 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
         })
       );
     }
-    session.selectedIds = new Set(WIZARD_GAMES_CATALOG.map((g) => g.id));
+    const remainingIds = WIZARD_GAMES_CATALOG
+      .filter((g) => !session.existingActiveIds?.has(g.id))
+      .map((g) => g.id);
+    if (remainingIds.length === 0) {
+      return interaction.reply(
+        buildKumaNoticeCard({
+          variant: "info",
+          title: "เซิร์ฟเวอร์นี้ติดตั้งครบทุกเกมแล้วครับ 🎉",
+          ephemeral: true,
+        })
+      );
+    }
+    session.selectedIds = new Set(remainingIds);
     session.step = 2;
     session.updatedAt = Date.now();
     return interaction.update(buildSetupWizardPayload(guild, session));
@@ -627,14 +643,26 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     }
     const val = interaction.values?.[0];
     if (val === "all_premium" && session.isPremium) {
-      session.selectedIds = new Set(WIZARD_GAMES_CATALOG.map((g) => g.id));
+      const remainingIds = WIZARD_GAMES_CATALOG
+        .filter((g) => !session.existingActiveIds?.has(g.id))
+        .map((g) => g.id);
+      if (remainingIds.length === 0) {
+        return interaction.update(
+          buildKumaNoticeCard({
+            variant: "info",
+            title: "เซิร์ฟเวอร์นี้ติดตั้งครบทุกเกมแล้วครับ 🎉",
+            ephemeral: false,
+          })
+        );
+      }
+      session.selectedIds = new Set(remainingIds);
       session.step = 2;
       session.updatedAt = Date.now();
       await session.mainMessage.edit(buildSetupWizardPayload(guild, session)).catch(() => { });
       return interaction.update(
         buildKumaNoticeCard({
           variant: "success",
-          title: `เลือกติดตั้งครบทั้ง ${WIZARD_GAMES_CATALOG.length} เกมแล้ว ข้ามไปหน้าเลือกหมวดหมู่ให้เรียบร้อยครับ`,
+          title: `เลือกติดตั้งเกมที่เหลือ ${remainingIds.length} เกมแล้ว ข้ามไปหน้าเลือกหมวดหมู่ให้เรียบร้อยครับ`,
           ephemeral: false,
         })
       );

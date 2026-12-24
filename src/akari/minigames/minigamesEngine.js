@@ -1563,6 +1563,10 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
     imageUrl: questionObj.imageUrl || questionObj.flagUrl,
     flagUrl: questionObj.flagUrl || questionObj.imageUrl,
     countryCode: questionObj.countryCode,
+    sources: questionObj.sources,
+    choices: questionObj.choices,
+    colorName: questionObj.colorName,
+    colorHex: questionObj.colorHex,
     rewardPoints: pointsPerWin,
   };
 

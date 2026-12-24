@@ -246,6 +246,134 @@ const EMOJI_COUNTING_POOL = [
   { id: '1564990179129692180', name: 'game_latte', tag: '<:game_latte:1564990179129692180>', label: 'กาแฟลาเต้' },
 ];
 
+// ─── Game 20: Color Mixing Recipes (2 & 3 Colors — Art / Watercolor Theory) ─
+const COLOR_MIX_RECIPES = [
+  // 2-color mixes
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เหลือง', hex: '#FACC15' }], result: { name: 'ส้ม', hex: '#F97316' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'น้ำเงิน', hex: '#3B82F6' }], result: { name: 'ม่วง', hex: '#8B5CF6' } },
+  { sources: [{ name: 'เหลือง', hex: '#FACC15' }, { name: 'น้ำเงิน', hex: '#3B82F6' }], result: { name: 'เขียว', hex: '#22C55E' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ชมพู', hex: '#F472B6' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#2563EB' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ฟ้าอ่อน', hex: '#7DD3FC' } },
+  { sources: [{ name: 'ดำ', hex: '#18181B' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'เทา', hex: '#9CA3AF' } },
+  { sources: [{ name: 'เขียว', hex: '#22C55E' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'เขียวมิ้นต์', hex: '#86EFAC' } },
+  { sources: [{ name: 'ม่วง', hex: '#7C3AED' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ม่วงพาสเทล', hex: '#C4B5FD' } },
+  { sources: [{ name: 'ส้ม', hex: '#F97316' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'พีช', hex: '#FDBA74' } },
+  { sources: [{ name: 'เหลือง', hex: '#FACC15' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ครีมเหลือง', hex: '#FEF08A' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เขียว', hex: '#22C55E' }], result: { name: 'น้ำตาล', hex: '#8B5A2B' } },
+  { sources: [{ name: 'ส้ม', hex: '#F97316' }, { name: 'น้ำเงิน', hex: '#2563EB' }], result: { name: 'น้ำตาลเข้ม', hex: '#6B4423' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'แดงเลือดหมู', hex: '#7F1D1D' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#2563EB' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'น้ำเงินกรมท่า', hex: '#1E3A8A' } },
+  { sources: [{ name: 'เขียว', hex: '#22C55E' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'เขียวเข้ม', hex: '#14532D' } },
+  { sources: [{ name: 'ม่วง', hex: '#7C3AED' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'ม่วงเข้ม', hex: '#3B0764' } },
+  { sources: [{ name: 'เหลือง', hex: '#FACC15' }, { name: 'เขียว', hex: '#22C55E' }], result: { name: 'เขียวมะนาว', hex: '#84CC16' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#2563EB' }, { name: 'เขียว', hex: '#22C55E' }], result: { name: 'เขียวน้ำทะเล', hex: '#0D9488' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ส้ม', hex: '#F97316' }], result: { name: 'ส้มแดง', hex: '#EA580C' } },
+  { sources: [{ name: 'เหลือง', hex: '#FACC15' }, { name: 'ส้ม', hex: '#F97316' }], result: { name: 'เหลืองอำพัน', hex: '#F59E0B' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ม่วง', hex: '#7C3AED' }], result: { name: 'ชมพูบานเย็น', hex: '#DB2777' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#2563EB' }, { name: 'ม่วง', hex: '#7C3AED' }], result: { name: 'น้ำเงินคราม', hex: '#4338CA' } },
+  { sources: [{ name: 'น้ำตาล', hex: '#8B5A2B' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'เบจ / กาแฟนม', hex: '#D6B89C' } },
+  { sources: [{ name: 'เหลือง', hex: '#FACC15' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'เขียวมะกอก', hex: '#65A30D' } },
+  { sources: [{ name: 'ฟ้า', hex: '#38BDF8' }, { name: 'ชมพู', hex: '#F472B6' }], result: { name: 'ม่วงลาเวนเดอร์', hex: '#A78BFA' } },
+  { sources: [{ name: 'ส้ม', hex: '#F97316' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'น้ำตาลช็อกโกแลต', hex: '#5C3A21' } },
+
+  // 3-color mixes
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ส้มพาสเทล', hex: '#FDBA74' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ม่วงอ่อน', hex: '#C4B5FD' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'เขียวมิ้นต์', hex: '#86EFAC' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'น้ำเงิน', hex: '#3B82F6' }], result: { name: 'น้ำตาล', hex: '#8B5A2B' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'น้ำตาลไหม้', hex: '#7C2D12' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'เขียวขี้ม้า', hex: '#365314' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'ม่วงดำ', hex: '#312E81' } },
+  { sources: [{ name: 'เขียว', hex: '#22C55E' }, { name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ฟ้าอมเขียวมิ้นต์', hex: '#5EEAD4' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ขาว', hex: '#FFFFFF' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'ชมพูตุ่น', hex: '#BE6A7A' } },
+  { sources: [{ name: 'น้ำเงิน', hex: '#3B82F6' }, { name: 'ขาว', hex: '#FFFFFF' }, { name: 'ดำ', hex: '#18181B' }], result: { name: 'ฟ้าเทา', hex: '#64748B' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ชมพู', hex: '#F472B6' }], result: { name: 'ส้มคอรัล', hex: '#FB7185' } },
+  { sources: [{ name: 'เขียว', hex: '#22C55E' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'เขียวอ่อนพาสเทล', hex: '#BEF264' } },
+  { sources: [{ name: 'แดง', hex: '#EF4444' }, { name: 'ม่วง', hex: '#8B5CF6' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ชมพูม่วงพาสเทล', hex: '#E879F9' } },
+  { sources: [{ name: 'น้ำตาล', hex: '#8B5A2B' }, { name: 'เหลือง', hex: '#FACC15' }, { name: 'ขาว', hex: '#FFFFFF' }], result: { name: 'ครีมทอง', hex: '#EAB308' } },
+];
+
+function hexDistance(a, b) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
+}
+
+function generateColorMixProblem() {
+  const historyKey = 'game_20';
+  let history = askedHistory.get(historyKey) || [];
+  let available = COLOR_MIX_RECIPES.map((r, i) => ({ ...r, idx: i })).filter((r) => !history.includes(r.idx));
+  if (available.length === 0) {
+    history = [];
+    available = COLOR_MIX_RECIPES.map((r, i) => ({ ...r, idx: i }));
+  }
+
+  const picked = available[Math.floor(Math.random() * available.length)];
+  history.push(picked.idx);
+  if (history.length > Math.floor(COLOR_MIX_RECIPES.length / 2)) history.shift();
+  askedHistory.set(historyKey, history);
+
+  // Pick 2 distinct distractors with clearly visible RGB distance (>= 95)
+  const distractorPool = Array.from(
+    new Map(
+      COLOR_MIX_RECIPES
+        .map((r) => r.result)
+        .filter((c) => c.hex.toLowerCase() !== picked.result.hex.toLowerCase())
+        .map((c) => [c.hex.toLowerCase(), c])
+    ).values()
+  );
+
+  const chosenDistractors = [];
+  for (const cand of shuffleArray(distractorPool)) {
+    if (chosenDistractors.length >= 2) break;
+    if (hexDistance(cand.hex, picked.result.hex) < 95) continue;
+    if (chosenDistractors.some((d) => hexDistance(cand.hex, d.hex) < 85)) continue;
+    chosenDistractors.push(cand);
+  }
+  // Fallback if RGB distance filter was too tight
+  for (const cand of shuffleArray(distractorPool)) {
+    if (chosenDistractors.length >= 2) break;
+    if (!chosenDistractors.some((d) => d.hex.toLowerCase() === cand.hex.toLowerCase())) {
+      chosenDistractors.push(cand);
+    }
+  }
+
+  const choices = shuffleArray([picked.result, ...chosenDistractors]);
+  const correctIdx = choices.findIndex((c) => c.hex.toLowerCase() === picked.result.hex.toLowerCase());
+
+  return {
+    gameId: 20,
+    id: `colormix_${picked.idx}_${Date.now()}`,
+    wordOrQuestion: 'ผสมสีต่อไปนี้จะได้สีอะไร?',
+    answer: String(correctIdx + 1), // '1' | '2' | '3'
+    colorName: picked.result.name,
+    colorHex: picked.result.hex,
+    sources: picked.sources,
+    choices,
+    options: ['1', '2', '3'],
+    category: 'ผสมสี',
+    difficulty: picked.sources.length === 2 ? 'ง่าย' : 'ปานกลาง',
+    rewardPoints: 10,
+  };
+}
+
+// ─── Game 19: Thai Province Answer Normalizer ───────────────────────────────
+function normalizeThaiProvinceName(raw) {
+  let s = String(raw || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/^จังหวัด/, '')
+    .replace(/^จ\./, '')
+    .replace(/\.$/, '');
+  const aliases = {
+    'กทม': 'กรุงเทพมหานคร',
+    'กรุงเทพ': 'กรุงเทพมหานคร',
+    'กรุงเทพฯ': 'กรุงเทพมหานคร',
+    'โคราช': 'นครราชสีมา',
+  };
+  return aliases[s] || s;
+}
+
 function generateEmojiCountingProblem() {
   const historyKey = 'game_16';
   let history = askedHistory.get(historyKey) || [];
@@ -821,6 +949,9 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
   if (targetId === 16) {
     return generateEmojiCountingProblem();
   }
+  if (targetId === 20) {
+    return generateColorMixProblem();
+  }
 
   const tableName = queryOptions.tableName || gameSettings?.tableName || 'minigame_questions';
   let questionsPool = [];
@@ -1257,6 +1388,38 @@ async function getNextQuestion(supabase, gameId, gameSettings = null, queryOptio
       allOptions = [...correctWords, ...pickedDistractors];
     }
     options = shuffleArray(allOptions);
+  } else if (targetId === 18) {
+    // Game 18: ทายสำนวนไทย (1 correct meaning + 2 random distractors from pool)
+    wordOrQuestion = String(selected.word_or_question || '').trim();
+    answer = String(selected.answer || '').trim();
+    const wrongMeanings = Array.from(new Set(
+      candidates
+        .map((c) => String(c.answer || '').trim())
+        .filter((m) => m && m !== answer)
+    ));
+    const pickedWrong = shuffleArray(wrongMeanings).slice(0, 2);
+    const choices = [answer, ...pickedWrong];
+    const fallbackMeanings = [
+      'ทำงานอย่างรีบร้อนจนเกิดความผิดพลาด',
+      'ช่วยเหลือผู้อื่นโดยไม่หวังผลตอบแทน',
+      'พูดจาอ้อมค้อมไม่ตรงประเด็น',
+    ];
+    for (const fb of fallbackMeanings) {
+      if (choices.length >= 3) break;
+      if (!choices.includes(fb)) choices.push(fb);
+    }
+    options = shuffleArray(choices);
+  } else if (targetId === 19) {
+    // Game 19: ทายจังหวัดไทย (pick 1 random hint from hints array)
+    const hintsList = Array.isArray(selected.hints)
+      ? selected.hints.map((h) => String(h || '').trim()).filter(Boolean)
+      : (selected.hints ? [String(selected.hints).trim()] : []);
+    const chosenHint = hintsList.length > 0
+      ? hintsList[Math.floor(Math.random() * hintsList.length)]
+      : String(selected.word_or_question || 'จังหวัดนี้คือจังหวัดอะไร?').trim();
+    wordOrQuestion = chosenHint;
+    answer = String(selected.answer || '').trim();
+    options = [];
   } else if (targetId === 14) {
     // Game 14: เรียงประโยคภาษาไทย (Thai Sentence Builder)
     wordOrQuestion = selected.word_or_question; // English proverb / sentence prompt
@@ -1413,6 +1576,8 @@ module.exports = {
   generateEquationProblem,
   generateFlagProblem,
   generateEmojiCountingProblem,
+  generateColorMixProblem,
+  normalizeThaiProvinceName,
   maskWord,
   selectBestThaiMask,
   isMaskCandidateAllowed,

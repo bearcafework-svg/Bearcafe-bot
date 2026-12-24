@@ -177,6 +177,7 @@ const autocompleteRoutes = new Map([
   ["item", (i) => handleItemAutocomplete(i, kumaSupabase)],
 ]);
 
+const { handleKumaAnnounceCommand } = require("./src/akari/commands/kumaAnnounceCommand");
 const slashCommandRoutes = new Map([
   ["ติดตั้งเกม", (i) => handleSetupGamesV2(i, kumaSupabase)],
   ["setup-games", (i) => handleSetupGamesV2(i, kumaSupabase)],
@@ -212,6 +213,7 @@ const slashCommandRoutes = new Map([
   ["ดูตัวอย่างเกม", (i) => handlePreviewCommand(i, kumaSupabase)],
   ["preview", (i) => handlePreviewCommand(i, kumaSupabase)],
   ["kuma-admin", (i) => handleKumaAdmin(i, kumaSupabase, client)],
+  ["ประกาศอัปเดต", (i) => handleKumaAnnounceCommand(i, kumaSupabase, client)],
   ["ตั้งค่า", (i) => {
     const sub = i.options.getSubcommand(false);
     if (sub === "ต้อนรับ" || sub === "welc") return handleSetWelcCommand(i, kumaSupabase);

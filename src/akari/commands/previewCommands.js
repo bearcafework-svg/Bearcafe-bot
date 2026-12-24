@@ -13,6 +13,7 @@ const {
 const {
   createTextImageBuffer,
   createSentenceBuilderImageBuffer,
+  createColorMixImageBuffer,
 } = require("../../features/minigames/canvasGenerator");
 const { getNextQuestion } = require("../../features/minigames/questionBank");
 
@@ -34,6 +35,10 @@ const KUMA_GAME_NAMES = {
   13: "🧩︲เรียงประโยค-อังกฤษ",
   15: "🚩︲ทายธงประเทศ",
   16: "🔢︲นับจำนวนอีโมจิ",
+  17: "🧮︲แก้สมการ-คณิต",
+  18: "📜︲ทายสำนวนไทย",
+  19: "📍︲ทายจังหวัดไทย",
+  20: "🎨︲ทายสีจากการผสม",
 };
 
 const AKARI_GAME_NAMES = KUMA_GAME_NAMES;
@@ -133,6 +138,41 @@ const SAMPLE_PREVIEW_QUESTIONS = {
     answer: "4",
     options: ["3", "4", "5"],
     category: "นับจำนวน",
+    difficulty: "easy",
+  },
+  18: {
+    wordOrQuestion: "น้ำขึ้นให้รีบตัก",
+    answer: "เมื่อมีโอกาสหรือจังหวะดีควรรีบลงมือทำทันที",
+    options: [
+      "เมื่อมีโอกาสหรือจังหวะดีควรรีบลงมือทำทันที",
+      "ทำงานอย่างรีบร้อนจนเกิดความผิดพลาด",
+      "ช่วยเหลือผู้อื่นโดยไม่หวังผลตอบแทน",
+    ],
+    category: "ชีวิต",
+    difficulty: "easy",
+  },
+  19: {
+    wordOrQuestion: "ดอยสุเทพเป็นสถานที่ศักดิ์สิทธิ์คู่บ้านคู่เมือง",
+    answer: "เชียงใหม่",
+    category: "ภาคเหนือ",
+    difficulty: "easy",
+  },
+  20: {
+    wordOrQuestion: "ผสมสีต่อไปนี้จะได้สีอะไร?",
+    answer: "2",
+    colorName: "ส้ม",
+    colorHex: "#F97316",
+    sources: [
+      { name: "แดง", hex: "#EF4444" },
+      { name: "เหลือง", hex: "#FACC15" },
+    ],
+    choices: [
+      { name: "เขียว", hex: "#22C55E" },
+      { name: "ส้ม", hex: "#F97316" },
+      { name: "ม่วง", hex: "#8B5CF6" },
+    ],
+    options: ["1", "2", "3"],
+    category: "ผสมสี",
     difficulty: "easy",
   },
 };
@@ -244,7 +284,7 @@ async function handlePreviewCommand(interaction, supabase) {
   // สร้างภาพประกอบ Canvas สำหรับเกม 6, 7 และ 13
   if (gameId === 6 || gameId === 7) {
     try {
-      const buffer = createTextImageBuffer(questionData.wordOrQuestion);
+      const buffer = await createTextImageBuffer(questionData.wordOrQuestion);
       attachments.push(new AttachmentBuilder(buffer, { name: "text_image.png" }));
     } catch (imgErr) {
       console.error(`[PreviewCommand] Text image buffer error:`, imgErr.message);
@@ -255,10 +295,17 @@ async function handlePreviewCommand(interaction, supabase) {
         questionData.englishTemplate ||
         (Array.isArray(questionData.hints) ? questionData.hints[0] : questionData.hints) ||
         "";
-      const buffer = createSentenceBuilderImageBuffer(questionData.wordOrQuestion, template);
+      const buffer = await createSentenceBuilderImageBuffer(questionData.wordOrQuestion, template);
       attachments.push(new AttachmentBuilder(buffer, { name: "sentence_card.png" }));
     } catch (imgErr) {
       console.error(`[PreviewCommand] Sentence card error:`, imgErr.message);
+    }
+  } else if (gameId === 20) {
+    try {
+      const buffer = await createColorMixImageBuffer(questionData.sources || [], questionData.choices || []);
+      attachments.push(new AttachmentBuilder(buffer, { name: "color_mix.png" }));
+    } catch (imgErr) {
+      console.error(`[PreviewCommand] Color mix card error:`, imgErr.message);
     }
   }
 

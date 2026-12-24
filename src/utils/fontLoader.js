@@ -17,6 +17,7 @@ function initFonts() {
     const fontsDir = candidateDirs.find(d => fs.existsSync(d)) || candidateDirs[0];
     const fontRegular = path.join(fontsDir, "NotoSansThai-Regular.ttf");
     const fontBold = path.join(fontsDir, "NotoSansThai-Bold.ttf");
+    const fontKanitBlack = path.join(fontsDir, "Kanit-Black.ttf");
 
     // โหลด System Fonts ของเครื่อง (รวมถึง Emoji fonts เช่น Segoe UI Emoji, Noto Color Emoji, etc.)
     try {
@@ -31,9 +32,12 @@ function initFonts() {
     if (fs.existsSync(fontBold)) {
       GlobalFonts.registerFromPath(fontBold, "Noto Sans Thai");
     }
+    if (fs.existsSync(fontKanitBlack)) {
+      GlobalFonts.registerFromPath(fontKanitBlack, "Kanit");
+    }
 
     fontsRegistered = true;
-    console.log("[FontLoader] Registered Noto Sans Thai and loaded system emoji fonts successfully.");
+    console.log("[FontLoader] Registered Noto Sans Thai, Kanit and loaded system emoji fonts successfully.");
   } catch (err) {
     console.error("[FontLoader] Error registering fonts:", err.message);
   }

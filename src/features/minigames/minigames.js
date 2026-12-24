@@ -5,8 +5,8 @@ const { MessageFlags, AttachmentBuilder, PermissionFlagsBits } = require('discor
 const googleTTS = require('google-tts-api');
 const sharedConfig = require('../../sharedSettings.json');
 const { addPointsWithCap, deductPoints } = require('../../utils/pointManager');
-const { getNextQuestion, maskWord, scrambleWord } = require('./questionBank');
-const { createTextImageBuffer, createSentenceBuilderImageBuffer } = require('./canvasGenerator');
+const { getNextQuestion, maskWord, scrambleWord, normalizeThaiProvinceName } = require('./questionBank');
+const { createTextImageBuffer, createSentenceBuilderImageBuffer, createColorMixImageBuffer } = require('./canvasGenerator');
 const {
   GAME_TYPES,
   GAME_TYPE_MAP,
@@ -54,7 +54,10 @@ const GAME_CHANNELS = {
   13: { id: process.env.GAME_13_CHANNEL_ID || '1524123413122125964', name: 'เรียงประโยคภาษาอังกฤษ' },
   15: { id: process.env.GAME_15_CHANNEL_ID || '', name: 'ทายธงประเทศ' },
   16: { id: process.env.GAME_16_CHANNEL_ID || '', name: 'นับจำนวนอีโมจิ' },
-  17: { id: process.env.GAME_17_CHANNEL_ID || '', name: 'แก้สมการ & ลำดับคณิต' }
+  17: { id: process.env.GAME_17_CHANNEL_ID || '', name: 'แก้สมการ & ลำดับคณิต' },
+  18: { id: process.env.GAME_18_CHANNEL_ID || '', name: 'ทายสำนวนไทย' },
+  19: { id: process.env.GAME_19_CHANNEL_ID || '', name: 'ทายจังหวัดไทย' },
+  20: { id: process.env.GAME_20_CHANNEL_ID || '', name: 'ทายสีจากการผสม' }
 };
 
 // Memory cache for active game session per channel ID
@@ -63,6 +66,8 @@ const activeSessions = new Map();
 const userSentenceProgress = new Map();
 // Lock per channel ID during win processing & question generation to prevent race conditions
 const processingChannels = new Set();
+const channelSkipCooldowns = new Map();
+const MAIN_SKIP_COST = 10;
 // Memory cache for TTS audio MP3 buffers per word (Instant 0ms retrieval & rate-limit prevention)
 const audioBufferCache = new Map();
 
@@ -441,6 +446,145 @@ function buildGamePayload(gameId, questionData) {
         `-# - ระดับ: ${diffLabel}`;
       break;
     }
+    case 18: { // ทายสำนวนไทย (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
+      const opts = Array.isArray(questionData.options) ? questionData.options : [];
+      const optLines = opts.slice(0, 3).map((opt, idx) => `${idx + 1}. ***__\`${String(opt || '').trim()}\`__***`).join('\n');
+      const headerContent = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
+      const numEmojis = [
+        { id: '1585624248519491746', name: '99034one', animated: false },
+        { id: '1585624267691794562', name: '32475two', animated: false },
+        { id: '1585624289078415430', name: '17611three', animated: false },
+      ];
+      const ts = Date.now();
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            {
+              type: 9,
+              components: [{ type: 10, content: headerContent }],
+              accessory: { style: 4, type: 2, custom_id: 'mg_skip:18', label: 'ข้าม' },
+            },
+            { type: 10, content: optLines || '1. -' },
+            { type: 14, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `mg_reward_18_${ts}`,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                  label: `︲รางวัล +${questionData.rewardPoints}`,
+                  disabled: true,
+                },
+                ...numEmojis.map((em, idx) => ({
+                  style: 2,
+                  type: 2,
+                  custom_id: `mg_opt_18_${idx}_${ts}`,
+                  emoji: em,
+                })),
+                {
+                  type: 2,
+                  style: 5,
+                  label: '︲เชิญบอทฟรี',
+                  emoji: { id: '1578903645888708818', name: '19097stary', animated: true },
+                  url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
+                },
+              ],
+            },
+          ],
+        }],
+      };
+    }
+    case 19: { // ทายจังหวัดไทย (CV2 Section + คำใบ้สุ่ม + พิมพ์ตอบ)
+      const categoryLabel = questionData.category || 'ประเทศไทย';
+      const headerContent = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายจังหวัดไทย 𓂃 \`__\n# 📍 ${questionData.wordOrQuestion}\n-# - หมวดหมู่: ${categoryLabel} • พิมพ์ชื่อจังหวัดตอบได้เลย`;
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            {
+              type: 9,
+              components: [{ type: 10, content: headerContent }],
+              accessory: { style: 4, type: 2, custom_id: 'mg_skip:19', label: 'ข้าม' },
+            },
+            { type: 14, spacing: 1, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `mg_reward_19_${Date.now()}`,
+                  label: `︲รางวัล +${questionData.rewardPoints}`,
+                  disabled: true,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                },
+                {
+                  type: 2,
+                  style: 5,
+                  label: '︲เชิญบอทฟรี',
+                  emoji: { id: '1578903645888708818', name: '19097stary', animated: true },
+                  url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
+                },
+              ],
+            },
+          ],
+        }],
+      };
+    }
+    case 20: { // ทายสีจากการผสม (Canvas 800x300 + ปุ่มอีโมจิ 1/2/3)
+      const numEmojis = [
+        { id: '1585624248519491746', name: '99034one', animated: false },
+        { id: '1585624267691794562', name: '32475two', animated: false },
+        { id: '1585624289078415430', name: '17611three', animated: false },
+      ];
+      const ts = Date.now();
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            {
+              type: 9,
+              components: [{ type: 10, content: `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสีจากการผสม 𓂃 \`__` }],
+              accessory: { style: 4, type: 2, custom_id: 'mg_skip:20', label: 'ข้าม' },
+            },
+            { type: 12, items: [{ media: { url: 'attachment://color_mix.png' } }] },
+            { type: 14, spacing: 1, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `mg_reward_20_${ts}`,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                  label: `︲รางวัล +${questionData.rewardPoints}`,
+                  disabled: true,
+                },
+                ...numEmojis.map((em, idx) => ({
+                  style: 2,
+                  type: 2,
+                  custom_id: `mg_opt_20_${idx}_${ts}`,
+                  emoji: em,
+                })),
+                {
+                  type: 2,
+                  style: 5,
+                  label: '︲เชิญบอทฟรี',
+                  emoji: { id: '1578903645888708818', name: '19097stary', animated: true },
+                  url: 'https://discord.com/oauth2/authorize?client_id=1538896195253178409',
+                },
+              ],
+            },
+          ],
+        }],
+      };
+    }
   }
 
   const containerComponents = [];
@@ -453,10 +597,16 @@ function buildGamePayload(gameId, questionData) {
       accessory: accessoryButton
     });
   } else {
-    // เกม 3–16: โครงสร้างใหม่ตาม components-json/kuma/minigames (type: 10 ขึ้นก่อน -> รูป -> separator)
+    // เกม 3–17: โครงสร้างมาตรฐานเดียวกับเกม 18–20 (type: 9 Section + ปุ่มข้ามมุมขวาบน -> รูป -> separator)
     containerComponents.push({
-      type: 10,
-      content: contentText
+      type: 9,
+      components: [{ type: 10, content: contentText }],
+      accessory: {
+        style: 4,
+        type: 2,
+        custom_id: `mg_skip:${gameId}`,
+        label: 'ข้าม',
+      },
     });
 
     if (mediaItem) {
@@ -544,8 +694,8 @@ function buildGamePayload(gameId, questionData) {
           style: 1,
           type: 2,
           custom_id: `mg_reward_${gameId}_${Date.now()}`,
-          label: `︲รางวัล: ${questionData.rewardPoints} แต้ม`,
-          emoji: pointEmoji,
+          label: `︲รางวัล +${questionData.rewardPoints}`,
+          emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
           disabled: true
         },
         {
@@ -590,6 +740,9 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
   else if (gameId === 15) titleText = 'ทายธงประเทศ';
   else if (gameId === 16) titleText = 'นับจำนวนอีโมจิ';
   else if (gameId === 17) titleText = 'แก้สมการ & ลำดับคณิต';
+  else if (gameId === 18) titleText = 'ทายสำนวนไทย';
+  else if (gameId === 19) titleText = 'ทายจังหวัดไทย';
+  else if (gameId === 20) titleText = 'ทายสีจากการผสม';
 
   let contentText = '';
   if (gameId === 10) {
@@ -621,6 +774,18 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
     contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ นับจำนวนอีโมจิ 𓂃 \`__\n` +
       `- ***Tips ʕ≧ᴥ≦ʔ** ดูตารางอีโมจิด้านล่าง แล้วนับจำนวนของอีโมจิเป้าหมาย ใครตอบถูกคนแรกชนะ!*` +
       (formattedBoard ? `\n${formattedBoard}` : '');
+  } else if (gameId === 18) {
+    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n` +
+      `# " ${questionData.wordOrQuestion || ''} "\n` +
+      `-# เฉลย: ${questionData.answer || ''}`;
+  } else if (gameId === 19) {
+    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายจังหวัดไทย 𓂃 \`__\n` +
+      `# 📍 เฉลย: จังหวัด${questionData.answer || ''}\n` +
+      `-# คำใบ้: ${questionData.wordOrQuestion || ''}`;
+  } else if (gameId === 20) {
+    const colorLabel = questionData.colorName ? `${questionData.colorName} (ข้อ ${questionData.answer})` : `ข้อ ${questionData.answer}`;
+    contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสีจากการผสม 𓂃 \`__\n` +
+      `# 🎨 เฉลย: ${colorLabel}`;
   } else {
     contentText = `### <:bee20000:1256669436350562355>︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion} = ${questionData.answer}`;
@@ -639,16 +804,8 @@ function buildWinnerPayload(gameId, questionData, winnerDisplayName) {
     {
       style: 3,
       type: 2,
-      label: `@${winnerDisplayName} ตอบถูก`.slice(0, 80),
+      label: `@${winnerDisplayName} ตอบถูก (+${questionData.rewardPoints} แต้ม)`.slice(0, 80),
       custom_id: `mg_winner_disabled_${Date.now()}`,
-      disabled: true
-    },
-    {
-      style: 1,
-      type: 2,
-      custom_id: `mg_reward_done_${gameId}_${Date.now()}`,
-      label: `︲รางวัล: ${questionData.rewardPoints} แต้ม`,
-      emoji: pointEmoji,
       disabled: true
     },
     {
@@ -723,13 +880,17 @@ async function sendNextGameQuestion(client, supabase, channelOrId, gameId, retri
     let sentMsg = null;
 
     if (gameId === 6 || gameId === 7) {
-      const buffer = createTextImageBuffer(questionData.wordOrQuestion);
+      const buffer = await createTextImageBuffer(questionData.wordOrQuestion);
       const file = new AttachmentBuilder(buffer, { name: 'text_image.png' });
       sentMsg = await channel.send({ ...payload, files: [file] });
     } else if (gameId === 13) {
       const template = questionData.englishTemplate || (Array.isArray(questionData.hints) ? questionData.hints[0] : questionData.hints) || '';
-      const buffer = createSentenceBuilderImageBuffer(questionData.wordOrQuestion, template);
+      const buffer = await createSentenceBuilderImageBuffer(questionData.wordOrQuestion, template);
       const file = new AttachmentBuilder(buffer, { name: 'sentence_card.png' });
+      sentMsg = await channel.send({ ...payload, files: [file] });
+    } else if (gameId === 20) {
+      const buffer = await createColorMixImageBuffer(questionData.sources || [], questionData.choices || []);
+      const file = new AttachmentBuilder(buffer, { name: 'color_mix.png' });
       sentMsg = await channel.send({ ...payload, files: [file] });
     } else if (gameId === 5 || gameId === 11) {
       let audioMsgId = null;
@@ -1057,6 +1218,275 @@ function setupMinigames(client) {
       await sendNextGameQuestion(client, supabase, targetChannel, gameId);
     }
 
+    // 1.9 Skip Button Flow (2-step Ephemeral CV2 confirmation, fixed 10 pts)
+    if (interaction.isButton() && interaction.customId.startsWith('mg_skip_cancel:')) {
+      return interaction.update({
+        flags: FLAG_V2 | FLAG_EPHEMERAL,
+        components: [
+          {
+            type: 17,
+            components: [
+              { type: 10, content: '### ✋︲ยกเลิกการข้ามโจทย์แล้วค่ะ\n> ยังไม่ได้หักแต้มของคุณนะคะ 🐻' }
+            ]
+          }
+        ]
+      }).catch(() => {});
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith('mg_skip_confirm:')) {
+      const parts = interaction.customId.split(':');
+      const gameId = parseInt(parts[1], 10);
+      const expectedMsgId = parts[2] || null;
+      const session = activeSessions.get(interaction.channelId);
+
+      if (!session || session.gameId !== gameId || (expectedMsgId && session.messageId && expectedMsgId !== session.messageId)) {
+        return interaction.update({
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⚠️︲โจทย์ข้อนี้จบไปแล้วค่ะ\n> ยังไม่ได้หักแต้มของคุณนะคะ' }
+              ]
+            }
+          ]
+        }).catch(() => {});
+      }
+
+      if (processingChannels.has(interaction.channelId)) {
+        return interaction.update({
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⏳︲กำลังเปลี่ยนโจทย์ข้อใหม่ค่ะ\n> กรุณารอสักครู่นะคะ' }
+              ]
+            }
+          ]
+        }).catch(() => {});
+      }
+
+      const lastSkipAt = channelSkipCooldowns.get(interaction.channelId) || 0;
+      const skipCdRemainingMs = 10000 - (Date.now() - lastSkipAt);
+      if (skipCdRemainingMs > 0) {
+        const waitSec = Math.ceil(skipCdRemainingMs / 1000);
+        return interaction.update({
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: `### ⏳︲กรุณารอสักครู่\n> สามารถกดข้ามโจทย์ได้อีกครั้งในอีก **${waitSec} วินาที** ค่ะ` }
+              ]
+            }
+          ]
+        }).catch(() => {});
+      }
+
+      let currentPoints = 0;
+      if (supabase) {
+        const { data: ptRow } = await supabase
+          .from('user_points')
+          .select('points')
+          .eq('user_id', interaction.user.id)
+          .maybeSingle();
+        currentPoints = Number(ptRow?.points || 0);
+      }
+
+      if (currentPoints < MAIN_SKIP_COST) {
+        return interaction.update({
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content:
+                    `### <:strawberryv2:1548976664090779650>︲แต้มไม่พอสำหรับข้ามโจทย์\n` +
+                    `> ต้องใช้ **${MAIN_SKIP_COST} แต้ม** แต่คุณมี **${currentPoints} แต้ม** ค่ะ`
+                }
+              ]
+            }
+          ]
+        }).catch(() => {});
+      }
+
+      channelSkipCooldowns.set(interaction.channelId, Date.now());
+      processingChannels.add(interaction.channelId);
+      try {
+        await deductPoints(supabase, interaction.user.id, MAIN_SKIP_COST);
+        const skipperName = interaction.member?.displayName || interaction.user.username;
+        const skippedAnswer = session.questionData?.answer || '-';
+
+        if (session.messageId && interaction.channel) {
+          interaction.channel.messages.fetch(session.messageId)
+            .then((msg) => msg.edit({
+              flags: FLAG_V2,
+              components: [
+                {
+                  type: 17,
+                  components: [
+                    {
+                      type: 10,
+                      content:
+                        `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว\n` +
+                        `> **เฉลย:** \`${skippedAnswer}\`\n` +
+                        `-# ข้ามโดย **${skipperName}** (หัก ${MAIN_SKIP_COST} แต้ม)`
+                    }
+                  ]
+                }
+              ]
+            }))
+            .catch(() => {});
+        }
+        if (session.audioMessageId && interaction.channel) {
+          interaction.channel.messages.delete(session.audioMessageId).catch(() => {});
+        }
+
+        activeSessions.delete(interaction.channelId);
+        await interaction.update({
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content: `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว (หัก ${MAIN_SKIP_COST} แต้ม)\n> กำลังส่งโจทย์ข้อใหม่ลงในช่องค่ะ 🐻`
+                }
+              ]
+            }
+          ]
+        }).catch(() => {});
+
+        await new Promise((r) => setTimeout(r, 700));
+        await sendNextGameQuestion(client, supabase, interaction.channelId, session.gameId);
+      } finally {
+        processingChannels.delete(interaction.channelId);
+      }
+      return;
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith('mg_skip:')) {
+      const gameId = parseInt(interaction.customId.split(':')[1], 10);
+      const session = activeSessions.get(interaction.channelId);
+
+      if (!session || session.gameId !== gameId || (session.messageId && interaction.message?.id !== session.messageId)) {
+        return respondEphemeralSafe(interaction, {
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⚠️︲โจทย์ข้อนี้จบไปแล้วค่ะ\n> กรุณาเล่นโจทย์ข้อล่าสุดด้านล่างนะคะ' }
+              ]
+            }
+          ]
+        }, false);
+      }
+
+      if (processingChannels.has(interaction.channelId)) {
+        return respondEphemeralSafe(interaction, {
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⏳︲กำลังเปลี่ยนโจทย์ข้อใหม่ค่ะ\n> กรุณารอสักครู่นะคะ' }
+              ]
+            }
+          ]
+        }, false);
+      }
+
+      const lastSkipAt = channelSkipCooldowns.get(interaction.channelId) || 0;
+      const skipCdRemainingMs = 10000 - (Date.now() - lastSkipAt);
+      if (skipCdRemainingMs > 0) {
+        const waitSec = Math.ceil(skipCdRemainingMs / 1000);
+        return respondEphemeralSafe(interaction, {
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: `### ⏳︲กรุณารอสักครู่\n> สามารถกดข้ามโจทย์ได้อีกครั้งในอีก **${waitSec} วินาที** ค่ะ` }
+              ]
+            }
+          ]
+        }, false);
+      }
+
+      let currentPoints = 0;
+      if (supabase) {
+        const { data: ptRow } = await supabase
+          .from('user_points')
+          .select('points')
+          .eq('user_id', interaction.user.id)
+          .maybeSingle();
+        currentPoints = Number(ptRow?.points || 0);
+      }
+
+      if (currentPoints < MAIN_SKIP_COST) {
+        return respondEphemeralSafe(interaction, {
+          flags: FLAG_V2 | FLAG_EPHEMERAL,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content:
+                    `### <:strawberryv2:1548976664090779650>︲แต้มไม่พอสำหรับข้ามโจทย์\n` +
+                    `> ต้องใช้ **${MAIN_SKIP_COST} แต้ม** แต่คุณมี **${currentPoints} แต้ม** ค่ะ`
+                }
+              ]
+            }
+          ]
+        }, false);
+      }
+
+      const remainingAfter = currentPoints - MAIN_SKIP_COST;
+      return respondEphemeralSafe(interaction, {
+        flags: FLAG_V2 | FLAG_EPHEMERAL,
+        components: [
+          {
+            type: 17,
+            components: [
+              {
+                type: 10,
+                content:
+                  `### ⏭️︲ยืนยันการข้ามโจทย์\n` +
+                  `> ต้องการใช้ **${MAIN_SKIP_COST} แต้ม** เพื่อข้ามโจทย์ข้อนี้ใช่ไหมคะ?\n` +
+                  `> - แต้มปัจจุบัน: **${currentPoints}** แต้ม\n` +
+                  `> - หักค่าข้าม: **-${MAIN_SKIP_COST}** แต้ม\n` +
+                  `> - คงเหลือหลังข้าม: **${remainingAfter}** แต้ม`
+              },
+              { type: 14, spacing: 1, divider: false },
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 4,
+                    label: `ยืนยัน (-${MAIN_SKIP_COST} แต้ม)`,
+                    custom_id: `mg_skip_confirm:${session.gameId}:${session.messageId || ''}`
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: 'ยกเลิก',
+                    custom_id: `mg_skip_cancel:${session.gameId}`
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }, false);
+    }
+
     // 2. Button Interactions (Game 9 & 10) — INSTANT RESPONSE & CONCURRENCY LOCKED
     if (interaction.isButton() && (interaction.customId.startsWith('mg_opt_') || interaction.customId.startsWith('kuma_mg_opt_') || interaction.customId.startsWith('akari_mg_opt_'))) {
       const parts = interaction.customId.split('_'); // mg_opt_{gameId}_{choiceIndex}_{timestamp} or kuma_mg_opt_{gameId}_{choiceIndex}_{timestamp}
@@ -1083,7 +1513,9 @@ function setupMinigames(client) {
 
       const questionData = session.questionData;
       const selectedChoice = questionData.options[choiceIndex];
-      const isCorrect = String(selectedChoice).trim().toLowerCase() === String(questionData.answer).trim().toLowerCase();
+      const isCorrect = gameId === 20
+        ? String(choiceIndex + 1) === String(questionData.answer || '').trim()
+        : String(selectedChoice).trim().toLowerCase() === String(questionData.answer).trim().toLowerCase();
       const userId = interaction.user.id;
 
       // ── Global Wrong Cooldown Check ─────────────────────────────────
@@ -1623,9 +2055,11 @@ function setupMinigames(client) {
 
     // Check correctness: exact comparison for Thai, case-insensitive for English
     const isThaiGame = matchedGameId === 1 || matchedGameId === 4 || matchedGameId === 6 || matchedGameId === 11;
-    const isCorrect = isThaiGame
-      ? userText === correctAnswer
-      : userText.toLowerCase() === correctAnswer.toLowerCase();
+    const isCorrect = matchedGameId === 19
+      ? normalizeThaiProvinceName(userText) === normalizeThaiProvinceName(correctAnswer)
+      : isThaiGame
+        ? userText === correctAnswer
+        : userText.toLowerCase() === correctAnswer.toLowerCase();
 
     if (!isCorrect) {
       // Delete wrong text message asynchronously

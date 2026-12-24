@@ -235,6 +235,33 @@ const DEFAULT_GAMES_CATEGORY_NAME = "🎮・โซนมินิเกม (Kuma
 
 const SETUP_GAMES_CATALOG = [
   {
+    id: 18,
+    value: "thIdiom18K",
+    label: "ทายสำนวนไทย (🔔ใหม่)",
+    description: "ทายความหมายที่ถูกต้องของสำนวนไทยจากตัวเลือก 3 ข้อ",
+    emoji: { name: "📜" },
+    isPremium: true,
+    defaultChannelName: "📜︰ทายสำนวนไทย",
+  },
+  {
+    id: 19,
+    value: "thProv19K",
+    label: "ทายจังหวัดไทย (🔔ใหม่)",
+    description: "สุ่มคำใบ้สถานที่ ของขึ้นชื่อ หรือคำขวัญ แล้วทายจังหวัด",
+    emoji: { name: "📍" },
+    isPremium: true,
+    defaultChannelName: "📍︰ทายจังหวัดไทย",
+  },
+  {
+    id: 20,
+    value: "colorMix20K",
+    label: "ทายสีจากการผสม (🔔ใหม่)",
+    description: "ดูภาพผสมสี 2–3 สี แล้วเลือกสีผลลัพธ์ที่ถูกต้อง",
+    emoji: { name: "🎨" },
+    isPremium: true,
+    defaultChannelName: "🎨︰ทายสีจากการผสม",
+  },
+  {
     id: 17,
     value: "eq17MathSeqK",
     label: "แก้สมการ & ลำดับคณิต (🔔ใหม่)",
@@ -396,7 +423,10 @@ const KUMA_GAME_NAMES = {
   13: "🧩︲เรียงประโยคภาษาอังกฤษ",
   15: "🚩︲ทายธงประเทศ (⭐ใหม่)",
   16: "🔢︲นับจำนวนอีโมจิ (⭐ใหม่)",
-  17: "🧮︲แก้สมการ & ลำดับคณิต (⭐ใหม่)",
+  17: "🧮︲แก้สมการ & ลำดับคณิต (🔔ใหม่)",
+  18: "📜︲ทายสำนวนไทย (🔔ใหม่)",
+  19: "📍︲ทายจังหวัดไทย (🔔ใหม่)",
+  20: "🎨︲ทายสีจากการผสม (🔔ใหม่)",
 };
 
 const AKARI_GAME_NAMES = KUMA_GAME_NAMES;
@@ -430,6 +460,7 @@ const {
   AKARI_SLASH_COMMANDS,
   KUMA_CLEAR_SLASH_COMMAND,
   KUMA_REVEAL_SLASH_COMMAND,
+  KUMA_ANNOUNCE_SLASH_COMMAND,
   KUMA_STORE_SLASH_COMMANDS,
   KUMA_CLEAR_ALLOWED_GUILD_ID,
   KUMA_REVEAL_ALLOWED_GUILD_ID,
@@ -519,6 +550,7 @@ async function registerKumaCommands(client, options = {}) {
       };
       addGuildCommand(KUMA_CLEAR_ALLOWED_GUILD_ID, KUMA_CLEAR_SLASH_COMMAND);
       addGuildCommand(KUMA_REVEAL_ALLOWED_GUILD_ID, KUMA_REVEAL_SLASH_COMMAND);
+      addGuildCommand(KUMA_CLEAR_ALLOWED_GUILD_ID, KUMA_ANNOUNCE_SLASH_COMMAND);
       if (Array.isArray(KUMA_STORE_SLASH_COMMANDS) && KUMA_STORE_ALLOWED_GUILD_ID) {
         for (const storeCmd of KUMA_STORE_SLASH_COMMANDS) {
           addGuildCommand(KUMA_STORE_ALLOWED_GUILD_ID, storeCmd);

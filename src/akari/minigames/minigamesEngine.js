@@ -18,8 +18,9 @@ const {
   maskWord,
   scrambleWord,
   generateHint,
+  normalizeThaiProvinceName,
 } = require('../../features/minigames/questionBank');
-const { createTextImageBuffer, createSentenceBuilderImageBuffer } = require('../../features/minigames/canvasGenerator');
+const { createTextImageBuffer, createSentenceBuilderImageBuffer, createColorMixImageBuffer } = require('../../features/minigames/canvasGenerator');
 const { trackGameWin, trackGameWrong } = require('../services/kumaAnalyticsService');
 const { getServerEntitlement, preloadEntitlements, invalidateEntitlementCache } = require('../services/entitlementService');
 const { recordValidMinigameWin } = require('../services/kumaActivityRewardService');
@@ -242,8 +243,8 @@ function recordUserAction(userId, channelId, gameId) {
 
 // ─── Freemium Tier Management ─────────────────────────────────────────
 const DISABLED_MINIGAME_IDS = [1, 2];
-const LIGHTWEIGHT_GAMES = [3, 4, 8, 9, 10, 12, 15, 16, 17];
-const HEAVYWEIGHT_GAMES = [5, 6, 7, 11, 13];
+const LIGHTWEIGHT_GAMES = [3, 4, 8, 9, 10, 12, 15, 16, 17, 18, 19];
+const HEAVYWEIGHT_GAMES = [5, 6, 7, 11, 13, 20];
 const FREE_QUOTA_LIMIT = 5;
 const channelSkipCooldowns = new Map(); // sessionKey -> timestamp (ms)
 const knownBoundChannels = new Map(); // channelId -> { guildId, gameId } (ลด DELETE ยิง DB และรองรับ Lazy-Load)
@@ -491,7 +492,7 @@ async function getTenantSettings(supabase, guildId) {
     return guildSettingsCache.get(guildId);
   }
 
-  const ALL_MINIGAME_IDS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17];
+  const ALL_MINIGAME_IDS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20];
 
   if (!supabase) {
     const defaults = {};
@@ -885,7 +886,7 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
   const rewardInfoButton = {
     type: 2,
     style: 1,
-    label: `︲รางวัล: ${rewardPoints} แต้ม`,
+    label: `︲รางวัล +${rewardPoints}`,
     emoji: {
       id: '1548976664090779650',
       name: 'strawberryv2',
@@ -1017,11 +1018,171 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
         `-# - ระดับ: ${diffLabel}`;
       break;
     }
+    case 18: { // ทายสำนวนไทย (CV2 Section + ตัวเลือก 1-3 + ปุ่มอีโมจิ 1/2/3)
+      const opts = Array.isArray(questionData.options) ? questionData.options : [];
+      const optLines = opts.slice(0, 3).map((opt, idx) => `${idx + 1}. ***__\`${String(opt || '').trim()}\`__***`).join('\n');
+      const headerContent = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n# " ${questionData.wordOrQuestion} "\n`;
+      const headerComponent = skipCost > 0
+        ? {
+            type: 9,
+            components: [{ type: 10, content: headerContent }],
+            accessory: {
+              style: 4,
+              type: 2,
+              custom_id: `kuma_mg_skip:18`,
+              label: 'ข้าม',
+            },
+          }
+        : { type: 10, content: headerContent };
+
+      const numEmojis = [
+        { id: '1585624248519491746', name: '99034one', animated: false },
+        { id: '1585624267691794562', name: '32475two', animated: false },
+        { id: '1585624289078415430', name: '17611three', animated: false },
+      ];
+      const ts = Date.now();
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            headerComponent,
+            { type: 10, content: optLines || '1. -' },
+            { type: 14, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `kuma_mg_reward_info_18`,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                  label: `︲รางวัล +${rewardPoints}`,
+                  disabled: true,
+                },
+                ...numEmojis.map((em, idx) => ({
+                  style: 2,
+                  type: 2,
+                  custom_id: `kuma_mg_opt_18_${idx}_${ts}`,
+                  emoji: em,
+                })),
+                inviteBotButton,
+              ],
+            },
+          ],
+        }],
+      };
+    }
+    case 19: { // ทายจังหวัดไทย (CV2 Section + คำใบ้สุ่ม + พิมพ์ตอบ)
+      const categoryLabel = questionData.category || 'ประเทศไทย';
+      const headerContent = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายจังหวัดไทย 𓂃 \`__\n# 📍 ${questionData.wordOrQuestion}\n-# - หมวดหมู่: ${categoryLabel} • พิมพ์ชื่อจังหวัดตอบได้เลย`;
+      const headerComponent = skipCost > 0
+        ? {
+            type: 9,
+            components: [{ type: 10, content: headerContent }],
+            accessory: {
+              style: 4,
+              type: 2,
+              custom_id: `kuma_mg_skip:19`,
+              label: 'ข้าม',
+            },
+          }
+        : { type: 10, content: headerContent };
+
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            headerComponent,
+            { type: 14, spacing: 1, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `kuma_mg_reward_info_19`,
+                  label: `︲รางวัล +${rewardPoints}`,
+                  disabled: true,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                },
+                inviteBotButton,
+              ],
+            },
+          ],
+        }],
+      };
+    }
+    case 20: { // ทายสีจากการผสม (Canvas 800x300 + ปุ่มอีโมจิ 1/2/3)
+      const headerContent = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสีจากการผสม 𓂃 \`__`;
+      const headerComponent = skipCost > 0
+        ? {
+            type: 9,
+            components: [{ type: 10, content: headerContent }],
+            accessory: {
+              style: 4,
+              type: 2,
+              custom_id: `kuma_mg_skip:20`,
+              label: 'ข้าม',
+            },
+          }
+        : { type: 10, content: headerContent };
+
+      const numEmojis = [
+        { id: '1585624248519491746', name: '99034one', animated: false },
+        { id: '1585624267691794562', name: '32475two', animated: false },
+        { id: '1585624289078415430', name: '17611three', animated: false },
+      ];
+      const ts = Date.now();
+      return {
+        flags: FLAG_V2,
+        components: [{
+          type: 17,
+          components: [
+            headerComponent,
+            { type: 12, items: [{ media: { url: 'attachment://color_mix.png' } }] },
+            { type: 14, spacing: 1, divider: false },
+            {
+              type: 1,
+              components: [
+                {
+                  style: 1,
+                  type: 2,
+                  custom_id: `kuma_mg_reward_info_20`,
+                  emoji: { id: '1548976664090779650', name: 'strawberryv2', animated: false },
+                  label: `︲รางวัล +${rewardPoints}`,
+                  disabled: true,
+                },
+                ...numEmojis.map((em, idx) => ({
+                  style: 2,
+                  type: 2,
+                  custom_id: `kuma_mg_opt_20_${idx}_${ts}`,
+                  emoji: em,
+                })),
+                inviteBotButton,
+              ],
+            },
+          ],
+        }],
+      };
+    }
   }
 
-  const containerComponents = [
-    { type: 10, content: contentText },
-  ];
+  const headerComponent = skipCost > 0
+    ? {
+        type: 9,
+        components: [{ type: 10, content: contentText }],
+        accessory: {
+          style: 4,
+          type: 2,
+          custom_id: `kuma_mg_skip:${gameId}`,
+          label: 'ข้าม',
+        },
+      }
+    : { type: 10, content: contentText };
+
+  const containerComponents = [headerComponent];
 
   // Media Component อยู่ใต้หัวข้อ (สำหรับเกม 6, 7, 13, 15)
   if (mediaItem) {
@@ -1080,22 +1241,10 @@ function buildKumaGamePayload(gameId, questionData, rewardPoints = 10, isPremium
     }
   }
 
-  // Footer ActionRow (ตาม components-json/kuma/minigames + ปุ่มข้ามโจทย์ + ปุ่มเชิญบอทฟรี)
-  const footerButtons = [rewardInfoButton];
-  if (skipCost > 0) {
-    footerButtons.push({
-      type: 2,
-      style: 2,
-      label: `︲ข้ามโจทย์ (${skipCost} แต้ม)`,
-      emoji: { name: '⏭️' },
-      custom_id: `kuma_mg_skip:${gameId}`,
-    });
-  }
-  footerButtons.push(inviteBotButton);
-
+  // Footer ActionRow (มาตรฐานเดียวกับเกม 18–20: รางวัล + เชิญบอทฟรี)
   containerComponents.push({
     type: 1,
-    components: footerButtons,
+    components: [rewardInfoButton, inviteBotButton],
   });
 
   // ปิดท้าย Container อย่างสะอาด ไร้ Trailing Separator
@@ -1144,6 +1293,9 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
     15: 'ธงในรูปนี้คือประเทศอะไร?',
     16: 'นับจำนวนอีโมจิ',
     17: 'แก้สมการ & ลำดับคณิต',
+    18: 'ทายสำนวนไทย',
+    19: 'ทายจังหวัดไทย',
+    20: 'ทายสีจากการผสม',
   };
   const titleText = titleMap[gameId] || `มินิเกม #${gameId}`;
 
@@ -1181,6 +1333,18 @@ function buildKumaWinnerPayload(gameId, questionData, winnerDisplayName, rewardP
         );
       contentText += `\n${winnerWordOrQuestion}`;
     }
+  } else if (gameId === 18) {
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสำนวนไทย 𓂃 \`__\n` +
+      `# " ${questionData.wordOrQuestion || ''} "\n` +
+      `-# เฉลย: ${questionData.answer || ''}`;
+  } else if (gameId === 19) {
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายจังหวัดไทย 𓂃 \`__\n` +
+      `# 📍 เฉลย: จังหวัด${questionData.answer || ''}\n` +
+      `-# คำใบ้: ${questionData.wordOrQuestion || ''}`;
+  } else if (gameId === 20) {
+    const colorLabel = questionData.colorName ? `${questionData.colorName} (ข้อ ${questionData.answer})` : `ข้อ ${questionData.answer}`;
+    contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ทายสีจากการผสม 𓂃 \`__\n` +
+      `# 🎨 เฉลย: ${colorLabel}`;
   } else {
     contentText = `### ${BEAR_EMOJI_STR}︲__\` 𝖦𝖺𝗆𝖾 ₊ ${titleText} 𓂃 \`__\n` +
       `# ${questionData.wordOrQuestion || ''} = ${questionData.answer}`;
@@ -1416,7 +1580,7 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
   const attachments = [];
   if (gameId === 6 || gameId === 7) {
     try {
-      const buffer = createTextImageBuffer(wordOrQuestion);
+      const buffer = await createTextImageBuffer(wordOrQuestion);
       attachments.push(new AttachmentBuilder(buffer, { name: 'text_image.png' }));
     } catch (imgErr) {
       console.error(`[kuma-minigames] Text image buffer create error:`, imgErr.message);
@@ -1424,10 +1588,17 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
   } else if (gameId === 13) {
     try {
       const template = questionData.englishTemplate || (Array.isArray(questionData.hints) ? questionData.hints[0] : questionData.hints) || '';
-      const buffer = createSentenceBuilderImageBuffer(wordOrQuestion, template);
+      const buffer = await createSentenceBuilderImageBuffer(wordOrQuestion, template);
       attachments.push(new AttachmentBuilder(buffer, { name: 'sentence_card.png' }));
     } catch (imgErr) {
       console.error(`[kuma-minigames] Sentence builder image buffer error:`, imgErr.message);
+    }
+  } else if (gameId === 20) {
+    try {
+      const buffer = await createColorMixImageBuffer(questionData.sources || [], questionData.choices || []);
+      attachments.push(new AttachmentBuilder(buffer, { name: 'color_mix.png' }));
+    } catch (imgErr) {
+      console.error(`[kuma-minigames] Color mix image buffer error:`, imgErr.message);
     }
   }
 
@@ -1723,8 +1894,8 @@ function setupKumaMinigames(client, supabase, options = {}) {
     }
     session.lastActivityAt = Date.now();
 
-    // ข้ามเกมที่ตอบด้วยปุ่ม (เกม 8, 9, 10, 12, 13, 15, 16)
-    if ([8, 9, 10, 12, 13, 15, 16].includes(session.gameId)) return;
+    // ข้ามเกมที่ตอบด้วยปุ่ม (เกม 8, 9, 10, 12, 13, 15, 16, 18, 20)
+    if ([8, 9, 10, 12, 13, 15, 16, 18, 20].includes(session.gameId)) return;
 
     const userText = message.content.trim();
     if (!userText) return;
@@ -1737,9 +1908,11 @@ function setupKumaMinigames(client, supabase, options = {}) {
     }
 
     const isThaiGame = session.gameId === 1 || session.gameId === 4 || session.gameId === 6 || session.gameId === 11;
-    const isCorrect = isThaiGame
-      ? userText.trim() === String(session.displayAnswer || '').trim()
-      : userText.trim().toLowerCase() === String(session.answer || '').trim().toLowerCase();
+    const isCorrect = session.gameId === 19
+      ? normalizeThaiProvinceName(userText) === normalizeThaiProvinceName(session.displayAnswer || session.answer || '')
+      : isThaiGame
+        ? userText.trim() === String(session.displayAnswer || '').trim()
+        : userText.trim().toLowerCase() === String(session.answer || '').trim().toLowerCase();
 
     const userId = message.author.id;
 
@@ -2120,7 +2293,197 @@ function setupKumaMinigames(client, supabase, options = {}) {
       );
     }
 
-    // ── ปุ่มข้ามโจทย์ (เสียแต้มตามที่เซิร์ฟเวอร์กำหนด) ──────────
+    // ── ยกเลิกการข้ามโจทย์ ──────────────────────────────────────
+    if (normalizedId.startsWith('kuma_mg_skip_cancel:')) {
+      return safeUpdate(interaction, {
+        flags: FLAG_V2 | MessageFlags.Ephemeral,
+        components: [
+          {
+            type: 17,
+            components: [
+              { type: 10, content: '### ✋︲ยกเลิกการข้ามโจทย์แล้วครับ\n> ยังไม่ได้หักแต้มของคุณครับ 🐻' },
+            ],
+          },
+        ],
+      });
+    }
+
+    // ── ยืนยันการข้ามโจทย์ (หักแต้ม + เปลี่ยนโจทย์) ──────────────
+    if (normalizedId.startsWith('kuma_mg_skip_confirm:')) {
+      const parts = normalizedId.split(':');
+      const expectedMsgId = parts[2] || null;
+
+      if (expectedMsgId && session.messageId && expectedMsgId !== session.messageId) {
+        return safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⚠️︲โจทย์ข้อนี้จบไปแล้วครับ\n> ยังไม่ได้หักแต้มของคุณนะครับ' },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (processingChannels.has(sessionKey)) {
+        return safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### ⏳︲กำลังเปลี่ยนโจทย์ข้อใหม่ครับ\n> กรุณารอสักครู่นะครับ' },
+              ],
+            },
+          ],
+        });
+      }
+
+      const lastSkipAt = channelSkipCooldowns.get(sessionKey) || 0;
+      const skipCdRemainingMs = 10000 - (Date.now() - lastSkipAt);
+      if (skipCdRemainingMs > 0) {
+        const waitSec = Math.ceil(skipCdRemainingMs / 1000);
+        return safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: `### ⏳︲กรุณารอสักครู่\n> สามารถกดข้ามโจทย์ได้อีกครั้งในอีก **${waitSec} วินาที** ครับ` },
+              ],
+            },
+          ],
+        });
+      }
+
+      let skipCost = 10;
+      try {
+        const { getTenantPenaltyConfig } = require('../commands/minigamesCommands');
+        const penaltyCfg = await getTenantPenaltyConfig(supabase, guildId);
+        if (typeof penaltyCfg?.skipCost === 'number') {
+          skipCost = penaltyCfg.skipCost;
+        }
+      } catch {}
+
+      if (skipCost <= 0) {
+        return safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                { type: 10, content: '### 🚫︲เซิร์ฟเวอร์นี้ปิดใช้งานการข้ามโจทย์ครับ' },
+              ],
+            },
+          ],
+        });
+      }
+
+      let dbPoints = 0;
+      if (supabase) {
+        const { data: scoreRow } = await supabase
+          .from('tenant_minigame_scores')
+          .select('points')
+          .eq('guild_id', guildId)
+          .eq('user_id', user.id)
+          .maybeSingle();
+        dbPoints = Number(scoreRow?.points || 0);
+      }
+      const bufferedPts = guildScoreBuffer.get(`${guildId}:${user.id}`)?.points_accumulated || 0;
+      const totalPoints = dbPoints + bufferedPts;
+
+      if (totalPoints < skipCost) {
+        return safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content:
+                    `### <:strawberryv2:1548976664090779650>︲แต้มไม่พอสำหรับข้ามโจทย์\n` +
+                    `> ต้องใช้ **${skipCost} แต้ม** แต่คุณมี **${totalPoints} แต้ม** ครับ`,
+                },
+              ],
+            },
+          ],
+        });
+      }
+
+      channelSkipCooldowns.set(sessionKey, Date.now());
+      processingChannels.add(sessionKey);
+      try {
+        bufferTenantPoints(guildId, user.id, -skipCost, 0);
+
+        const skipperName = interaction.member?.displayName || user.username;
+        const skippedAnswer = session.answer || session.questionData?.answer || '-';
+
+        if (session.messageId) {
+          channel.messages
+            .fetch(session.messageId)
+            .then((msg) =>
+              msg.edit({
+                flags: FLAG_V2,
+                components: [
+                  {
+                    type: 17,
+                    components: [
+                      {
+                        type: 10,
+                        content:
+                          `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว\n` +
+                          `> **เฉลย:** \`${skippedAnswer}\`\n` +
+                          `-# ข้ามโดย **${skipperName}** (หัก ${skipCost} แต้ม)`,
+                      },
+                    ],
+                  },
+                ],
+              })
+            )
+            .catch(() => {});
+        }
+        if (session.audioMessageId) {
+          channel.messages.delete(session.audioMessageId).catch(() => {});
+        }
+
+        activeTenantSessions.delete(sessionKey);
+        if (supabase) {
+          Promise.resolve(
+            supabase
+              .from('tenant_minigame_active_sessions')
+              .delete()
+              .eq('guild_id', guildId)
+              .eq('channel_id', channel.id)
+          ).catch(() => {});
+        }
+
+        await safeUpdate(interaction, {
+          flags: FLAG_V2 | MessageFlags.Ephemeral,
+          components: [
+            {
+              type: 17,
+              components: [
+                {
+                  type: 10,
+                  content: `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว (หัก ${skipCost} แต้ม)\n> กำลังส่งโจทย์ข้อใหม่ลงในช่องครับ 🐻`,
+                },
+              ],
+            },
+          ],
+        });
+
+        await new Promise((r) => setTimeout(r, 700));
+        await spawnQuestion(client, channel, session.gameId, guildId, supabase);
+      } finally {
+        processingChannels.delete(sessionKey);
+      }
+      return;
+    }
+
+    // ── ปุ่มข้ามโจทย์ ขั้นที่ 1 (เช็กแต้มก่อน -> ส่งหน้ายืนยัน) ───
     if (normalizedId.startsWith('kuma_mg_skip:')) {
       if (session.messageId && interaction.message?.id !== session.messageId) {
         return respondKumaEphemeralSafe(
@@ -2220,7 +2583,7 @@ function setupKumaMinigames(client, supabase, options = {}) {
                 {
                   type: 10,
                   content:
-                    `### 🍓︲แต้มไม่พอสำหรับข้ามโจทย์\n` +
+                    `### <:strawberryv2:1548976664090779650>︲แต้มไม่พอสำหรับข้ามโจทย์\n` +
                     `> ต้องใช้ **${skipCost} แต้ม** แต่คุณมี **${totalPoints} แต้ม** ครับ`,
                 },
               ],
@@ -2229,74 +2592,44 @@ function setupKumaMinigames(client, supabase, options = {}) {
         });
       }
 
-      channelSkipCooldowns.set(sessionKey, Date.now());
-      processingChannels.add(sessionKey);
-      try {
-        bufferTenantPoints(guildId, user.id, -skipCost, 0);
-
-        const skipperName = interaction.member?.displayName || user.username;
-        const skippedAnswer = session.answer || session.questionData?.answer || '-';
-
-        if (session.messageId) {
-          channel.messages
-            .fetch(session.messageId)
-            .then((msg) =>
-              msg.edit({
-                flags: FLAG_V2,
+      const remainingAfter = totalPoints - skipCost;
+      return safeRespond(interaction, {
+        flags: FLAG_V2 | MessageFlags.Ephemeral,
+        components: [
+          {
+            type: 17,
+            components: [
+              {
+                type: 10,
+                content:
+                  `### ⏭️︲ยืนยันการข้ามโจทย์\n` +
+                  `> ต้องการใช้ **${skipCost} แต้ม** เพื่อข้ามโจทย์ข้อนี้ใช่ไหมครับ?\n` +
+                  `> - แต้มปัจจุบัน: **${totalPoints}** แต้ม\n` +
+                  `> - หักค่าข้าม: **-${skipCost}** แต้ม\n` +
+                  `> - คงเหลือหลังข้าม: **${remainingAfter}** แต้ม`,
+              },
+              { type: 14, spacing: 1, divider: false },
+              {
+                type: 1,
                 components: [
                   {
-                    type: 17,
-                    components: [
-                      {
-                        type: 10,
-                        content:
-                          `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว\n` +
-                          `> **เฉลย:** \`${skippedAnswer}\`\n` +
-                          `-# ข้ามโดย **${skipperName}** (หัก ${skipCost} แต้ม)`,
-                      },
-                    ],
+                    type: 2,
+                    style: 4,
+                    label: `ยืนยัน (-${skipCost} แต้ม)`,
+                    custom_id: `kuma_mg_skip_confirm:${session.gameId}:${session.messageId || ''}`,
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: 'ยกเลิก',
+                    custom_id: `kuma_mg_skip_cancel:${session.gameId}`,
                   },
                 ],
-              })
-            )
-            .catch(() => {});
-        }
-        if (session.audioMessageId) {
-          channel.messages.delete(session.audioMessageId).catch(() => {});
-        }
-
-        activeTenantSessions.delete(sessionKey);
-        if (supabase) {
-          Promise.resolve(
-            supabase
-              .from('tenant_minigame_active_sessions')
-              .delete()
-              .eq('guild_id', guildId)
-              .eq('channel_id', channel.id)
-          ).catch(() => {});
-        }
-
-        await safeRespond(interaction, {
-          flags: FLAG_V2 | MessageFlags.Ephemeral,
-          components: [
-            {
-              type: 17,
-              components: [
-                {
-                  type: 10,
-                  content: `### ⏭️︲ข้ามโจทย์เรียบร้อยแล้ว (หัก ${skipCost} แต้ม)\n> กำลังส่งโจทย์ข้อใหม่ลงในช่องครับ 🐻`,
-                },
-              ],
-            },
-          ],
-        });
-
-        await new Promise((r) => setTimeout(r, 700));
-        await spawnQuestion(client, channel, session.gameId, guildId, supabase);
-      } finally {
-        processingChannels.delete(sessionKey);
-      }
-      return;
+              },
+            ],
+          },
+        ],
+      });
     }
 
     // ── ปุ่มเรียงประโยค: เกม 13 (Sentence Builder) ───────────────
@@ -2653,7 +2986,9 @@ function setupKumaMinigames(client, supabase, options = {}) {
       }
 
       const selectedOption = session.questionData?.options?.[optIdx];
-      const isCorrect = selectedOption && String(selectedOption).trim().toLowerCase() === session.answer;
+      const isCorrect = gameId === 20
+        ? String(optIdx + 1) === String(session.answer || '').trim()
+        : selectedOption && String(selectedOption).trim().toLowerCase() === session.answer;
       const userId = user.id;
 
       // ── Global Wrong Cooldown Check ─────────────────────────────────

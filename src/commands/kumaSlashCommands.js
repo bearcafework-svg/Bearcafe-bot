@@ -24,6 +24,9 @@ const KUMA_GAME_NAMES = {
   15: "🚩︲ทายธงประเทศ",
   16: "🔢︲นับจำนวนอีโมจิ",
   17: "🧮︲แก้สมการ & ลำดับคณิต",
+  18: "📜︲ทายสำนวนไทย",
+  19: "📍︲ทายจังหวัดไทย",
+  20: "🎨︲ทายสีจากการผสม",
 };
 
 const AKARI_GAME_NAMES = KUMA_GAME_NAMES;
@@ -230,11 +233,39 @@ const KUMA_REVEAL_SLASH_COMMAND = {
 const KUMA_STORE_ALLOWED_GUILD_ID = "1493110432347459627";
 const KUMA_STORE_SLASH_COMMANDS = [];
 
+const KUMA_ANNOUNCE_SLASH_COMMAND = {
+  name: "ประกาศอัปเดต",
+  description: "ส่งประกาศอัปเดต/เกมใหม่ไปยังทุกเซิร์ฟเวอร์ (1 ห้องต่อเซิร์ฟเวอร์ — เฉพาะเจ้าของบอท)",
+  dm_permission: false,
+  default_member_permissions: "0",
+  options: [
+    {
+      name: "ข้อความ",
+      description: "ข้อความประกาศ (ใช้ \\n เพื่อขึ้นบรรทัดใหม่)",
+      type: 3, // STRING
+      required: true,
+    },
+    {
+      name: "หัวข้อ",
+      description: "หัวข้อประกาศ (ค่าเริ่มต้น: อัปเดตมินิเกมใหม่!)",
+      type: 3, // STRING
+      required: false,
+    },
+    {
+      name: "ทดสอบ",
+      description: "True = ดูจำนวนเซิร์ฟเวอร์และตัวอย่างก่อน (ค่าเริ่มต้น: True)",
+      type: 5, // BOOLEAN
+      required: false,
+    },
+  ],
+};
+
 module.exports = {
   KUMA_SLASH_COMMANDS,
   AKARI_SLASH_COMMANDS: KUMA_SLASH_COMMANDS,
   KUMA_CLEAR_SLASH_COMMAND,
   KUMA_REVEAL_SLASH_COMMAND,
+  KUMA_ANNOUNCE_SLASH_COMMAND,
   KUMA_STORE_SLASH_COMMANDS,
   SET_SLASH_COMMAND,
   KUMA_CLEAR_ALLOWED_GUILD_ID,

@@ -252,6 +252,22 @@ function buildSetupWizardPayload(guild, session) {
                 },
               ],
             },
+            ...(session.isPremium
+              ? [
+                  {
+                    type: 1,
+                    components: [
+                      {
+                        style: 3,
+                        type: 2,
+                        custom_id: "kuma_setupv2_select_all",
+                        label: `︲ติดตั้งเกมทั้งหมด (${WIZARD_GAMES_CATALOG.length} เกม)`,
+                        emoji: { ...KUMA_EMOJI_OBJECTS.CROWN },
+                      },
+                    ],
+                  },
+                ]
+              : []),
           ],
         },
       ],
@@ -582,6 +598,24 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
     });
   }
 
+  // ปุ่มลัด "ติดตั้งเกมทั้งหมด" (เฉพาะ Premium)
+  if (customId === "kuma_setupv2_select_all") {
+    const session = setupSessions.get(interaction.message.id);
+    if (!session || !session.isPremium) {
+      return interaction.reply(
+        buildKumaNoticeCard({
+          variant: "warning",
+          title: "ปุ่มนี้สำหรับเซิร์ฟเวอร์แผน Premium เท่านั้นครับ",
+          ephemeral: true,
+        })
+      );
+    }
+    session.selectedIds = new Set(WIZARD_GAMES_CATALOG.map((g) => g.id));
+    session.step = 2;
+    session.updatedAt = Date.now();
+    return interaction.update(buildSetupWizardPayload(guild, session));
+  }
+
   // เลือกจาก Dropdown ไปดูเกมอื่น (ephemeral -> แก้การ์ดหลักเดิม)
   if (customId.startsWith("kuma_setupv2_jump_select:")) {
     const msgId = customId.split(":")[1];
@@ -600,7 +634,7 @@ async function handleSetupV2Interaction(interaction, supabase, client) {
       return interaction.update(
         buildKumaNoticeCard({
           variant: "success",
-          title: "เลือกติดตั้งครบทั้ง 13 เกมแล้ว ข้ามไปหน้าเลือกหมวดหมู่ให้เรียบร้อยครับ",
+          title: `เลือกติดตั้งครบทั้ง ${WIZARD_GAMES_CATALOG.length} เกมแล้ว ข้ามไปหน้าเลือกหมวดหมู่ให้เรียบร้อยครับ`,
           ephemeral: false,
         })
       );
@@ -894,7 +928,7 @@ async function fetchGuildMinigameState(guild, supabase) {
   ]);
 
   const isPremium = Boolean(plan?.isPremium);
-  const maxGames = isPremium ? 14 : 5;
+  const maxGames = isPremium ? WIZARD_GAMES_CATALOG.length : 5;
   const currencyEmoji = storeConfig?.currency_emoji || KUMA_EMOJIS.STRAWBERRY;
   const rawCooldownStr = penaltyCfg?.cooldownStr || "10s";
   const cooldownDisplay = rawCooldownStr.endsWith("m")

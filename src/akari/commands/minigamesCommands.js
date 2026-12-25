@@ -160,7 +160,7 @@ const DEFAULT_ACCESSORY = {
 };
 
 const DEV_STAR_EMOJI_ID = "1212856675053346897";
-const DEVELOPER_CONTACT_URL = "https://discord.gg/EHHybsbHxD";
+const DEVELOPER_CONTACT_URL = "https://discord.gg/K6EZkuHfQC";
 
 const SUPPORT_ACCESSORY = {
   type: 2,
@@ -1006,7 +1006,7 @@ function buildPostSetupPayload(categoryName, createdChannels, isPremium, failedC
       name: "bearcafe_star",
       animated: false,
     },
-    url: "https://discord.gg/EHHybsbHxD",
+    url: "https://discord.gg/K6EZkuHfQC",
   });
 
   return {
@@ -1682,7 +1682,7 @@ function buildPremiumUpsellPayload() {
               {
                 type: 2,
                 style: 5,
-                url: "https://discord.gg/EHHybsbHxD",
+                url: "https://discord.gg/K6EZkuHfQC",
                 label: "︲สนใจปลดล็อคพรีเมี่ยม",
                 emoji: {
                   id: "1358584609087946867",

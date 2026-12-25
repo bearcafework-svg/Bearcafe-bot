@@ -120,7 +120,7 @@ function buildAnnouncementPayload(title, bodyText, ownerId = null) {
                   name: "bearface",
                   animated: true,
                 },
-                url: "https://discord.gg/EHHybsbHxD",
+                url: "https://discord.gg/K6EZkuHfQC",
               },
             ],
           },

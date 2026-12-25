@@ -147,7 +147,7 @@ const KUMA_ASSETS = Object.freeze({
     "https://cdn.discordapp.com/attachments/1566090110775328788/1566090183181598823/59_.png?ex=6ae746a4&is=6ae5f524&hm=2cabd14a51b04c031887d55ac6ec94a255e1aab5f90491775e6a5923819661ca&",
   DEFAULT_AVATAR_URL: "https://cdn.discordapp.com/embed/avatars/0.png",
   BOT_INVITE_URL: "https://discord.com/oauth2/authorize?client_id=1538896195253178409",
-  SUPPORT_SERVER_URL: "https://discord.gg/EHHybsbHxD",
+  SUPPORT_SERVER_URL: "https://discord.gg/K6EZkuHfQC",
   PREMIUM_CONTACT_URL: "https://discord.gg/2XqGPgYDN8",
   PROMOTE_DISCORD_URL: "https://bearcafe4commu.vercel.app/",
 });

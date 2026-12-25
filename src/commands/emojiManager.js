@@ -200,6 +200,9 @@ async function fetchWithCap(rawUrl, maxBytes, timeoutMs = 12000) {
       }
 
       if (!res.ok) {
+        if (res.status === 403 && res.headers.get("cf-mitigated") === "challenge") {
+          throw new Error("HTTP 403 (เว็บไซต์เปิด Cloudflare Challenge กันการดึงอัตโนมัติ กรุณาดาวน์โหลดไฟล์ .zip ในเบราว์เซอร์แล้วแนบผ่าน `/อิโมจิ zip:` แทนค่ะ)");
+        }
         throw new Error(`HTTP ${res.status}`);
       }
 
@@ -810,6 +813,41 @@ function setupEmojiManager() {
         content: "❌ บอทยังไม่มีสิทธิ์ **Manage Expressions (จัดการอิโมจิ)** ในเซิร์ฟเวอร์นี้ค่ะ",
         flags: MessageFlags.Ephemeral,
       });
+    }
+
+    // ทางลัด: แนบไฟล์ .zip แพ็กอิโมจิผ่าน /อิโมจิ zip:<file>
+    const zipAtt = interaction.options?.getAttachment?.("zip");
+    if (zipAtt) {
+      const fileName = String(zipAtt.name || "").toLowerCase();
+      if (!fileName.endsWith(".zip")) {
+        return interaction.reply({
+          content: "⚠️ กรุณาแนบไฟล์นามสกุล `.zip` เท่านั้นค่ะ",
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      if ((zipAtt.size || 0) > MAX_ZIP_BYTES) {
+        return interaction.reply({
+          content: `⚠️ ไฟล์ \`.zip\` มีขนาดเกิน ${(MAX_ZIP_BYTES / (1024 * 1024)).toFixed(0)} MB ค่ะ`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      if (!(await safeDeferReply(interaction, { flags: FLAG_V2, ephemeral: true }))) return;
+      try {
+        const zipBuf = await fetchWithCap(zipAtt.url, MAX_ZIP_BYTES, 20000);
+        const { entries, skipped } = extractImagesFromZip(zipBuf);
+        if (entries.length === 0) {
+          return safeEditReply(interaction, {
+            flags: FLAG_V2,
+            components: [{ type: 17, components: [{ type: 10, content: "⚠️ ไม่พบไฟล์รูปภาพอิโมจิที่ขนาดไม่เกิน 256 KB ในไฟล์ `.zip` นี้ค่ะ" }] }],
+          });
+        }
+        return await runBatchCreate(interaction, interaction.guild, entries, skipped);
+      } catch (err) {
+        return safeEditReply(interaction, {
+          flags: FLAG_V2,
+          components: [{ type: 17, components: [{ type: 10, content: `❌ ไม่สามารถอ่านไฟล์ \`.zip\` นี้ได้: ${err.message}` }] }],
+        });
+      }
     }
 
     const sessionId = `${interaction.user.id}_${Date.now()}`;

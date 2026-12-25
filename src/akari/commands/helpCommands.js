@@ -89,7 +89,7 @@ function buildHelpPayload(client, guild = null) {
                   name: "discordclyde",
                   animated: false,
                 },
-                url: "https://discord.gg/EHHybsbHxD",
+                url: "https://discord.gg/K6EZkuHfQC",
               },
               {
                 type: 2,

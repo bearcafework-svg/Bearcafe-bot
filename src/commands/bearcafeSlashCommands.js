@@ -518,9 +518,17 @@ const BEARCAFE_SLASH_COMMANDS = [
   // 26. /อิโมจิ (Server Emoji Manager - Single Guild High Security)
   {
     name: "อิโมจิ",
-    description: "จัดการอิโมจิเซิร์ฟเวอร์ (แอดจาก emoji.gg / คัดลอก / ลบอิโมจิ)",
+    description: "จัดการอิโมจิเซิร์ฟเวอร์ (แอดจาก .zip / ลิงก์ / คัดลอก / ลบอิโมจิ)",
     defaultMemberPermissions: PermissionFlagsBits.ManageEmojisAndStickers,
     dmPermission: false,
+    options: [
+      {
+        name: "zip",
+        description: "แนบไฟล์ .zip แพ็กอิโมจิ (เช่นที่โหลดจาก emoji.gg) เพื่อแอดรวดเดียว",
+        type: ApplicationCommandOptionType.Attachment,
+        required: false,
+      },
+    ],
   },
 
   // 27. /จัดการปุ่มต้อนรับ (Welcome Link Buttons Manager)

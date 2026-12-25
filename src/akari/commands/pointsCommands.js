@@ -566,7 +566,7 @@ async function handleManagePointsCommand(interaction, supabase) {
                   name: "discordclyde",
                   animated: false,
                 },
-                url: "https://discord.gg/EHHybsbHxD",
+                url: "https://discord.gg/K6EZkuHfQC",
               },
             },
           ],

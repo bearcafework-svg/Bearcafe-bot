@@ -1471,7 +1471,7 @@ async function spawnQuestion(client, channel, gameId, guildId, supabase, _ttsRet
                       name: "bearcafe_star",
                       animated: false,
                     },
-                    url: "https://discord.gg/EHHybsbHxD",
+                    url: "https://discord.gg/K6EZkuHfQC",
                   },
                 ],
               },

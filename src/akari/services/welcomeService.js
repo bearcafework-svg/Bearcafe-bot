@@ -18,7 +18,7 @@ const DEV_STAR_EMOJI_ID = "1212856675053346897";
 const BANNER_URL =
   "https://cdn.discordapp.com/attachments/1565840974737973428/1579484854075129988/kumaonDiscord.png?ex=6b180166&is=6b16afe6&hm=62a954c16afd5254a301dc0f4431de10d8800606058d5d28b6ea9914b508807b&";
 const BOT_INVITE_URL = "https://discord.com/oauth2/authorize?client_id=1538896195253178409";
-const DEVELOPER_CONTACT_URL = "https://discord.gg/EHHybsbHxD";
+const DEVELOPER_CONTACT_URL = "https://discord.gg/K6EZkuHfQC";
 
 // แคชสำหรับป้องกันการส่งข้อความต้อนรับซ้ำซ้อนกรณี Discord ยิง guildCreate ซ้ำ
 const welcomedGuilds = new Set();
@@ -70,7 +70,7 @@ function buildWelcomePayload(guild, client, inviterId = null) {
               {
                 type: 2,
                 style: 5,
-                url: "https://discord.gg/EHHybsbHxD",
+                url: "https://discord.gg/K6EZkuHfQC",
                 label: "︲ติดตามข่าวสาร",
                 emoji: {
                   id: "1566469689188556821",

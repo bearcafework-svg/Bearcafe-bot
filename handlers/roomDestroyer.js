@@ -2,11 +2,12 @@
 // handlers/roomDestroyer.js — จัดการการลบห้องและนับถอยหลัง VIP
 // ===================================================
 
-const { PermissionFlagsBits } = require("discord.js");
-const { deleteRoom, setRoomEmpty, getAllRooms, getRoom } = require("../state/redisClient");
+const { ChannelType, PermissionFlagsBits } = require("discord.js");
+const { deleteRoom, setRoomEmpty, getAllRooms, getRoom, saveRoom } = require("../state/redisClient");
 const { isSeparatorChannel, isLobbyChannel } = require("../utils/zoneResolver");
 const { safeDeleteChannel } = require("../utils/discordSafety");
 const {
+  syncVipRoomToDatabase,
   updateVipRoomEmptyStateInDatabase,
   removeVipRoomFromDatabase,
 } = require("../src/services/vipRoomService");
@@ -202,33 +203,111 @@ async function destroyRoom(guild, channelId, force = false) {
 }
 
 /**
+ * กู้คืนห้อง VIP ที่หลุดออกจาก Redis / vip_active_rooms โดยสแกนจาก Category จริงบน Discord
+ */
+async function reconcileOrphanedVipRooms(client, rooms) {
+  const guild = client.guilds.cache.get(config.bearCafeGuildId) || client.guilds.cache.first();
+  if (!guild) return;
+
+  const botId = client.user?.id;
+  const now = Date.now();
+
+  for (const ch of guild.channels.cache.values()) {
+    if (ch.type !== ChannelType.GuildVoice) continue;
+    if (rooms[ch.id]) continue;
+    if (isLobbyChannel(ch.id) || isSeparatorChannel(ch.id)) continue;
+
+    const inInactive = ch.parentId === VIP_INACTIVE_CATEGORY_ID;
+    const inActive = ch.parentId === VIP_ACTIVE_CATEGORY_ID;
+    if (!inInactive && !inActive) continue;
+
+    // หา ownerId จาก Member PermissionOverwrite ที่มีสิทธิ์ ManageChannels
+    let ownerId = null;
+    if (ch.permissionOverwrites?.cache) {
+      for (const [id, ow] of ch.permissionOverwrites.cache) {
+        if (ow.type === 1 && id !== botId && ow.allow?.has(PermissionFlagsBits.ManageChannels)) {
+          ownerId = id;
+          break;
+        }
+      }
+    }
+
+    // ในโซน Active ให้กู้เฉพาะห้องที่มี ownerId แบบห้อง VIP เท่านั้น (ไม่ยุ่งห้องทั่วไป)
+    if (inActive && !ownerId) continue;
+
+    const nonBotCount = ch.members ? ch.members.filter((m) => !m.user?.bot).size : 0;
+    const restoredEmptyAt = nonBotCount === 0 ? now : null;
+    const restoredRoom = {
+      channelId: ch.id,
+      guildId: guild.id,
+      zoneId: "vip",
+      ownerId: ownerId || "",
+      createdAt: ch.createdTimestamp || now,
+      emptyAt: restoredEmptyAt,
+      needsOwnerPanel: inInactive,
+    };
+
+    await saveRoom(ch.id, restoredRoom).catch(() => {});
+    syncVipRoomToDatabase(ch.id, {
+      ownerId: ownerId || "",
+      guildId: guild.id,
+      channelName: ch.name,
+      emptyAt: restoredEmptyAt,
+    }).catch(() => {});
+
+    rooms[ch.id] = restoredRoom;
+    console.log(`🔄 [VIP Reconcile] กู้คืนห้อง VIP "${ch.name}" (${ch.id}) กลับเข้าระบบแล้ว (คนในห้อง: ${nonBotCount})`);
+  }
+}
+
+/**
  * ตรวจสอบห้อง VIP ที่ว่างอยู่ทั้งหมดเพื่ออัปเดต Voice Status หรือลบเมื่อครบ 24 ชั่วโมง
  * รันเป็นรอบ Background Loop ทุก 1 นาที
  */
 async function checkVipRoomsExpiry(client) {
   try {
+    if (!client.guilds?.cache?.size) return;
+
     const rooms = await getAllRooms();
+    await reconcileOrphanedVipRooms(client, rooms);
     const now = Date.now();
 
     for (const [channelId, room] of Object.entries(rooms)) {
       if (room.zoneId !== "vip") continue;
 
-      // ค้นหาห้องใน Guilds ทั้งหมดของ Client (ค้นหาใน Cache ก่อน และ Fetch สำรองหากยังไม่โหลด Cache)
+      // ค้นหาห้องใน Guilds ทั้งหมดของ Client (ลบออกจาก DB เฉพาะเมื่อยืนยันว่าเป็น 10003 Unknown Channel เท่านั้น)
       let channel = null;
       let guild = null;
+      let confirmedMissing = false;
+
       for (const g of client.guilds.cache.values()) {
-        channel = g.channels.cache.get(channelId)
-          || (g.channels.fetch ? await g.channels.fetch(channelId).catch(() => null) : null);
-        if (channel) {
+        const cached = g.channels.cache.get(channelId);
+        if (cached) {
+          channel = cached;
           guild = g;
           break;
+        }
+        if (g.channels.fetch) {
+          try {
+            const fetched = await g.channels.fetch(channelId);
+            if (fetched) {
+              channel = fetched;
+              guild = g;
+              break;
+            }
+          } catch (fetchErr) {
+            if (fetchErr?.code === 10003) {
+              confirmedMissing = true;
+            }
+          }
         }
       }
 
       if (!channel) {
-        await deleteRoom(channelId);
-        const { removeVipRoomFromDatabase } = require("../src/services/vipRoomService");
-        removeVipRoomFromDatabase(channelId).catch(() => {});
+        if (confirmedMissing) {
+          await deleteRoom(channelId);
+          removeVipRoomFromDatabase(channelId).catch(() => {});
+        }
         continue;
       }
 

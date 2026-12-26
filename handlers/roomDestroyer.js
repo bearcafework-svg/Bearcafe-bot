@@ -203,7 +203,8 @@ async function destroyRoom(guild, channelId, force = false) {
 }
 
 /**
- * กู้คืนห้อง VIP ที่หลุดออกจาก Redis / vip_active_rooms โดยสแกนจาก Category จริงบน Discord
+ * กู้คืนห้อง VIP ที่หลุดออกจาก Redis / vip_active_rooms (หรือมี ownerId ว่าง)
+ * โดยจับคู่กับตาราง smart_room_presets (zone_id = 'vip') และ Member Overwrites บน Discord
  */
 async function reconcileOrphanedVipRooms(client, rooms) {
   const guild = client.guilds.cache.get(config.bearCafeGuildId) || client.guilds.cache.first();
@@ -211,52 +212,120 @@ async function reconcileOrphanedVipRooms(client, rooms) {
 
   const botId = client.user?.id;
   const now = Date.now();
+  const candidates = [];
 
   for (const ch of guild.channels.cache.values()) {
     if (ch.type !== ChannelType.GuildVoice) continue;
-    if (rooms[ch.id]) continue;
     if (isLobbyChannel(ch.id) || isSeparatorChannel(ch.id)) continue;
 
     const inInactive = ch.parentId === VIP_INACTIVE_CATEGORY_ID;
     const inActive = ch.parentId === VIP_ACTIVE_CATEGORY_ID;
     if (!inInactive && !inActive) continue;
 
-    // หา ownerId จาก Member PermissionOverwrite ที่มีสิทธิ์ ManageChannels
-    let ownerId = null;
-    if (ch.permissionOverwrites?.cache) {
+    const existing = rooms[ch.id];
+    const missingOwner = existing && existing.zoneId === "vip" && !/^\d{17,20}$/.test(String(existing.ownerId || ""));
+    if (existing && !missingOwner) continue;
+
+    candidates.push({ ch, inInactive, inActive, existing });
+  }
+
+  if (candidates.length === 0) return;
+
+  // โหลด VIP presets จาก Supabase เฉพาะเมื่อพบห้องที่ต้องกู้คืน/ซ่อม ownerId เท่านั้น
+  let vipPresets = [];
+  try {
+    const { getSupabaseClient } = require("../src/services/supabaseClient");
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { data } = await sb
+        .from("smart_room_presets")
+        .select("owner_id, room_name, user_limit, locked, hidden, trusted_user_ids, blocked_user_ids, image_url")
+        .eq("zone_id", "vip");
+      vipPresets = data || [];
+    }
+  } catch (err) {
+    console.warn("[VIP Reconcile] Failed to fetch smart_room_presets:", err.message);
+  }
+
+  const presetByName = new Map();
+  const presetByOwner = new Map();
+  for (const p of vipPresets) {
+    if (p.owner_id) presetByOwner.set(String(p.owner_id), p);
+    if (p.room_name) presetByName.set(String(p.room_name).trim(), p);
+  }
+
+  for (const { ch, inInactive, inActive, existing } of candidates) {
+    let matchedPreset = presetByName.get(String(ch.name || "").trim()) || null;
+    let ownerId = matchedPreset?.owner_id ? String(matchedPreset.owner_id) : null;
+
+    // หา ownerId จาก Member Overwrites (เจ้าของห้อง VIP มีสิทธิ์ Speak/SendMessages/MoveMembers ต่างจาก trusted ที่มีแค่ ViewChannel+Connect)
+    if (!ownerId && ch.permissionOverwrites?.cache) {
       for (const [id, ow] of ch.permissionOverwrites.cache) {
-        if (ow.type === 1 && id !== botId && ow.allow?.has(PermissionFlagsBits.ManageChannels)) {
+        if (ow.type !== 1 || id === botId) continue;
+        const isOwnerPerm =
+          ow.allow?.has(PermissionFlagsBits.ManageChannels) ||
+          ow.allow?.has(PermissionFlagsBits.MoveMembers) ||
+          ow.allow?.has(PermissionFlagsBits.Speak) ||
+          ow.allow?.has(PermissionFlagsBits.SendMessages);
+        if (isOwnerPerm) {
           ownerId = id;
+          if (!matchedPreset && presetByOwner.has(id)) matchedPreset = presetByOwner.get(id);
           break;
         }
       }
     }
 
-    // ในโซน Active ให้กู้เฉพาะห้องที่มี ownerId แบบห้อง VIP เท่านั้น (ไม่ยุ่งห้องทั่วไป)
-    if (inActive && !ownerId) continue;
+    // fallback: เช็ก member overwrite ที่ตรงกับ owner_id ใน smart_room_presets
+    if (!ownerId && ch.permissionOverwrites?.cache) {
+      for (const [id, ow] of ch.permissionOverwrites.cache) {
+        if (ow.type === 1 && id !== botId && presetByOwner.has(id)) {
+          ownerId = id;
+          matchedPreset = presetByOwner.get(id);
+          break;
+        }
+      }
+    }
+
+    // ในโซน Active ให้กู้เฉพาะห้องที่ยืนยันได้ว่าเป็นห้อง VIP เท่านั้น (ไม่ยุ่งห้องทั่วไป)
+    if (inActive && !ownerId && !matchedPreset) continue;
 
     const nonBotCount = ch.members ? ch.members.filter((m) => !m.user?.bot).size : 0;
-    const restoredEmptyAt = nonBotCount === 0 ? now : null;
+    const restoredEmptyAt = existing?.emptyAt ?? (nonBotCount === 0 ? now : null);
+    const restoredSettings = matchedPreset
+      ? {
+          locked: Boolean(matchedPreset.locked),
+          hidden: Boolean(matchedPreset.hidden),
+          limit: Number.isInteger(matchedPreset.user_limit) ? matchedPreset.user_limit : 0,
+          trustedUserIds: Array.isArray(matchedPreset.trusted_user_ids) ? matchedPreset.trusted_user_ids : [],
+          blockedUserIds: Array.isArray(matchedPreset.blocked_user_ids) ? matchedPreset.blocked_user_ids : [],
+          imageUrl: matchedPreset.image_url || null,
+        }
+      : existing?.settings;
+
     const restoredRoom = {
+      ...(existing || {}),
       channelId: ch.id,
       guildId: guild.id,
       zoneId: "vip",
-      ownerId: ownerId || "",
-      createdAt: ch.createdTimestamp || now,
+      ownerId: ownerId || null,
+      createdAt: existing?.createdAt || ch.createdTimestamp || now,
       emptyAt: restoredEmptyAt,
-      needsOwnerPanel: inInactive,
+      needsOwnerPanel: existing?.needsOwnerPanel ?? inInactive,
+      ...(restoredSettings ? { settings: restoredSettings } : {}),
     };
 
     await saveRoom(ch.id, restoredRoom).catch(() => {});
-    syncVipRoomToDatabase(ch.id, {
-      ownerId: ownerId || "",
-      guildId: guild.id,
-      channelName: ch.name,
-      emptyAt: restoredEmptyAt,
-    }).catch(() => {});
+    if (ownerId) {
+      syncVipRoomToDatabase(ch.id, {
+        ownerId,
+        guildId: guild.id,
+        channelName: ch.name,
+        emptyAt: restoredEmptyAt,
+      }).catch(() => {});
+    }
 
     rooms[ch.id] = restoredRoom;
-    console.log(`🔄 [VIP Reconcile] กู้คืนห้อง VIP "${ch.name}" (${ch.id}) กลับเข้าระบบแล้ว (คนในห้อง: ${nonBotCount})`);
+    console.log(`🔄 [VIP Reconcile] กู้คืน/ซ่อมห้อง VIP "${ch.name}" (${ch.id}) owner=${ownerId || "unknown"} (คนในห้อง: ${nonBotCount})`);
   }
 }
 

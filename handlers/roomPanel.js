@@ -1568,11 +1568,13 @@ function getDefaultRoomOverwrites(channel, room, settings) {
     ],
   });
 
-  overwrites.set(room.ownerId, {
-    id: room.ownerId,
-    type: OverwriteType.Member,
-    allow: ownerAllowPermissions(),
-  });
+  if (typeof room.ownerId === "string" && /^\d{17,20}$/.test(room.ownerId)) {
+    overwrites.set(room.ownerId, {
+      id: room.ownerId,
+      type: OverwriteType.Member,
+      allow: ownerAllowPermissions(),
+    });
+  }
 
   const trustedIds = (settings.trustedUserIds || []).filter(id => typeof id === "string" && /^\d{17,20}$/.test(id));
   for (const userId of trustedIds) {
@@ -1638,11 +1640,13 @@ function getVipRoomOverwrites(channel, room, settings) {
     });
   }
 
-  overwrites.push({
-    id: room.ownerId,
-    type: OverwriteType.Member,
-    allow: vipOwnerAllowPermissions(),
-  });
+  if (typeof room.ownerId === "string" && /^\d{17,20}$/.test(room.ownerId)) {
+    overwrites.push({
+      id: room.ownerId,
+      type: OverwriteType.Member,
+      allow: vipOwnerAllowPermissions(),
+    });
+  }
 
   const trustedIds = (settings.trustedUserIds || []).filter(id => typeof id === "string" && /^\d{17,20}$/.test(id));
   for (const userId of trustedIds) {

@@ -20,7 +20,7 @@ let codeCache = {
   fetchingPromise: null,
 };
 
-const redeemingLocks = new Set(); // `${userId}:${codeId}`
+const redeemingLocks = new Set(); // `${userId}:${code}`
 
 function isBlacklisted(member) {
   const list = Array.isArray(sharedSettings.role_blacklist) ? sharedSettings.role_blacklist : [];
@@ -72,7 +72,7 @@ async function getEnabledCodesMap(supabase, forceRefresh = false) {
     try {
       const { data, error } = await supabase
         .from("redeem_codes")
-        .select("id, code, reward_type, points, gacha_coins, role_id, max_uses, used_count, is_enabled, start_at, end_at, channel_id, reply_message, reaction_emoji")
+        .select("code, reward_type, points, gacha_coins, role_id, max_uses, used_count, is_enabled, start_at, end_at, channel_id, reply_message, reaction_emoji")
         .eq("is_enabled", true);
 
       if (error) {
@@ -133,7 +133,7 @@ function setupChatRedeem(client) {
       if (cachedCode.max_uses && cachedCode.max_uses > 0 && (cachedCode.used_count ?? 0) >= cachedCode.max_uses) return;
 
       const userId = message.author.id;
-      const lockKey = `${userId}:${cachedCode.id}`;
+      const lockKey = `${userId}:${cachedCode.code}`;
       if (redeemingLocks.has(lockKey)) return;
       redeemingLocks.add(lockKey);
 
@@ -141,8 +141,8 @@ function setupChatRedeem(client) {
         // 1. ดึงข้อมูลโค้ดล่าสุดจาก DB เพื่อความแม่นยำของสถานะและโควตา
         const { data: codeData, error: codeErr } = await supabase
           .from("redeem_codes")
-          .select("id, code, reward_type, points, gacha_coins, role_id, max_uses, used_count, is_enabled, start_at, end_at, channel_id, reply_message, reaction_emoji")
-          .eq("id", cachedCode.id)
+          .select("code, reward_type, points, gacha_coins, role_id, max_uses, used_count, is_enabled, start_at, end_at, channel_id, reply_message, reaction_emoji")
+          .eq("code", cachedCode.code)
           .maybeSingle();
 
         if (codeErr || !codeData || !codeData.is_enabled) return;
@@ -168,9 +168,9 @@ function setupChatRedeem(client) {
           const { data: updatedCode, error: quotaErr } = await supabase
             .from("redeem_codes")
             .update({ used_count: (codeData.used_count ?? 0) + 1 })
-            .eq("id", codeData.id)
+            .eq("code", codeData.code)
             .or(`used_count.is.null,used_count.lt.${codeData.max_uses}`)
-            .select("id")
+            .select("code")
             .maybeSingle();
 
           if (quotaErr || !updatedCode) return;
@@ -178,7 +178,7 @@ function setupChatRedeem(client) {
           await supabase
             .from("redeem_codes")
             .update({ used_count: (codeData.used_count ?? 0) + 1 })
-            .eq("id", codeData.id);
+            .eq("code", codeData.code);
         }
 
         // อัปเดต used_count ในแคช

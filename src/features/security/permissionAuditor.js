@@ -10,9 +10,11 @@ const logger = require("../../../utils/logger");
  */
 async function auditGuildPermissions(guild) {
   try {
-    const me = await guild.members.fetchMe();
-    const highestBotRole = me.roles.highest;
     const roles = await guild.roles.fetch();
+    const me = await guild.members.fetchMe();
+    const highestBotRole = me?.roles?.highest || guild.roles.everyone;
+    const highestBotRoleName = highestBotRole?.name || "unknown";
+    const highestBotRolePos = highestBotRole?.position ?? 0;
 
     const dangerousRoles = roles.filter((role) => {
       if (role.id === guild.id || role.managed) return false;
@@ -26,12 +28,12 @@ async function auditGuildPermissions(guild) {
     });
 
     logger.info(
-      `[permissionAuditor] Guild ${guild.name}: Bot Highest Role: "${highestBotRole.name}" (Pos: ${highestBotRole.position}). Found ${dangerousRoles.size} roles with elevated permissions.`
+      `[permissionAuditor] Guild ${guild.name}: Bot Highest Role: "${highestBotRoleName}" (Pos: ${highestBotRolePos}). Found ${dangerousRoles.size} roles with elevated permissions.`
     );
 
     return {
-      highestBotRoleName: highestBotRole.name,
-      highestBotRolePos: highestBotRole.position,
+      highestBotRoleName,
+      highestBotRolePos,
       dangerousRoleCount: dangerousRoles.size,
       dangerousRoleNames: dangerousRoles.map((r) => r.name),
     };

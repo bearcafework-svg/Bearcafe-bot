@@ -86,11 +86,13 @@ const THAI_MAIN_KEYBOARD = {
     [{ text: '📊 สถานะบอท' }, { text: '🩺 เช็กสุขภาพ' }],
     [{ text: '📈 สถิติวันนี้' }, { text: '📜 ดูล็อก' }],
     [{ text: '🔕 ปิดเสียง 15 นาที' }, { text: '🔔 เปิดเสียง' }],
-    [{ text: '🔄 รีสตาร์ทบอท' }],
+    [{ text: '📣 สถานะข่าวสาร' }, { text: '🔄 รีสตาร์ทบอท' }],
   ],
   resize_keyboard: true,
   is_persistent: true,
 };
+
+const ANNOUNCE_PROGRESS_PATH = path.join(__dirname, '../data/kuma-announce-progress.json');
 
 // ─── Helpers ────────────────────────────────────────────────
 function nowThai() {
@@ -510,6 +512,52 @@ async function handleLogsFetch(appName, stream = 'err') {
   }
 }
 
+async function handleAnnounceProgressCommand() {
+  try {
+    if (!fs.existsSync(ANNOUNCE_PROGRESS_PATH)) {
+      await sendTelegram(
+        `📣 <b>ความคืบหน้าการส่งข่าวสาร (Kuma Announce)</b>\n` +
+        `<i>ยังไม่มีประวัติการส่งข่าวสารในระบบค่ะ</i>\n` +
+        `⏰ <i>${nowThai()}</i>`,
+        {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🔄 รีเฟรช', callback_data: 'announce_refresh' }]],
+          },
+        }
+      );
+      return;
+    }
+
+    const raw = fs.readFileSync(ANNOUNCE_PROGRESS_PATH, 'utf8');
+    const st = JSON.parse(raw);
+    const total = Number(st.total || 0);
+    const done = Number(st.done || 0);
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
+    const filled = Math.round(pct / 10);
+    const bar = `${'█'.repeat(filled)}${'░'.repeat(Math.max(0, 10 - filled))}`;
+    const statusLabel = st.status === 'running' ? '🚀 กำลังส่งข่าวสาร...' : '✅ ส่งข่าวสารเสร็จสิ้น';
+
+    await sendTelegram(
+      `📣 <b>ความคืบหน้าการส่งข่าวสาร (Kuma Announce)</b>\n` +
+      `สถานะ: <b>${statusLabel}</b>\n` +
+      `หัวข้อ: <code>${escapeHtml(st.title || '-')}</code>\n\n` +
+      `ความคืบหน้า: <code>[${bar}] ${pct}%</code> (<b>${done}/${total}</b> เซิร์ฟเวอร์)\n` +
+      `• เซิร์ฟเวอร์ทั้งหมด: <b>${Number(st.allGuildCount || total)}</b>\n` +
+      `• ✅ ส่งสำเร็จ: <b>${Number(st.sent || 0)}</b>\n` +
+      `• ❌ ล้มเหลว: <b>${Number(st.failed || 0)}</b>\n` +
+      `• ⏭️ ข้าม (ขาดสิทธิ์): <b>${Number(st.unsendableCount || 0)}</b>\n\n` +
+      `🕒 เริ่มส่ง: <i>${escapeHtml(st.startedAt || '-')}</i> | อัปเดตล่าสุด: <i>${escapeHtml(st.updatedAt || '-')}</i>`,
+      {
+        reply_markup: {
+          inline_keyboard: [[{ text: '🔄 รีเฟรชความคืบหน้า', callback_data: 'announce_refresh' }]],
+        },
+      }
+    );
+  } catch (err) {
+    await sendTelegram(`❌ อ่านสถานะการส่งข่าวสารไม่สำเร็จ: <code>${escapeHtml(err.message)}</code>`);
+  }
+}
+
 async function handleRestartMenu() {
   await sendTelegram('🔄 <b>เลือกบอทที่ต้องการรีสตาร์ท:</b>', {
     reply_markup: {
@@ -613,6 +661,11 @@ async function processTelegramUpdate(update) {
       return;
     }
 
+    if (data === 'announce_refresh') {
+      await handleAnnounceProgressCommand();
+      return;
+    }
+
     if (data === 'restart_cancel') {
       await sendTelegram('❎ ยกเลิกการรีสตาร์ทแล้วค่ะ');
       return;
@@ -648,6 +701,11 @@ async function processTelegramUpdate(update) {
   // สถิติ
   if (raw === '📈 สถิติวันนี้' || ['/stats', 'สถิติ', 'สถิติวันนี้'].includes(first)) {
     return handleStatsCommand();
+  }
+
+  // ความคืบหน้าการส่งข่าวสาร
+  if (raw === '📣 สถานะข่าวสาร' || ['/announce', '/news', 'ข่าวสาร', 'สถานะข่าวสาร', 'ความคืบหน้า'].includes(first)) {
+    return handleAnnounceProgressCommand();
   }
 
   // ดูล็อก

@@ -2066,16 +2066,21 @@ function setupKumaMinigames(client, supabase, options = {}) {
   // ── Interaction handler: Choice Buttons, Hint, Skip, Leaderboard ──────
   client.on('interactionCreate', async (interaction) => {
     if ((!interaction.isButton() && !interaction.isStringSelectMenu()) || !interaction.guild) return;
-    const { customId, guild, channel, user } = interaction;
+    const { customId, guild, user } = interaction;
+    const channelId = interaction.channel?.id || interaction.channelId;
+    if (!channelId) return;
 
     if (!customId.startsWith('akari_mg_') && !customId.startsWith('kuma_mg_') && !customId.startsWith('mg_opt_')) return;
+
+    const channel = interaction.channel || await guild.channels.fetch(channelId).catch(() => null);
+    if (!channel) return;
 
     const normalizedId = customId.startsWith('akari_mg_')
       ? customId.replace('akari_mg_', 'kuma_mg_')
       : customId;
 
     const guildId = guild.id;
-    const sessionKey = `${guildId}:${channel.id}`;
+    const sessionKey = `${guildId}:${channelId}`;
     let session = activeTenantSessions.get(sessionKey);
 
     // ── ปุ่ม Leaderboard ──────────────────────────────────────

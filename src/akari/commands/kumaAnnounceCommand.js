@@ -5,7 +5,21 @@
 // - โหมดทดสอบ (ทดสอบ: True) มีปุ่ม ยืนยันส่งจริงทันที / สลับแจ้ง Telegram / ยกเลิก
 // - ติดตามความคืบหน้าผ่าน Telegram (ส่ง 1 ข้อความแล้วแก้ไขความคืบหน้าอัตโนมัติ)
 
+const fs = require("fs");
+const path = require("path");
 const { MessageFlags, PermissionFlagsBits, ChannelType } = require("discord.js");
+
+const PROGRESS_STATE_PATH = path.join(__dirname, "../../../data/kuma-announce-progress.json");
+
+function saveAnnounceProgressState(state) {
+  try {
+    const dir = path.dirname(PROGRESS_STATE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(PROGRESS_STATE_PATH, JSON.stringify(state, null, 2), "utf8");
+  } catch (err) {
+    console.warn("[kumaAnnounce] Failed to save progress state:", err.message);
+  }
+}
 
 const FLAG_V2 = MessageFlags.IsComponentsV2 || 32768;
 const BEAR_EMOJI = "<a:bearface:1578424936374992998>";
@@ -275,6 +289,22 @@ async function runBroadcast({ interaction, supabase, client, title, message, ima
 
   let tgMsgId = null;
   const startedAt = new Date().toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour12: false });
+  const startedAtIso = new Date().toISOString();
+
+  saveAnnounceProgressState({
+    status: total === 0 ? "completed" : "running",
+    title,
+    done: 0,
+    total,
+    allGuildCount,
+    sent: 0,
+    failed: 0,
+    unsendableCount,
+    startedAt,
+    startedAtIso,
+    updatedAt: startedAt,
+    updatedAtIso: startedAtIso,
+  });
 
   if (notifyTelegram && hasTelegramConfig()) {
     tgMsgId = await sendTelegramMessage(
@@ -301,6 +331,24 @@ async function runBroadcast({ interaction, supabase, client, title, message, ima
     }
 
     const done = i + 1;
+    if (done % 3 === 0 || done === total) {
+      const nowTime = new Date().toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour12: false });
+      saveAnnounceProgressState({
+        status: done === total ? "completed" : "running",
+        title,
+        done,
+        total,
+        allGuildCount,
+        sent,
+        failed,
+        unsendableCount,
+        startedAt,
+        startedAtIso,
+        updatedAt: nowTime,
+        updatedAtIso: new Date().toISOString(),
+      });
+    }
+
     if (tgMsgId && (done % 5 === 0 || done === total)) {
       const pct = total > 0 ? Math.round((done / total) * 100) : 100;
       const statusText = done === total ? "✅ ส่งประกาศเสร็จสิ้น" : "📣 [Kuma Announce] กำลังส่งประกาศ...";

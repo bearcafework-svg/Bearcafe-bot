@@ -177,7 +177,7 @@ const autocompleteRoutes = new Map([
   ["item", (i) => handleItemAutocomplete(i, kumaSupabase)],
 ]);
 
-const { handleKumaAnnounceCommand } = require("./src/akari/commands/kumaAnnounceCommand");
+const { handleKumaAnnounceCommand, handleKumaAnnounceButton } = require("./src/akari/commands/kumaAnnounceCommand");
 const slashCommandRoutes = new Map([
   ["ติดตั้งเกม", (i) => handleSetupGamesV2(i, kumaSupabase)],
   ["setup-games", (i) => handleSetupGamesV2(i, kumaSupabase)],
@@ -233,6 +233,7 @@ const slashCommandRoutes = new Map([
 
 const buttonRoutes = [
   { match: (id) => id.startsWith("kuma_setupv2_"), run: (i) => handleSetupV2Interaction(i, kumaSupabase, client) },
+  { match: (id) => id.startsWith("kuma_ann_"), run: (i) => handleKumaAnnounceButton(i, kumaSupabase, client) },
   { match: (id) => id.startsWith("kuma_setv2_"), run: (i) => handleSettingV2Interaction(i, kumaSupabase, client) },
   {
     match: (id) =>

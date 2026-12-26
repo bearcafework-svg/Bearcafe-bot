@@ -252,8 +252,14 @@ const KUMA_ANNOUNCE_SLASH_COMMAND = {
       required: false,
     },
     {
+      name: "รูปภาพ",
+      description: "แนบรูปภาพประกอบประกาศ (ไม่บังคับ)",
+      type: 11, // ATTACHMENT
+      required: false,
+    },
+    {
       name: "ทดสอบ",
-      description: "True = ดูจำนวนเซิร์ฟเวอร์และตัวอย่างก่อน (ค่าเริ่มต้น: True)",
+      description: "True = ดูตัวอย่างและกดยืนยันส่งทีหลังได้ทันที (ค่าเริ่มต้น: True)",
       type: 5, // BOOLEAN
       required: false,
     },

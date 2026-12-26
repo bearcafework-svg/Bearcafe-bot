@@ -140,6 +140,7 @@ setupFeature("aiAssistant", "./src/features/ai", "setupAI", ["GEMINI_API_KEY"]);
 setupFeature("bearCafeActivitySync", "./src/features/bearCafeActivitySync", "setupBearCafeActivitySync", supabaseEnvKeys);
 setupFeature("loyKrathong", "./src/features/loyKrathong", "setupLoyKrathong", supabaseEnvKeys);
 setupFeature("matchmaking", "./src/features/matchmaking", "setupMatchmaking", supabaseEnvKeys);
+setupFeature("chatRedeem", "./src/features/chatRedeem", "setupChatRedeem", supabaseEnvKeys);
 
 function setupFeature(name, modulePath, setupName, requiredEnv = []) {
   // 🛡️ ป้องกันบอทหลักโหลดระบบฮีลใจและคำสั่ง Dev-only

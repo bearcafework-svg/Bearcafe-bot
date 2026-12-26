@@ -2,7 +2,7 @@
 // Business Logic และ Database Service สำหรับระบบหมีโยนเหรียญ
 
 const { getSupabaseClient } = require("../../services/supabaseClient");
-const { sendRollLogWebhook } = require("./coinGachaWebhook");
+const { sendRollLogWebhook, sendRollLogBatchWebhook } = require("./coinGachaWebhook");
 const { ROLL_COOLDOWN_MS, ROLE_DUPLICATE_POINTS } = require("./coinGachaConfig");
 const { addPointsWithCap } = require("../../utils/pointManager");
 
@@ -346,18 +346,18 @@ async function executeCoinRollMulti(user, member, count = 5) {
       }
     }
 
-    // ส่ง Log Webhook แบบ Async
+    // ส่ง Log Webhook แบบรวมเป็น 1 Request เดียว (ป้องกัน Discord 429 Rate Limit)
     const avatarUrl = user.displayAvatarURL ? user.displayAvatarURL({ extension: "png", size: 256 }) : null;
     const nowSec = Math.floor(Date.now() / 1000);
-    for (const r of rolls) {
-      sendRollLogWebhook({
+    sendRollLogBatchWebhook(
+      rolls.map((r) => ({
         discordId: userId,
         userAvatar: avatarUrl,
         tier: r.tier,
         rewardName: r.reward_name,
         timestamp: nowSec
-      }).catch(() => {});
-    }
+      }))
+    ).catch(() => {});
 
     return {
       success: true,

@@ -76,7 +76,7 @@ function getBangkokCurrentMonthPeriod(targetDate = new Date()) {
 const EVENT_ANNOUNCE_CHANNEL_ID = "1524123305471115287"; // 🎀︰ประกาศอีเว้นท์
 const LEADERBOARD_CHANNEL_ID = "1535546990711283743";    // 🏆︰จัดอันดับหมีติดเกม
 const LEADERBOARD_MESSAGE_ID = "1536940318761558057";    // ข้อความบอร์ดเดิมที่จะ Edit
-const MONTHLY_SUMMARY_CHANNEL_ID = "1551533172682919997"; // 📋︰สรุปผล 1-10 อัตโนมัติทุกสิ้นเดือน 23:59
+const MONTHLY_SUMMARY_CHANNEL_ID = "1524123305471115287"; // 🎀︰ประกาศอีเว้นท์ (สรุปผล 1-10 อัตโนมัติทุกสิ้นเดือน 23:59)
 const LEADERBOARD_BANNER_URL = "https://media.discordapp.net/attachments/1565777850022232075/1567877913620123688/9bfe82457ed513d5.png?ex=6aedc798&is=6aec7618&hm=45113c7564c7dc2c139de987f3c8a00d9ca8a9c11ab6855a679991e12d63ebe8&=&format=webp&quality=lossless&width=525&height=350";
 
 /**
@@ -1005,29 +1005,50 @@ function scheduleMonthlyTransition(client, supabase) {
         const currentPeriod = getBangkokCurrentMonthPeriod();
         const top10 = await fetchTopMinigameWins(supabase, 10, null, currentPeriod.startTime, currentPeriod.endTime);
 
-        // 2. ส่งรายชื่อ 1-10 ไปยัง channel 1551533172682919997
+        // 2. ส่งรายชื่อ 1-10 รูปแบบ Component V2 ไปยังห้องประกาศอีเว้นท์ (1524123305471115287)
         try {
           const summaryCh = client.channels.cache.get(MONTHLY_SUMMARY_CHANNEL_ID) ||
                             await client.channels.fetch(MONTHLY_SUMMARY_CHANNEL_ID).catch(() => null);
 
           if (summaryCh && summaryCh.isTextBased()) {
-            const summaryLines = [
-              `🏆 **สรุปผลจัดอันดับหมีติดเกมประจำเดือน${currentPeriod.monthName} ${currentPeriod.year}**`
-            ];
+            const nextMonthLastDay = new Date(Date.UTC(currentPeriod.nextYear, currentPeriod.nextMonth, 0)).getUTCDate();
+            const claimDeadlineDate = `${nextMonthLastDay} ${currentPeriod.nextMonthFull} ${currentPeriod.nextYear}`;
 
-            if (!top10 || top10.length === 0) {
-              summaryLines.push("*(ไม่มีประวัติผู้ชนะในเดือนนี้)*");
-            } else {
-              for (let i = 0; i < top10.length; i++) {
-                const item = top10[i];
+            let rankingContent = "*(ไม่มีประวัติผู้ชนะในเดือนนี้)*";
+            if (top10 && top10.length > 0) {
+              const rankLines = top10.map((item, i) => {
                 const winsStr = (Number(item.wins) || 0).toLocaleString();
                 const pointsStr = (Number(item.points) || 0).toLocaleString();
-                summaryLines.push(`${i + 1}. <@${item.discord_id}> ชนะ ${winsStr} แต้ม ${pointsStr}`);
-              }
+                return `${i + 1}. <@${item.discord_id}> — <:15394trophy:1567879322537164820> **__${winsStr}__** <:strawberryv2:1520439075100688614> **__${pointsStr}__**`;
+              });
+              rankingContent = rankLines.join("\n");
             }
 
-            await summaryCh.send({ content: summaryLines.join("\n") });
-            console.log(`[resetTop] ✅ Monthly top 10 summary sent to #${summaryCh.name || MONTHLY_SUMMARY_CHANNEL_ID}`);
+            await summaryCh.send({
+              flags: 32768,
+              components: [
+                {
+                  type: 17,
+                  components: [
+                    {
+                      type: 10,
+                      content:
+                        `## <a:hamstergamer:1152851439220174919>︲__\` สรุปผลจัดอันดับหมีติดเกมประจำเดือน${currentPeriod.monthName} ${currentPeriod.year} \`__\n` +
+                        `-# รบกวนติดต่อรับรางวัลผ่าน <#1524124116053917747> ภายในวันที่ **${claimDeadlineDate}** <:cuteplant:1152834055528783872>`
+                    },
+                    {
+                      type: 14,
+                      spacing: 2
+                    },
+                    {
+                      type: 10,
+                      content: rankingContent
+                    }
+                  ]
+                }
+              ]
+            });
+            console.log(`[resetTop] ✅ Monthly top 10 summary (V2) sent to #${summaryCh.name || MONTHLY_SUMMARY_CHANNEL_ID}`);
           } else {
             console.warn(`[resetTop] ⚠️ Could not find monthly summary channel ${MONTHLY_SUMMARY_CHANNEL_ID}`);
           }

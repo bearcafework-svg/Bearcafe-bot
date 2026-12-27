@@ -130,6 +130,11 @@ function throttledTriggerSync(guild, supabase, delayMs = THROTTLE_DELAY_MS) {
  * @param {import('discord.js').Client} client
  */
 function setupBearCafeActivitySync(client) {
+  if (process.env.DEV_MODE === "true") {
+    logger.info("VOICE_SYNC", "⏭️ Skipping Bear Cafe Live Voice Sync in DEV_MODE to avoid duplicate prod writes.");
+    return;
+  }
+
   const supabase = resolveSupabase();
 
   logger.info("VOICE_SYNC", "🎙️ Initializing Bear Cafe Live Voice Sync service...");
@@ -140,9 +145,9 @@ function setupBearCafeActivitySync(client) {
       syncBearCafeLiveVoice(guild, supabase, true);
     }, STARTUP_DELAY_MS);
 
-    // 2. ตั้งเวลา Periodic Force Sync ทุก 5 นาที (ป้องกันค่าค้างหากมีระบบอื่นเขียนทับ)
+    // 2. ตั้งเวลา Periodic Sync ทุก 5 นาที (ใช้ Smart Dirty Check ข้ามหากจำนวนคนเท่าเดิมเพื่อลด Log Ingestion)
     setInterval(() => {
-      syncBearCafeLiveVoice(guild, supabase, true);
+      syncBearCafeLiveVoice(guild, supabase, false);
     }, SYNC_INTERVAL_MS);
 
     // 3. ดักจับเหตุการณ์ Voice State Update ใน Bear Cafe แบบ Throttle

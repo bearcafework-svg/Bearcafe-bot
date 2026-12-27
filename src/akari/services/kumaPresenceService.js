@@ -7,8 +7,8 @@ const { ActivityType } = require("discord.js");
 
 // หมุนสถานะทุกๆ 30 วินาที (ปลอดภัยจาก Discord Gateway Rate Limit 5 ครั้ง / 20 วินาที)
 const ROTATION_INTERVAL_MS = 30 * 1000;
-// ดึงข้อมูลสถิติจาก Supabase ทุกๆ 5 นาที (ประหยัด Egress)
-const STATS_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+// ดึงข้อมูลสถิติจาก Supabase ทุกๆ 30 นาทีผ่าน RPC (~80 bytes/ครั้ง แทนการสแกนทั้งตาราง)
+const STATS_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 
 const GAME_NAMES = {
   1: "เติมคำศัพท์-ไทย",
@@ -43,92 +43,31 @@ let rotationTimer = null;
 let statsTimer = null;
 
 /**
- * ดึงสถิติจริงจาก Supabase (จำนวนคนเล่น, ยอดชนะรวม, เกมยอดนิยม)
+ * ดึงสถิติจริงจาก Supabase ผ่าน RPC get_kuma_public_stats() (1 query ~80 bytes แทนการดึงทั้งตาราง)
  * @param {import('@supabase/supabase-js').SupabaseClient} supabase
  */
 async function refreshStatsFromDb(supabase) {
   if (!supabase) return;
   try {
-    // 1. ดึงข้อมูลคะแนนและยอดชนะ (แบบ Pagination ป้องกันติด Limit 1,000 แถว)
-    const allScores = [];
-    let fromScores = 0;
-    const SCORES_PAGE_SIZE = 1000;
-    let hasMoreScores = true;
-
-    let scoresFailed = false;
-    while (hasMoreScores) {
-      const { data, error } = await supabase
-        .from("tenant_minigame_scores")
-        .select("wins")
-        .order("guild_id", { ascending: true })
-        .order("user_id", { ascending: true })
-        .range(fromScores, fromScores + SCORES_PAGE_SIZE - 1);
-
-      if (error) {
-        scoresFailed = true;
-        console.warn("⚠️ [KumaBot:Presence] ดึง scores ไม่สำเร็จ:", error.message);
-        break;
-      }
-      if (!data || data.length === 0) break;
-      allScores.push(...data);
-      if (data.length < SCORES_PAGE_SIZE) {
-        hasMoreScores = false;
-      } else {
-        fromScores += SCORES_PAGE_SIZE;
-      }
+    const { data, error } = await supabase.rpc("get_kuma_public_stats");
+    if (error) {
+      console.warn("⚠️ [KumaBot:Presence] ดึง get_kuma_public_stats ไม่สำเร็จ:", error.message);
+      return;
     }
 
-    if (!scoresFailed && allScores.length > 0) {
-      cachedStats.playerCount = allScores.length;
-      cachedStats.totalWins = allScores.reduce((sum, s) => sum + (s.wins || 0), 0);
-    }
+    if (data && typeof data === "object") {
+      const playerCount = Number(data.player_count);
+      const totalWins = Number(data.total_wins);
+      const popularGameId = Number(data.popular_game_id);
 
-    // 2. ดึงสถิติช่องมินิเกม เพื่อหาเกมที่ติดตั้งมากที่สุด (แบบ Pagination ป้องกันติด Limit 1,000 แถว)
-    const allChannels = [];
-    let fromChannels = 0;
-    const CHANNELS_PAGE_SIZE = 1000;
-    let hasMoreChannels = true;
-    let channelsFailed = false;
-
-    while (hasMoreChannels) {
-      const { data, error } = await supabase
-        .from("tenant_minigame_channels")
-        .select("game_id")
-        .order("id", { ascending: true })
-        .range(fromChannels, fromChannels + CHANNELS_PAGE_SIZE - 1);
-
-      if (error) {
-        channelsFailed = true;
-        console.warn("⚠️ [KumaBot:Presence] ดึง channels ไม่สำเร็จ:", error.message);
-        break;
+      if (Number.isFinite(playerCount) && playerCount > 0) {
+        cachedStats.playerCount = playerCount;
       }
-      if (!data || data.length === 0) break;
-      allChannels.push(...data);
-      if (data.length < CHANNELS_PAGE_SIZE) {
-        hasMoreChannels = false;
-      } else {
-        fromChannels += CHANNELS_PAGE_SIZE;
+      if (Number.isFinite(totalWins) && totalWins > 0) {
+        cachedStats.totalWins = totalWins;
       }
-    }
-
-    if (!channelsFailed && allChannels.length > 0) {
-      const counts = {};
-      allChannels.forEach((c) => {
-        const gid = Number(c.game_id);
-        counts[gid] = (counts[gid] || 0) + 1;
-      });
-
-      let topGid = null;
-      let maxCount = -1;
-      for (const [gid, count] of Object.entries(counts)) {
-        if (count > maxCount) {
-          maxCount = count;
-          topGid = Number(gid);
-        }
-      }
-
-      if (topGid && GAME_NAMES[topGid]) {
-        cachedStats.popularGame = GAME_NAMES[topGid];
+      if (Number.isFinite(popularGameId) && GAME_NAMES[popularGameId]) {
+        cachedStats.popularGame = GAME_NAMES[popularGameId];
       }
     }
   } catch (err) {
@@ -229,7 +168,7 @@ function setupKumaPresence(client, supabase, options = {}) {
     updatePresence(client);
   }, ROTATION_INTERVAL_MS);
 
-  // ตั้งเวลาดึงสถิติใหม่จาก Supabase ทุกๆ 5 นาที
+  // ตั้งเวลาดึงสถิติใหม่จาก Supabase ทุกๆ 30 นาที
   if (statsTimer) clearInterval(statsTimer);
   statsTimer = setInterval(() => {
     refreshStatsFromDb(supabase);

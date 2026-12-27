@@ -6,12 +6,14 @@
 
 const { isExcludedGuild } = require("../filters/guildIgnoreFilter");
 
-const SYNC_INTERVAL_MS = 5 * 60 * 1000; // ทุก 5 นาที (บาลานซ์ระหว่างความสดใหม่และการประหยัด Supabase Egress)
+const SYNC_INTERVAL_MS = 10 * 60 * 1000; // ทุก 10 นาที (ลด Supabase Egress & Log Ingestion)
 const BEARCAFE_GUILD_ID = process.env.GUILD_ID || "1144251788493602848";
 const SYNC_CONCURRENCY = 5; // จำกัดจำนวนอัปเดตพร้อมกันเพื่อไม่ให้ยิงถล่ม Supabase
 
 // Cache ลายเซ็นของแต่ละกิลด์เพื่อทำ Smart Dirty Check ป้องกันการยิง Supabase ซ้ำซ้อน
 const guildVoiceSignatures = new Map();
+// จดจำกิลด์ที่เคยซิงค์ active_voice_rooms เพื่อเคลียร์ออกเมื่อหมดสิทธิ์ Premium โดยไม่ต้องดึง server_profile JSONB ทุกรอบ
+const guildsWithSyncedVoiceRooms = new Set();
 
 /**
  * อัปเดต discord_servers แบบ Atomic JSONB merge ผ่าน RPC (มี Fallback หากยังไม่ได้รัน Migration)
@@ -107,11 +109,11 @@ function setupServerActivitySync(client, mainSupabase) {
     isSyncing = true;
 
     try {
-      // 1. ดึงข้อมูลเซิร์ฟเวอร์ที่ผ่านการอนุมัติ (approved) แบบ Paginated
+      // 1. ดึงข้อมูลเซิร์ฟเวอร์ที่ผ่านการอนุมัติ (approved) แบบ Paginated (ไม่ดึง server_profile JSONB เพื่อประหยัด Egress)
       const { data: servers, error: serverErr } = await fetchAllRowsPaginated(
         mainSupabase,
         "discord_servers",
-        "id, discord_id, has_akari_bot, live_voice_count, weekly_joins_count, server_profile",
+        "id, discord_id, has_akari_bot, live_voice_count, weekly_joins_count",
         (q) => q.eq("status", "approved"),
         "id"
       );
@@ -196,7 +198,6 @@ function setupServerActivitySync(client, mainSupabase) {
           let shouldUpdateProfile = false;
           let profilePatch = null;
           let removeKeys = null;
-          const currentProfile = server.server_profile || {};
 
           const allowedCategoryIds = premiumCategoriesMap.get(server.discord_id);
 
@@ -241,6 +242,11 @@ function setupServerActivitySync(client, mainSupabase) {
 
             if (roomSignature !== lastSignature) {
               guildVoiceSignatures.set(server.discord_id, roomSignature);
+              if (activeRooms.length > 0) {
+                guildsWithSyncedVoiceRooms.add(server.discord_id);
+              } else {
+                guildsWithSyncedVoiceRooms.delete(server.discord_id);
+              }
               profilePatch = {
                 active_voice_count: totalVoiceCount,
                 active_voice_rooms_count: activeRooms.length,
@@ -250,13 +256,11 @@ function setupServerActivitySync(client, mainSupabase) {
               shouldUpdateProfile = true;
             }
           } else if (!tenantErr) {
-            // ไม่มีสิทธิ์ Premium หรือยังไม่ได้เลือกหมวดหมู่ -> เคลียร์ active_voice_rooms หากเคยมีอยู่เดิม (เฉพาะเมื่อดึง tenant_configs สำเร็จ)
-            if (
-              Array.isArray(currentProfile.active_voice_rooms) &&
-              currentProfile.active_voice_rooms.length > 0
-            ) {
+            // ไม่มีสิทธิ์ Premium หรือยังไม่ได้เลือกหมวดหมู่ -> เคลียร์ active_voice_rooms เฉพาะกิลด์ที่เคยซิงค์ไว้
+            if (guildsWithSyncedVoiceRooms.has(server.discord_id)) {
               removeKeys = ["active_voice_rooms", "active_voice_rooms_count", "active_voice_updated_at"];
               guildVoiceSignatures.delete(server.discord_id);
+              guildsWithSyncedVoiceRooms.delete(server.discord_id);
               shouldUpdateProfile = true;
             }
           }
@@ -309,10 +313,10 @@ function setupServerActivitySync(client, mainSupabase) {
   // รันรอบแรกหลังจากบอทเชื่อมต่อแล้ว 10 วินาที
   setTimeout(performSync, 10000);
 
-  // ตั้ง Interval รันทุก 5 นาที
+  // ตั้ง Interval รันทุก 10 นาที
   const intervalId = setInterval(performSync, SYNC_INTERVAL_MS);
 
-  console.log("⚡ [KumaBot] ติดตั้งระบบ Activity Sync พร้อมรองรับ Voice Rooms สำหรับ Premium เรียบร้อยแล้ว (รันทุก 5 นาที)");
+  console.log("⚡ [KumaBot] ติดตั้งระบบ Activity Sync พร้อมรองรับ Voice Rooms สำหรับ Premium เรียบร้อยแล้ว (รันทุก 10 นาที)");
 
   return () => clearInterval(intervalId);
 }

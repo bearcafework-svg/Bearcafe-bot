@@ -133,6 +133,7 @@ setupFeature("coinGacha", "./src/features/coinGacha", "setupCoinGacha", supabase
 setupFeature("starCoin", "./src/features/starCoin", "setupStarCoin", supabaseEnvKeys);
 setupFeature("emojiManager", "./src/commands/emojiManager", "setupEmojiManager");
 setupFeature("welcomeButtonsManager", "./src/commands/welcomeButtonsManager", "setupWelcomeButtonsManager", supabaseEnvKeys);
+setupFeature("coinGachaAdsManager", "./src/commands/coinGachaAdsManager", "setupCoinGachaAdsManager", supabaseEnvKeys);
 setupFeature("mainQuest", "./src/features/mainQuest", "setupMainQuest", supabaseEnvKeys);
 setupFeature("sendComponent", "./src/commands/sendComponent", "setupSendComponent");
 setupFeature("clearMessages", "./src/commands/clearMessages", "setupClearMessages");

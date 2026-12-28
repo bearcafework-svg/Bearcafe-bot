@@ -222,7 +222,7 @@ function buildRollingAnimationPayload(tier = "common") {
  * @param {string|null} params.fallbackNotice - ข้อความแจ้งเตือนกรณีแปลงยศเป็นแต้มสำรอง
  * @param {number} [params.remainingCoins=0] - จำนวนเหรียญคงเหลือ
  */
-function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, fallbackNotice, remainingCoins = 0 }) {
+function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, fallbackNotice, remainingCoins = 0, ad = null }) {
   const userMention = userId ? `<@${userId}>` : "คุณ";
   let contentText = `### ${userMention} ได้รับ ${rewardName}\n`;
 
@@ -245,26 +245,29 @@ function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, f
     }
   ];
 
-  // ปุ่มกดอีกครั้งตามจำนวนเหรียญคงเหลือ:
-  // - 0 เหรียญ: ไม่แสดงปุ่ม
-  // - 1–4 เหรียญ: แสดงปุ่มโยนอีกครั้ง (1 เหรียญ)
-  // - >= 5 เหรียญ: แสดงปุ่มโยนอีกครั้ง (1 เหรียญ) และ (5 เหรียญ)
+  if (ad?.imageUrl) {
+    containerComponents.push({
+      type: 12,
+      items: [{ media: { url: ad.imageUrl } }]
+    });
+  }
+
+  // ปุ่มกดอีกครั้งตามจำนวนเหรียญคงเหลือ + ปุ่มโฆษณา (ถ้ามี)
+  const actionButtons = [];
   if (remainingCoins > 0) {
-    const repeatButtons = [
-      {
-        type: 2,
-        style: 3,
-        custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
-        label: "︲โยนอีกครั้ง (1 เหรียญ)",
-        emoji: {
-          id: "1572475322165633124",
-          name: "flowingstar",
-          animated: true
-        }
+    actionButtons.push({
+      type: 2,
+      style: 3,
+      custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
+      label: "︲โยนอีกครั้ง (1 เหรียญ)",
+      emoji: {
+        id: "1572475322165633124",
+        name: "flowingstar",
+        animated: true
       }
-    ];
+    });
     if (remainingCoins >= 5) {
-      repeatButtons.push({
+      actionButtons.push({
         type: 2,
         style: 1,
         custom_id: CUSTOM_IDS.ROLL_AGAIN_5,
@@ -276,7 +279,12 @@ function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, f
         }
       });
     }
+  }
+  if (ad?.button) {
+    actionButtons.push(ad.button);
+  }
 
+  if (actionButtons.length > 0) {
     containerComponents.push(
       {
         type: 14,
@@ -285,7 +293,7 @@ function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, f
       },
       {
         type: 1,
-        components: repeatButtons
+        components: actionButtons
       }
     );
   }
@@ -304,7 +312,7 @@ function buildResultPayload({ userId, rewardName, rewardType, expiryTimestamp, f
 /**
  * 3.5 การ์ดแสดงผลลัพธ์แบบหลายครั้ง (Multi-Roll Result Card)
  */
-function buildMultiResultPayload({ userId, rolls = [], summaryNotices = [], remainingCoins = 0 }) {
+function buildMultiResultPayload({ userId, rolls = [], summaryNotices = [], remainingCoins = 0, ad = null }) {
   const userMention = userId ? `<@${userId}>` : "คุณ";
   let contentText = `### ${userMention} โยนเหรียญทั้งหมด ${rolls.length} ครั้ง ได้รับรางวัลดังนี้:\n`;
 
@@ -324,22 +332,28 @@ function buildMultiResultPayload({ userId, rolls = [], summaryNotices = [], rema
     { type: 10, content: contentText.trim() }
   ];
 
+  if (ad?.imageUrl) {
+    containerComponents.push({
+      type: 12,
+      items: [{ media: { url: ad.imageUrl } }]
+    });
+  }
+
+  const actionButtons = [];
   if (remainingCoins > 0) {
-    const repeatButtons = [
-      {
-        type: 2,
-        style: 3,
-        custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
-        label: "︲โยนอีกครั้ง (1 เหรียญ)",
-        emoji: {
-          id: "1572475322165633124",
-          name: "flowingstar",
-          animated: true
-        }
+    actionButtons.push({
+      type: 2,
+      style: 3,
+      custom_id: CUSTOM_IDS.ROLL_AGAIN_1,
+      label: "︲โยนอีกครั้ง (1 เหรียญ)",
+      emoji: {
+        id: "1572475322165633124",
+        name: "flowingstar",
+        animated: true
       }
-    ];
+    });
     if (remainingCoins >= 5) {
-      repeatButtons.push({
+      actionButtons.push({
         type: 2,
         style: 1,
         custom_id: CUSTOM_IDS.ROLL_AGAIN_5,
@@ -351,9 +365,15 @@ function buildMultiResultPayload({ userId, rolls = [], summaryNotices = [], rema
         }
       });
     }
+  }
+  if (ad?.button) {
+    actionButtons.push(ad.button);
+  }
+
+  if (actionButtons.length > 0) {
     containerComponents.push(
       { type: 14, spacing: 1, divider: false },
-      { type: 1, components: repeatButtons }
+      { type: 1, components: actionButtons }
     );
   }
 

@@ -537,6 +537,13 @@ const BEARCAFE_SLASH_COMMANDS = [
     description: "เพิ่ม แก้ไข หรือลบปุ่มลิงก์ใต้การ์ดต้อนรับหลังลงทะเบียนสำเร็จ",
     dmPermission: false,
   },
+
+  // 28. /จัดการโฆษณากาชา (Coin Gacha Result Ad Manager)
+  {
+    name: "จัดการโฆษณากาชา",
+    description: "เพิ่ม แก้ไข หรือลบภาพและปุ่มโฆษณาในหน้าแสดงผลรางวัลโยนเหรียญ",
+    dmPermission: false,
+  },
 ];
 
 module.exports = {

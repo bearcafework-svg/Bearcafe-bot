@@ -20,6 +20,7 @@ const {
   getUserRollHistory
 } = require("./coinGachaService");
 const { CUSTOM_IDS, EDIT_PANEL_ROLE_ID, FLAG_V2_EPHEMERAL } = require("./coinGachaConfig");
+const { getRandomCoinGachaAd } = require("../../commands/coinGachaAdsManager");
 
 async function runSingleRollFlow(interaction) {
   const result = await executeCoinRoll(interaction.user, interaction.member);
@@ -38,13 +39,15 @@ async function runSingleRollFlow(interaction) {
   await interaction.editReply(buildRollingAnimationPayload(result.rollData.tier)).catch(() => {});
   await new Promise((resolve) => setTimeout(resolve, 5000));
 
+  const ad = await getRandomCoinGachaAd().catch(() => null);
   const payload = buildResultPayload({
     userId: interaction.user.id,
     rewardName: result.rollData.reward_name,
     rewardType: result.rollData.reward_type,
     expiryTimestamp: result.expiryTimestamp,
     fallbackNotice: result.fallbackNotice,
-    remainingCoins: result.remainingCoins ?? 0
+    remainingCoins: result.remainingCoins ?? 0,
+    ad
   });
   return interaction.editReply(payload).catch(() => {});
 }
@@ -66,11 +69,13 @@ async function runMultiRollFlow(interaction, count = 5) {
   await interaction.editReply(buildRollingAnimationPayload(result.highestTier)).catch(() => {});
   await new Promise((resolve) => setTimeout(resolve, 5000));
 
+  const ad = await getRandomCoinGachaAd().catch(() => null);
   const payload = buildMultiResultPayload({
     userId: interaction.user.id,
     rolls: result.rolls,
     summaryNotices: result.summaryNotices,
-    remainingCoins: result.remainingCoins ?? 0
+    remainingCoins: result.remainingCoins ?? 0,
+    ad
   });
   return interaction.editReply(payload).catch(() => {});
 }

@@ -1923,7 +1923,12 @@ async function handleItemInteraction(interaction, supabase, client) {
       .setPlaceholder("ระบุชื่อไอเทม (1 - 100 ตัวอักษร)")
       .setRequired(true)
       .setMaxLength(100);
-    const safeNameVal = String(session.name || "").trim().slice(0, 100);
+    // Discord TextInputStyle.Short ไม่อนุญาต \r/\n หรือ control chars และห้ามตัดกลาง surrogate pair ของอีโมจิ
+    const cleanedName = String(session.name || "")
+      .replace(/[\r\n\t\x00-\x1F\x7F]+/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    const safeNameVal = Array.from(cleanedName).slice(0, 100).join("").trim();
     if (safeNameVal) {
       nameInput.setValue(safeNameVal);
     }

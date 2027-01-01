@@ -43,8 +43,28 @@ const {
 const { getSupabaseClient } = require("../src/services/supabaseClient");
 
 const SPECIAL_IMAGE_ROLE_ID = "1383998275711012956";
+// เก็บรายชื่อห้องบ้านเช่าที่เคยแท็กเจ้าของไปแล้ว เพื่อไม่ให้เด้งแจ้งเตือนซ้ำเมื่อเข้าห้องอีกครั้ง
+const rentHouseMentionedChannels = new Set();
 
-async function buildRentPanelPayloadWithAds(member, channel, forcedImageUrl = null, customRoomInfo = null) {
+async function hasExistingRentHousePanel(channel) {
+  if (!channel || !channel.messages?.fetch) return false;
+  try {
+    const messages = await channel.messages.fetch({ limit: 15 }).catch(() => null);
+    if (!messages) return false;
+    const botId = channel.client?.user?.id;
+    return messages.some(
+      (m) =>
+        m.author?.id === botId &&
+        (m.flags?.has?.(32768) ||
+          m.flags?.bitfield === 32768 ||
+          m.components?.some((row) => row.components?.some((c) => c.customId === RENT_CUSTOM_IDS.panelSelect)))
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function buildRentPanelPayloadWithAds(member, channel, forcedImageUrl = null, customRoomInfo = null, suppressMention = false) {
   let ownerMember = member;
   if (channel) {
     const ownerId = await getRentHouseOwnerId(channel);
@@ -86,7 +106,7 @@ async function buildRentPanelPayloadWithAds(member, channel, forcedImageUrl = nu
     blockedUserIds: setting?.blocked_user_ids || [],
   };
 
-  return createRentHousePanelPayload(ownerMember || "เจ้าของบ้านเช่า", customImageUrl, randomAd, ctaBtn, roomInfo);
+  return createRentHousePanelPayload(ownerMember || "เจ้าของบ้านเช่า", customImageUrl, randomAd, ctaBtn, roomInfo, suppressMention);
 }
 
 /**
@@ -95,7 +115,7 @@ async function buildRentPanelPayloadWithAds(member, channel, forcedImageUrl = nu
 async function refreshRentHousePanelMessage(channel, member = null, forcedImageUrl = null) {
   if (!channel || !channel.messages?.fetch) return;
   try {
-    const updatedPayload = await buildRentPanelPayloadWithAds(member, channel, forcedImageUrl);
+    const updatedPayload = await buildRentPanelPayloadWithAds(member, channel, forcedImageUrl, null, true);
     if (!updatedPayload) return;
     const { flags, ...editPayload } = updatedPayload;
     const messages = await channel.messages.fetch({ limit: 10 }).catch(() => null);
@@ -116,12 +136,26 @@ async function refreshRentHousePanelMessage(channel, member = null, forcedImageU
   }
 }
 
-async function sendRentHousePanel(channel, ownerMember) {
+async function sendRentHousePanel(channel, ownerMember, options = {}) {
   if (!channel || typeof channel.send !== "function") return null;
 
   try {
-    const payload = await buildRentPanelPayloadWithAds(ownerMember || "เจ้าของบ้านเช่า", channel);
+    let suppressMention = Boolean(options.suppressMention);
+    if (!suppressMention && options.onlyMentionOnce) {
+      if (rentHouseMentionedChannels.has(channel.id)) {
+        suppressMention = true;
+      } else if (await hasExistingRentHousePanel(channel)) {
+        rentHouseMentionedChannels.add(channel.id);
+        suppressMention = true;
+      }
+    }
+
+    const payload = await buildRentPanelPayloadWithAds(ownerMember || "เจ้าของบ้านเช่า", channel, null, null, suppressMention);
     const msg = await channel.send(payload);
+
+    if (!suppressMention) {
+      rentHouseMentionedChannels.add(channel.id);
+    }
     return msg;
   } catch (err) {
     console.error(`[rentHousePanel] Failed to send rent house panel to channel ${channel.id}:`, err.message);

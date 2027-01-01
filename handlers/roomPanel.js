@@ -230,7 +230,7 @@ async function handleRoomPanelInteraction(interaction) {
   return false;
 }
 
-async function sendRoomPanel(channel, ownerMember, room) {
+async function sendRoomPanel(channel, ownerMember, room, options = {}) {
   if (room.zoneId !== PANEL_ZONE_ID) {
     console.warn(`[roomPanel] blocked non-VIP panel send channel=${channel.id} zone=${room.zoneId} owner=${room.ownerId}`);
     return false;
@@ -256,16 +256,21 @@ async function sendRoomPanel(channel, ownerMember, room) {
     ctaBtn = await getGlobalCtaButton();
   }
 
-  const payload = createComponentV2PanelPayload(ownerMember, room, customImageUrl, randomAd, ctaBtn);
+  const suppressMention = Boolean(options.suppressMention || (options.onlyMentionOnce && room.ownerTaggedOnce));
+  const payload = createComponentV2PanelPayload(ownerMember, room, customImageUrl, randomAd, ctaBtn, suppressMention);
 
   try {
     await channel.send(payload);
   } catch (e) {
     console.error("Component v2 panel send failed, using fallback:", e.message);
-    await channel.send(createFallbackPanelPayload(ownerMember, room, customImageUrl, randomAd, ctaBtn)).catch((fallbackError) => {
+    await channel.send(createFallbackPanelPayload(ownerMember, room, customImageUrl, randomAd, ctaBtn, suppressMention)).catch((fallbackError) => {
       console.error("Fallback room panel send failed:", fallbackError.message);
       throw fallbackError;
     });
+  }
+
+  if (!suppressMention && !room.ownerTaggedOnce) {
+    await updateRoom(channel.id, { ownerTaggedOnce: true }).catch(() => {});
   }
 }
 
@@ -318,8 +323,8 @@ async function resendVipRoomPanel(channel, ownerMember, room) {
   // 1. ลบแผงควบคุมเดิมออกก่อน
   await deleteExistingRoomPanels(channel);
 
-  // 2. ส่งแผงควบคุมใหม่ลงมาด้านล่างสุด
-  await sendRoomPanel(channel, ownerMember, room);
+  // 2. ส่งแผงควบคุมใหม่ลงมาด้านล่างสุด (ไม่แท็กซ้ำ เพราะแท็กไปแล้วตอนสร้างห้อง)
+  await sendRoomPanel(channel, ownerMember, room, { suppressMention: true });
 
   // 3. เคลียร์ flag needsOwnerPanel ใน Redis
   await updateRoom(channel.id, { needsOwnerPanel: false });
@@ -1326,7 +1331,7 @@ async function deleteOwnedRoom(interaction, context) {
   return true;
 }
 
-function createComponentV2PanelPayload(ownerMember, room, customImageUrl = null, ad = null, ctaBtn = null) {
+function createComponentV2PanelPayload(ownerMember, room, customImageUrl = null, ad = null, ctaBtn = null, suppressMention = false) {
   const settings = getSettings(room);
   const limit = Number.isInteger(settings.limit) ? settings.limit : "ค่าเริ่มต้น";
   const statusText = getStatusText(room);
@@ -1406,7 +1411,7 @@ function createComponentV2PanelPayload(ownerMember, room, customImageUrl = null,
     });
   }
 
-  return {
+  const payload = {
     flags: 32768,
     components: [
       {
@@ -1415,9 +1420,15 @@ function createComponentV2PanelPayload(ownerMember, room, customImageUrl = null,
       },
     ],
   };
+
+  if (suppressMention) {
+    payload.allowedMentions = { parse: [] };
+  }
+
+  return payload;
 }
 
-function createFallbackPanelPayload(ownerMember, room, customImageUrl = null, ad = null, ctaBtn = null) {
+function createFallbackPanelPayload(ownerMember, room, customImageUrl = null, ad = null, ctaBtn = null, suppressMention = false) {
   const isCustomImageActive = Boolean(customImageUrl);
   const imageUrl = isCustomImageActive ? customImageUrl : (ad?.image_url || DEFAULT_VIP_IMAGE_URL);
   const settings = getSettings(room);
@@ -1480,6 +1491,7 @@ function createFallbackPanelPayload(ownerMember, room, customImageUrl = null, ad
       },
     ],
     components,
+    ...(suppressMention ? { allowedMentions: { parse: [] } } : {}),
   };
 }
 

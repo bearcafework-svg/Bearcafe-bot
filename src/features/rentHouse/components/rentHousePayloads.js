@@ -47,7 +47,7 @@ function createV2CardResponse(title, textContent, icon = "ℹ️") {
 /**
  * สร้าง Payload แผงควบคุมบ้านเช่า รูปแบบ Component v2 + Select Menu
  */
-function createRentHousePanelPayload(ownerMember, customImageUrl = null, ad = null, ctaBtn = null, roomInfo = null) {
+function createRentHousePanelPayload(ownerMember, customImageUrl = null, ad = null, ctaBtn = null, roomInfo = null, suppressMention = false) {
   const options = [
     {
       label: "ดูข้อมูลสัญญาเช่า",
@@ -213,7 +213,7 @@ function createRentHousePanelPayload(ownerMember, customImageUrl = null, ad = nu
     });
   }
 
-  return {
+  const payload = {
     flags: 32768, // Component v2 Container
     components: [
       {
@@ -222,6 +222,12 @@ function createRentHousePanelPayload(ownerMember, customImageUrl = null, ad = nu
       },
     ],
   };
+
+  if (suppressMention) {
+    payload.allowedMentions = { parse: [] };
+  }
+
+  return payload;
 }
 
 function buildRentNameModal(currentName = "") {

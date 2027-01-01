@@ -98,7 +98,7 @@ module.exports = {
           const isOwner = await isRentHouseOwner(joinedCh, member.id);
           if (isOwner) {
             console.log(`🏠 เจ้าของบ้านเช่า "${member.user.tag}" เข้าห้องตัวเอง (${joinedCh.name}) — ส่งแผงควบคุมบ้านเช่าอัตโนมัติ`);
-            await sendRentHousePanel(joinedCh, member).catch(console.error);
+            await sendRentHousePanel(joinedCh, member, { onlyMentionOnce: true }).catch(console.error);
           }
         }
 

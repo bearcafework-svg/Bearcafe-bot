@@ -160,7 +160,7 @@ async function findWelcomeChannel(guild) {
     // 3. Fallback: เลือกห้องข้อความแรกที่บอทมีสิทธิ์ส่ง
     return textChannels.first() || null;
   } catch (err) {
-    console.warn(`⚠️ [WelcomeService] ตรวจหาช่องต้อนรับไม่สำเร็จสำหรับ ${guild.name}:`, err.message);
+    console.warn(`⚠️ [BotInviteWelcome] ตรวจหาช่องต้อนรับไม่สำเร็จสำหรับ ${guild.name}:`, err.message);
     return null;
   }
 }
@@ -175,7 +175,7 @@ function setupWelcomeService(client) {
 
       // 1. ป้องกันการส่งซ้ำกรณี Discord ยิง event guildCreate ซ้ำซ้อน
       if (welcomedGuilds.has(guild.id)) {
-        console.log(`🛡️ [WelcomeService] ตรวจพบ guildCreate ซ้ำสำหรับ ${guild.name} (${guild.id}) กำลังข้าม`);
+        console.log(`🛡️ [BotInviteWelcome] ตรวจพบ guildCreate ซ้ำสำหรับ ${guild.name} (${guild.id}) กำลังข้าม`);
         return;
       }
       welcomedGuilds.add(guild.id);
@@ -184,11 +184,11 @@ function setupWelcomeService(client) {
 
       // 2. ป้องกันการส่งในเซิร์ฟเวอร์หลักหรือ Excluded Guilds
       if (isExcludedGuild(guild.id)) {
-        console.log(`🛡️ [WelcomeService] เพิกเฉยต่อ Excluded Guild: ${guild.name} (${guild.id})`);
+        console.log(`🛡️ [BotInviteWelcome] เพิกเฉยต่อ Excluded Guild: ${guild.name} (${guild.id})`);
         return;
       }
 
-      console.log(`🎉 [WelcomeService] บอทได้รับเชิญเข้าสู่เซิร์ฟเวอร์ใหม่: ${guild.name} (ID: ${guild.id}, สมาชิก: ${guild.memberCount || "N/A"} คน)`);
+      console.log(`🎉 [BotInviteWelcome] บอทได้รับเชิญเข้าสู่เซิร์ฟเวอร์ใหม่: ${guild.name} (ID: ${guild.id}, สมาชิก: ${guild.memberCount || "N/A"} คน)`);
 
       // หน่วงเวลาเล็กน้อยเพื่อให้ Discord เตรียมแคชสิทธิ์และช่องต่างๆ ให้เรียบร้อย
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -198,11 +198,13 @@ function setupWelcomeService(client) {
       try {
         const auditLogs = await guild.fetchAuditLogs({
           type: 28, // AuditLogEvent.BotAdd
-          limit: 1,
+          limit: 5,
         }).catch(() => null);
-        const entry = auditLogs?.entries?.first();
-        if (entry && (entry.target?.id === client.user.id || entry.action === 28)) {
-          inviterId = entry.executor?.id;
+        const entry = auditLogs?.entries?.find(
+          (e) => e.action === 28 && e.target?.id === client.user.id
+        );
+        if (entry?.executor?.id) {
+          inviterId = entry.executor.id;
         }
       } catch (e) {}
 
@@ -216,28 +218,35 @@ function setupWelcomeService(client) {
       if (targetChannel) {
         try {
           await targetChannel.send(payload);
-          console.log(`📨 [WelcomeService] ส่งการ์ดต้อนรับเข้าห้อง #${targetChannel.name} ใน ${guild.name} สำเร็จ!`);
+          console.log(`📨 [BotInviteWelcome] ส่งการ์ดต้อนรับเข้าห้อง #${targetChannel.name} ใน ${guild.name} สำเร็จ!`);
           return;
         } catch (err) {
-          console.warn(`⚠️ [WelcomeService] ส่งข้อความเข้าห้อง #${targetChannel.name} ไม่สำเร็จ (${err.message}) กำลังสลับส่ง DM หา Owner...`);
+          const isAborted = err?.name === "AbortError" || /aborted/i.test(err?.message || "");
+          if (isAborted) {
+            console.warn(`⚠️ [BotInviteWelcome] ส่งข้อความเข้าห้อง #${targetChannel.name} ใน ${guild.name} เกิด timeout/abort (${err.message}) ข้าม fallback DM เพื่อป้องกันการส่งซ้ำ`);
+            return;
+          }
+          console.warn(`⚠️ [BotInviteWelcome] ส่งข้อความเข้าห้อง #${targetChannel.name} ไม่สำเร็จ (${err.message}) กำลังสลับส่ง DM หา Owner...`);
         }
       }
 
       // ถ้าไม่มีห้องข้อความไหนที่บอทส่งได้เลย ให้ส่งตรงเข้า DM ของ Server Owner
-      console.log(`⚠️ [WelcomeService] ไม่พบห้องข้อความที่ส่งได้ใน ${guild.name} กำลังส่งตรงหา Server Owner...`);
+      console.log(`⚠️ [BotInviteWelcome] ไม่พบห้องข้อความที่ส่งได้ใน ${guild.name} กำลังส่งตรงหา Server Owner...`);
       const owner = await guild.fetchOwner().catch(() => null);
       if (owner) {
-        await owner.send(payload).catch((err) => {
-          console.warn(`⚠️ [WelcomeService] ไม่สามารถส่ง DM หาเจ้าของเซิร์ฟเวอร์ ${guild.name} (${owner.id}):`, err.message);
-        });
-        console.log(`📨 [WelcomeService] ส่งการ์ดต้อนรับเข้า DM ของ Server Owner (${owner.user?.tag || owner.id}) สำเร็จ!`);
+        try {
+          await owner.send(payload);
+          console.log(`📨 [BotInviteWelcome] ส่งการ์ดต้อนรับเข้า DM ของ Server Owner (${owner.user?.tag || owner.id}) สำเร็จ!`);
+        } catch (err) {
+          console.warn(`⚠️ [BotInviteWelcome] ไม่สามารถส่ง DM หาเจ้าของเซิร์ฟเวอร์ ${guild.name} (${owner.id}):`, err.message);
+        }
       }
     } catch (error) {
-      console.error(`❌ [WelcomeService] เกิดข้อผิดพลาดใน guildCreate (${guild?.name}):`, error.message);
+      console.error(`❌ [BotInviteWelcome] เกิดข้อผิดพลาดใน guildCreate (${guild?.name}):`, error.message);
     }
   });
 
-  console.log("🐻 [WelcomeService] ระบบการ์ดต้อนรับเมื่อเชิญบอท (guildCreate) พร้อมทำงานแล้ว!");
+  console.log("🐻 [BotInviteWelcome] ระบบการ์ดต้อนรับเมื่อเชิญบอท (guildCreate) พร้อมทำงานแล้ว!");
 }
 
 module.exports = {

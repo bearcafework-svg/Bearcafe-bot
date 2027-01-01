@@ -997,6 +997,28 @@ async function handleWelcomeInteraction(interaction, supabase) {
   return false;
 }
 
+// In-Memory Dedup Cache กัน Discord ยิง guildMemberAdd / guildMemberRemove ซ้ำ (guildId:userId:type)
+const recentMemberEvents = new Map();
+const MEMBER_EVENT_DEDUP_MS = 30 * 1000;
+
+function markAndCheckMemberEvent(guildId, userId, type) {
+  const key = `${guildId}:${userId}:${type}`;
+  const now = Date.now();
+  const prev = recentMemberEvents.get(key);
+  if (prev && now - prev < MEMBER_EVENT_DEDUP_MS) {
+    return true;
+  }
+  if (recentMemberEvents.size >= 2000) {
+    for (const [k, ts] of recentMemberEvents) {
+      if (now - ts >= MEMBER_EVENT_DEDUP_MS) {
+        recentMemberEvents.delete(k);
+      }
+    }
+  }
+  recentMemberEvents.set(key, now);
+  return false;
+}
+
 /**
  * ติดตั้ง Event Listener สำหรับส่งข้อความต้อนรับ (guildMemberAdd) และข้อความอำลา (guildMemberRemove)
  * @param {import('discord.js').Client} client
@@ -1005,9 +1027,14 @@ async function handleWelcomeInteraction(interaction, supabase) {
 function setupMemberWelcomeListener(client, supabase) {
   // 1. ต้อนรับสมาชิกใหม่ (guildMemberAdd)
   client.on("guildMemberAdd", async (member) => {
+    const guild = member?.guild;
     try {
-      const guild = member.guild;
-      if (!guild) return;
+      if (!guild || !member.id) return;
+      if (member.user?.bot) return;
+      if (markAndCheckMemberEvent(guild.id, member.id, "welcome")) {
+        console.log(`🛡️ [MemberWelcome] ข้าม event ซ้ำสำหรับ ${member.user?.tag || member.id} ใน ${guild.name}`);
+        return;
+      }
 
       const config = await getWelcomeConfig(guild.id, supabase, "welcome");
       if (!config.is_enabled || !config.channel_id) return;
@@ -1019,7 +1046,7 @@ function setupMemberWelcomeListener(client, supabase) {
 
       const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
       if (!targetChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.SendMessages)) {
-        console.warn(`⚠️ [WelcomeService] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id})`);
+        console.warn(`⚠️ [MemberWelcome] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id}) [${guild.name}]`);
         return;
       }
 
@@ -1028,17 +1055,26 @@ function setupMemberWelcomeListener(client, supabase) {
         flags: FLAG_V2,
         components: [cardContainer],
       });
-      console.log(`🎉 [WelcomeService] ส่งการ์ดต้อนรับให้ ${member.user?.tag || member.id} ในเซิร์ฟเวอร์ ${guild.name} เรียบร้อยแล้ว`);
+      console.log(`🎉 [MemberWelcome] ส่งการ์ดต้อนรับให้ ${member.user?.tag || member.id} ในเซิร์ฟเวอร์ ${guild.name} เรียบร้อยแล้ว`);
     } catch (err) {
-      console.error("❌ [WelcomeService] ส่งข้อความต้อนรับล้มเหลว:", err.message);
+      const errMeta = err?.code || err?.name || "Error";
+      console.error(
+        `❌ [MemberWelcome] ส่งข้อความต้อนรับล้มเหลว [${guild?.name || "unknown"} | ${member?.user?.tag || member?.id || "unknown"}] (${errMeta}):`,
+        err.message
+      );
     }
   });
 
   // 2. อำลาสมาชิกที่ออกจากเซิร์ฟเวอร์ (guildMemberRemove)
   client.on("guildMemberRemove", async (member) => {
+    const guild = member?.guild;
     try {
-      const guild = member.guild;
-      if (!guild) return;
+      if (!guild || !member.id) return;
+      if (member.user?.bot) return;
+      if (markAndCheckMemberEvent(guild.id, member.id, "goodbye")) {
+        console.log(`🛡️ [MemberGoodbye] ข้าม event ซ้ำสำหรับ ${member.user?.tag || member.id} ใน ${guild.name}`);
+        return;
+      }
 
       const config = await getWelcomeConfig(guild.id, supabase, "goodbye");
       if (!config.is_enabled || !config.channel_id) return;
@@ -1050,7 +1086,7 @@ function setupMemberWelcomeListener(client, supabase) {
 
       const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
       if (!targetChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.SendMessages)) {
-        console.warn(`⚠️ [GoodbyeService] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id})`);
+        console.warn(`⚠️ [MemberGoodbye] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id}) [${guild.name}]`);
         return;
       }
 
@@ -1059,13 +1095,17 @@ function setupMemberWelcomeListener(client, supabase) {
         flags: FLAG_V2,
         components: [cardContainer],
       });
-      console.log(`👋 [GoodbyeService] ส่งการ์ดอำลาให้ ${member.user?.tag || member.id} ในเซิร์ฟเวอร์ ${guild.name} เรียบร้อยแล้ว`);
+      console.log(`👋 [MemberGoodbye] ส่งการ์ดอำลาให้ ${member.user?.tag || member.id} ในเซิร์ฟเวอร์ ${guild.name} เรียบร้อยแล้ว`);
     } catch (err) {
-      console.error("❌ [GoodbyeService] ส่งข้อความอำลาล้มเหลว:", err.message);
+      const errMeta = err?.code || err?.name || "Error";
+      console.error(
+        `❌ [MemberGoodbye] ส่งข้อความอำลาล้มเหลว [${guild?.name || "unknown"} | ${member?.user?.tag || member?.id || "unknown"}] (${errMeta}):`,
+        err.message
+      );
     }
   });
 
-  console.log("🐻 [WelcomeService] ติดตั้งระบบข้อความต้อนรับ (guildMemberAdd) และข้อความอำลา (guildMemberRemove) เรียบร้อยแล้ว");
+  console.log("🐻 [MemberWelcome] ติดตั้งระบบข้อความต้อนรับ (guildMemberAdd) และข้อความอำลา (guildMemberRemove) เรียบร้อยแล้ว");
 }
 
 const SET_SLASH_COMMAND = {

@@ -22,8 +22,32 @@ const {
 
 const FLAG_V2 = MessageFlags.IsComponentsV2 || 32768;
 
-// In-Memory Cache เพื่อลด Database Egress (guildId -> config)
+// In-Memory Cache เพื่อลด Database Egress (guildId:type -> { config, expiresAt })
 const welcomeConfigCache = new Map();
+const WELCOME_CACHE_TTL_MS = 10 * 60 * 1000;      // 10 นาทีสำหรับคอนฟิกที่มีจริงใน DB
+const WELCOME_EMPTY_CACHE_TTL_MS = 2 * 60 * 1000; // 2 นาทีสำหรับเซิร์ฟที่ยังไม่มี row ใน DB
+const WELCOME_CACHE_MAX_SIZE = 1000;
+
+function setWelcomeCache(cacheKey, config, ttlMs = WELCOME_CACHE_TTL_MS) {
+  if (welcomeConfigCache.size >= WELCOME_CACHE_MAX_SIZE && !welcomeConfigCache.has(cacheKey)) {
+    const oldestKey = welcomeConfigCache.keys().next().value;
+    if (oldestKey) welcomeConfigCache.delete(oldestKey);
+  }
+  welcomeConfigCache.set(cacheKey, {
+    config,
+    expiresAt: Date.now() + ttlMs,
+  });
+}
+
+function getWelcomeCache(cacheKey) {
+  const entry = welcomeConfigCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    welcomeConfigCache.delete(cacheKey);
+    return null;
+  }
+  return entry.config;
+}
 
 // กิลด์ที่อนุญาตให้โหลดคำสั่ง /set welc ในช่วงทดสอบ
 const WELCOME_ALLOWED_GUILD_ID = "1493110432347459627";
@@ -58,8 +82,9 @@ const COLOR_VARIABLES = [
  */
 async function getWelcomeConfig(guildId, supabase, type = "welcome") {
   const cacheKey = `${guildId}:${type}`;
-  if (welcomeConfigCache.has(cacheKey)) {
-    return welcomeConfigCache.get(cacheKey);
+  const cached = getWelcomeCache(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   const defaultMsg =
@@ -80,6 +105,7 @@ async function getWelcomeConfig(guildId, supabase, type = "welcome") {
 
   if (!supabase) return defaultConfig;
 
+  let queryFailed = false;
   try {
     const { data, error } = await supabase
       .from("tenant_welcome_configs")
@@ -88,15 +114,22 @@ async function getWelcomeConfig(guildId, supabase, type = "welcome") {
       .eq("type", type)
       .maybeSingle();
 
-    if (!error && data) {
-      welcomeConfigCache.set(cacheKey, data);
+    if (error) {
+      queryFailed = true;
+      console.warn(`⚠️ [MemberWelcome] ดึงคอนฟิก ${type} ของกิลด์ ${guildId} จาก Supabase ล้มเหลว:`, error.message);
+    } else if (data) {
+      setWelcomeCache(cacheKey, data, WELCOME_CACHE_TTL_MS);
       return data;
     }
   } catch (err) {
-    console.warn(`⚠️ [WelcomeService] ไม่สามารถดึงคอนฟิก ${type} จาก DB ได้:`, err.message);
+    queryFailed = true;
+    console.warn(`⚠️ [MemberWelcome] ไม่สามารถดึงคอนฟิก ${type} ของกิลด์ ${guildId} จาก DB ได้:`, err.message);
   }
 
-  welcomeConfigCache.set(cacheKey, defaultConfig);
+  // ห้ามแคช defaultConfig เมื่อ DB error/timeout เพื่อให้ event ถัดไปลองดึงใหม่ได้
+  if (!queryFailed) {
+    setWelcomeCache(cacheKey, defaultConfig, WELCOME_EMPTY_CACHE_TTL_MS);
+  }
   return defaultConfig;
 }
 
@@ -132,11 +165,7 @@ async function saveWelcomeConfig(guildId, updates, supabase, type = "welcome") {
     }
   }
 
-  if (welcomeConfigCache.size >= 1000 && !welcomeConfigCache.has(cacheKey)) {
-    const oldestKey = welcomeConfigCache.keys().next().value;
-    if (oldestKey) welcomeConfigCache.delete(oldestKey);
-  }
-  welcomeConfigCache.set(cacheKey, newConfig);
+  setWelcomeCache(cacheKey, newConfig, WELCOME_CACHE_TTL_MS);
 
   return newConfig;
 }
@@ -1042,9 +1071,16 @@ function setupMemberWelcomeListener(client, supabase) {
       const targetChannel = guild.channels.cache.get(config.channel_id) ||
         (await guild.channels.fetch(config.channel_id).catch(() => null));
 
-      if (!targetChannel || !targetChannel.isTextBased()) return;
+      if (!targetChannel || !targetChannel.isTextBased()) {
+        console.warn(`⚠️ [MemberWelcome] ไม่พบห้องต้อนรับ (${config.channel_id}) ในเซิร์ฟเวอร์ ${guild.name}`);
+        return;
+      }
 
       const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+      if (!botMember) {
+        console.warn(`⚠️ [MemberWelcome] ไม่สามารถดึงข้อมูลบอท (fetchMe) ในเซิร์ฟเวอร์ ${guild.name}`);
+        return;
+      }
       if (!targetChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.SendMessages)) {
         console.warn(`⚠️ [MemberWelcome] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id}) [${guild.name}]`);
         return;
@@ -1082,9 +1118,16 @@ function setupMemberWelcomeListener(client, supabase) {
       const targetChannel = guild.channels.cache.get(config.channel_id) ||
         (await guild.channels.fetch(config.channel_id).catch(() => null));
 
-      if (!targetChannel || !targetChannel.isTextBased()) return;
+      if (!targetChannel || !targetChannel.isTextBased()) {
+        console.warn(`⚠️ [MemberGoodbye] ไม่พบห้องอำลา (${config.channel_id}) ในเซิร์ฟเวอร์ ${guild.name}`);
+        return;
+      }
 
       const botMember = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+      if (!botMember) {
+        console.warn(`⚠️ [MemberGoodbye] ไม่สามารถดึงข้อมูลบอท (fetchMe) ในเซิร์ฟเวอร์ ${guild.name}`);
+        return;
+      }
       if (!targetChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.SendMessages)) {
         console.warn(`⚠️ [MemberGoodbye] ขาดสิทธิ์ SendMessages ในห้อง ${targetChannel.name} (${targetChannel.id}) [${guild.name}]`);
         return;

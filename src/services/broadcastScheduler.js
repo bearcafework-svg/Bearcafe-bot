@@ -15,11 +15,19 @@ let cachedScheduleConfig = null;
 let lastConfigFetchTime = 0;
 
 // ── Payload Sanitizer & Variable Interpolation for Component V2 ───────────────
-// Discord API rejects Link buttons (style: 5 or having url) if custom_id is present
-function sanitizePayload(obj) {
+// - Strips custom_id from Link buttons (style: 5 or having url)
+// - Strips Discohook editor metadata (_key, flow) and orphan Discohook attachments[] (which cause ATTACHMENT_NOT_FOUND)
+function sanitizePayload(obj, isRoot = true) {
   if (!obj || typeof obj !== "object") return obj;
-  if (Array.isArray(obj)) return obj.map(sanitizePayload);
+  if (Array.isArray(obj)) return obj.map((item) => sanitizePayload(item, false));
   const copy = { ...obj };
+
+  delete copy._key;
+  delete copy.flow;
+
+  if (isRoot && Array.isArray(copy.attachments) && (!Array.isArray(copy.files) || copy.files.length === 0)) {
+    delete copy.attachments;
+  }
 
   if (copy.type === 2 && (copy.style === 5 || copy.url)) {
     delete copy.custom_id;
@@ -27,7 +35,7 @@ function sanitizePayload(obj) {
 
   for (const key of Object.keys(copy)) {
     if (typeof copy[key] === "object" && copy[key] !== null) {
-      copy[key] = sanitizePayload(copy[key]);
+      copy[key] = sanitizePayload(copy[key], false);
     }
   }
   return copy;

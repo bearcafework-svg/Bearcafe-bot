@@ -232,7 +232,7 @@ async function equipItem(userId, cosmeticId) {
   const supabase = getSupabase();
   if (supabase) {
     try {
-      await supabase
+      const { error: eqErr } = await supabase
         .from('user_bee_gacha')
         .upsert({
           discord_id: userId,
@@ -240,7 +240,8 @@ async function equipItem(userId, cosmeticId) {
           inventory: userData.inventory,
           equipped: currentEquipped,
           updated_at: new Date().toISOString()
-        });
+        }, { onConflict: 'discord_id' });
+      if (eqErr) throw eqErr;
     } catch (err) {
       if (!handleQuotaError(err)) {
         console.error('[gachaService] Error equipping item in Supabase:', err.message);

@@ -1389,9 +1389,13 @@ async function handleBeeInteraction(interaction, client, supabase) {
 
     // 4.3 กรณีผึ้งทั่วไป
     if (isWin) {
-      // ชนะ: สุ่มแต้ม
+      // ชนะ: สุ่มแต้ม (ส่ง member เพื่อคำนวณเพดานตามยศจริง)
+      let member = interaction.member;
+      if ((!member || !member.roles || !member.roles.cache) && interaction.guild) {
+        member = await interaction.guild.members.fetch(userId).catch(() => member);
+      }
       const winPoints = randInt(beeConfig.min_win_points || 15, beeConfig.max_win_points || 50);
-      await updateUserPoints(userId, winPoints);
+      await updateUserPoints(userId, winPoints, member);
 
       const winPayload = buildBeeWinPayload(beeConfig, userId, winPoints, gardenUrl);
       const winMsg = await interaction.channel.send(winPayload);
